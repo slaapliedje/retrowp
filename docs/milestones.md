@@ -3405,10 +3405,14 @@ it with, and a PDF that keeps it.
       Note (2026-11-27): offload/gateway/docx_writer.py (docs/formats/
       docx.md); the reader now gives a section with no header the one
       before it, as Word does. Host 801/801; the written file reads back
-      the same and LibreOffice renders it. The live run on the ST under
-      Hatari was not done: TOS 1.04 there carries no serial data and
-      EmuTOS dropped and repeated injected keys at load 22. Open: the
-      user's look in Word 2021.
+      the same and LibreOffice renders it. Live, on the main MiSTer's
+      TT030 under TOS 5 (2026-11-28): RETROWP.PRG from its own floppy
+      opened the Greek document, a line was typed, and :w A:\GREEK.DOC
+      went over Modem 1 at 9600 to the Pi; a 4,587-byte .docx landed on
+      the floppy and reads back with the typed line, the Greek and both
+      sections. (Under Hatari, TOS 1.04 carries no serial data and
+      EmuTOS dropped keys at load 22.) Open: the user's look in Word
+      2021.
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
