@@ -1677,6 +1677,29 @@ static wp_bool dos_alt_tapped(void)
     return WP_FALSE;
 }
 
+/* The Greek keyboard's chords, MS-DOS's own for its Greek keyboard
+   (KEYB GK): Alt+Right Shift for Greek, Alt+Left Shift for Latin
+   (keymap.h). Shift keys alone, so watched from the idle loop like Alt
+   above; Alt held with a Shift is the chord, never a tap that lights
+   the bar. WP_TRUE when it switched. */
+static wp_bool dos_greek_chord(void)
+{
+    static u8 last = 0;
+    u8 s = get_shift_status();
+    u8 now = (u8)(((s & 0x08) ? WP_CHORD_ALT : 0) |
+                  ((s & 0x02) ? WP_CHORD_LSHIFT : 0) |
+                  ((s & 0x01) ? WP_CHORD_RSHIFT : 0));
+    int to = wp_keymap_greek_chord(&last, now);
+
+    if ((s & 0x08) && (s & 0x03)) g_alt_alone = WP_FALSE;
+    if ((to == WP_CHORD_TO_GREEK && !g_ctx.greek.on) ||
+        (to == WP_CHORD_TO_LATIN && g_ctx.greek.on)) {
+        invoke_action(WP_ACT_TOOLS_GREEK);
+        return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
 /* The letter of an Alt+letter key, which the BIOS reports by its scan
    code alone (no character): the three letter rows of a PC keyboard. */
 static u8 dos_alt_letter(u8 scan)
@@ -2214,6 +2237,8 @@ void app_shell_run(void)
             } else {
                 dos_click(col, row);
             }
+        } else if (!g_help_active && dos_greek_chord()) {
+            /* switched: the status line's mark, below */
         } else if (dos_alt_tapped() && !g_help_active) {
             wp_menubar_toggle(&g_menubar);
             quit = dos_menu_run();

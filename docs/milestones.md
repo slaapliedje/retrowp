@@ -3396,8 +3396,22 @@ it with, and a PDF that keeps it.
       pages, and the other machines' printing.
 - [ ] T24.4 Greek on DOS (codepage 737 loaded into a VGA font), the Amiga
       (an ISO-8859-7 font) and the Mac (a Greek face of its own).
-- [ ] T24.5 Typing Greek: a Greek keyboard layout, switched the machine's
+- [x] T24.5 Typing Greek: a Greek keyboard layout, switched the machine's
       way.
+      Done (2026-11-27): engine/src/greekkbd.c, the IBM 319 / X11 "gr"
+      layout with tonos and dialytika dead keys on ';' and ':' (both
+      together for the iota and upsilon with both), filtered in front of
+      every scheme by wp_keymap_feed_key -- text keys only, so vi's Normal
+      keys and ':' line stay Latin. Tools > Greek Keyboard on every machine;
+      Alt+Right Shift / Alt+Left Shift (MS-DOS KEYB GK's chords) on DOS,
+      the ST (Kbshift, polled every 100 ms) and the Amiga (its shift raw
+      keys); Command-Space on the Mac. ΕΛ on the status line while on.
+      docs/keymaps.md "Typing Greek"; Help node Greek. Host 806/806. Under
+      Hatari, TOS 1.04: Alt+Right Shift, "Kalhm;era ;A:i:;y" in Insert
+      mode, Alt+Left Shift, " b" -- saved "Καλημέρα Άϊΰ bX", drawn on
+      screen with INSERT ΕΛ. (xdotool's Alt/Shift under Xvfb never reached
+      Hatari as modifiers; the ST scan codes through --cmd-fifo did.)
+      DOS, Amiga and Mac type it but show it only with T24.4.
 - [ ] T24.6 Word (.docx) export, through the gateway.
       AC: a Greek document made in RetroWP and saved under a .docx name
       (.DOC on an 8.3 disk) opens in Word 2021, in its own mode, with

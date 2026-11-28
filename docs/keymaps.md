@@ -486,6 +486,64 @@ persistent Find-and-Replace dialog: `r` replaces and advances (real
 closes. Forward-only, cursor to end of document, no G-equivalent
 restart-from-top, matching WordPerfect's/Emacs's own narrower scope.
 
+## Typing Greek (M24 T24.5)
+
+Tools > Greek Keyboard, or the machine's chord, switches typing to the
+Greek layout and back. It is a filter in front of every scheme, not a
+scheme of its own: `engine/src/greekkbd.c` turns a key into what the
+Greek keyboard would type, and `wp_keymap_feed_key` (keymap.c) runs it
+before the scheme sees the key. The state is `ctx->greek`; it starts
+Latin, as every machine's Greek keyboard does, and is not kept in the
+settings.
+
+**The layout** is the IBM 319 / X11 `gr` / Windows Greek one:
+
+| key | a | b | c | d | e | f | g | h | i | j | k | l | m |
+|-----|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Greek | α | β | ψ | δ | ε | φ | γ | η | ι | ξ | κ | λ | μ |
+
+| key | n | o | p | q | r | s | t | u | v | w | x | y | z |
+|-----|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Greek | ν | ο | π | ; | ρ | σ | τ | θ | ω | ς | χ | υ | ζ |
+
+Capitals are the capital letters; Q is `:` and W, final sigma's key, is Σ.
+`;` and `:` are dead keys, tonos and dialytika: either one, then a vowel,
+gives the accented vowel (ά έ ή ί ό ύ ώ and the capitals; ϊ ϋ Ϊ Ϋ); both,
+in either order, give ΐ and ΰ. An accent before a space, the same accent
+twice, or an accent before a letter that cannot take it types the accent
+itself (΄ ¨ ΅), then the letter. A special key or a Ctrl/Alt chord drops
+a waiting accent and passes through untouched.
+
+It works on the character the backend reports, not the key's position, so
+the Greek letters follow the machine's own Latin keyboard (α on the key
+marked A of an AZERTY machine). Every backend already reports characters,
+and the layout is mostly phonetic, so this is also the friendlier rule.
+
+**Where it types.** Everywhere a key is text: the status-line prompt
+(headers, footers), every modeless scheme, and in vi only Insert mode and
+the `/` `?` search line. vi's Normal and Visual keys are commands and its
+`:` line is mostly file names, so those stay Latin -- better than a Greek
+keyboard on its own would treat vi.
+
+**The chords.** Modifier keys alone bring no key event, so each shell
+watches its shift state and hands it to `wp_keymap_greek_chord`:
+
+| machine | Greek | Latin | how the shell sees it |
+|---------|-------|-------|-----------------------|
+| DOS | Alt+Right Shift | Alt+Left Shift | INT 16h AH=02h, from the idle loop; the chord is never an Alt tap that lights the menu bar |
+| Atari ST | Alt+Right Shift | Alt+Left Shift | evnt_multi's kstate, with a 100 ms timer so it is seen while idle |
+| Amiga | Alt+Right Shift | Alt+Left Shift | the shift and Alt raw keys (0x60, 0x61, 0x64, 0x65) and their qualifiers |
+| Mac | Command-Space | Command-Space | the key itself, ahead of MenuKey |
+
+The DOS chords are MS-DOS 6.22's own for its Greek keyboard (KEYB GK,
+319: Latin the primary mode on Alt+Left Shift, Greek the secondary on
+Alt+Right Shift). The ST and the Amiga have no Greek keyboard convention
+of their own, so they borrow it. Command-Space is the Mac Script
+Manager's key for the next keyboard; where a Greek script system is
+installed it takes the key first, and that keyboard types Greek itself.
+
+The status line shows ΕΛ after the mode while Greek is on.
+
 ## Real bugs found by the test suite (worth not re-deriving)
 
 - **A classic C string-literal footgun** (Phase 1): `\x` hex escapes

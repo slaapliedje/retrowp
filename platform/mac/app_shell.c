@@ -2407,7 +2407,15 @@ void app_shell_run(void)
                 break;
             case keyDown:
             case autoKey:
-                if (e.modifiers & cmdKey) {
+                if ((e.modifiers & cmdKey) && e.what == keyDown &&
+                    (e.message & charCodeMask) == ' ') {
+                    /* Command-Space: the Mac's own key for the next
+                       keyboard (the Script Manager's), so the Greek
+                       keyboard's here (M24 T24.5). Where a Greek script
+                       system is installed it takes the key first. */
+                    invoke_action(wp_action_find(WP_ACT_TOOLS_GREEK));
+                    InvalRect(&g_win->portRect);
+                } else if (e.modifiers & cmdKey) {
                     do_menu_command(MenuKey((CharParameter)(e.message & charCodeMask)));
                 } else {
                     wp_key_event ev;

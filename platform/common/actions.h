@@ -138,6 +138,9 @@ typedef enum {
        or Open with ctx->to_pi / ctx->from_pi set. */
     WP_ACT_FILE_SAVE_TO_PI,
     WP_ACT_FILE_OPEN_FROM_PI,
+    /* M24 T24.5: Tools > Greek Keyboard -- Greek typing on or off
+       (greekkbd.h); each machine also has its own chord for it. */
+    WP_ACT_TOOLS_GREEK,
     WP_ACT_COUNT
 } wp_action_id;
 

@@ -1921,6 +1921,41 @@ static wp_bool amiga_click(Object *obj, struct IntuiMessage *imsg)
 
 static void amiga_update_bars(void);
 
+/* The Greek keyboard's chords (keymap.h): Alt+Right Shift for Greek,
+   Alt+Left Shift for Latin, MS-DOS's KEYB GK chords -- the Amiga has no
+   Greek keymap of its own to borrow them from. The shift and Alt keys
+   arrive as raw keys of their own (0x60 Left Shift, 0x61 Right Shift,
+   0x64/0x65 Alt; IECODE_UP_PREFIX on release), so the state is the
+   qualifier with the key itself applied. WP_TRUE when it switched. */
+static wp_bool amiga_greek_chord(const struct IntuiMessage *imsg)
+{
+    static u8 last = 0;
+    UWORD q = imsg->Qualifier;
+    UWORD code = (UWORD)(imsg->Code & ~IECODE_UP_PREFIX);
+    wp_bool up = (wp_bool)((imsg->Code & IECODE_UP_PREFIX) != 0);
+    u8 now = (u8)(((q & (IEQUALIFIER_LALT | IEQUALIFIER_RALT)) ? WP_CHORD_ALT : 0) |
+                  ((q & IEQUALIFIER_LSHIFT) ? WP_CHORD_LSHIFT : 0) |
+                  ((q & IEQUALIFIER_RSHIFT) ? WP_CHORD_RSHIFT : 0));
+    u8 bit = 0;
+    int to;
+
+    if (code == 0x60) bit = (u8)WP_CHORD_LSHIFT;
+    else if (code == 0x61) bit = (u8)WP_CHORD_RSHIFT;
+    else if (code == 0x64 || code == 0x65) bit = (u8)WP_CHORD_ALT;
+    if (bit == 0) {
+        last = now;     /* any other key: just the state it came with */
+        return WP_FALSE;
+    }
+    now = up ? (u8)(now & ~bit) : (u8)(now | bit);
+    to = wp_keymap_greek_chord(&last, now);
+    if ((to == WP_CHORD_TO_GREEK && !g_ctx.greek.on) ||
+        (to == WP_CHORD_TO_LATIN && g_ctx.greek.on)) {
+        invoke_action(WP_ACT_TOOLS_GREEK);
+        return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
 static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_HandleEvent *msg)
 {
     wp_key_event ev;
@@ -1954,6 +1989,10 @@ static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_Hand
     }
     if (msg->imsg->Class != IDCMP_RAWKEY) return 0;
 
+    if (amiga_greek_chord(msg->imsg)) {
+        MUI_Redraw(obj, MADF_DRAWOBJECT);
+        return MUI_EventHandlerRC_Eat;
+    }
     translate_rawkey(msg->imsg, &ev);
     quit = amiga_dispatch_key(ev);
     amiga_relayout_after_edit();

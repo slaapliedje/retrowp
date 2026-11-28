@@ -219,4 +219,18 @@ wp_bool wp_keymap_take_pending_path(char *out, u32 out_cap);
 void wp_keymap_get_status_view(const struct wp_app_ctx *ctx, char *buf, u32 buf_cap,
                                 wp_vi_status_view *out);
 
+/* The Greek keyboard's chords, as MS-DOS's Greek keyboard (KEYB GK,
+   319) has them: Alt+Right Shift switches to Greek, Alt+Left Shift back
+   to Latin. They are modifier keys alone, which no key event carries,
+   so a shell that can read its shift state (DOS, the ST, the Amiga)
+   hands it here as it changes -- WP_CHORD_* bits -- and *last keeps the
+   previous state between calls. Answers what to switch to, once, on
+   the chord's arrival: WP_CHORD_TO_GREEK, WP_CHORD_TO_LATIN, or 0. */
+#define WP_CHORD_ALT    1u
+#define WP_CHORD_LSHIFT 2u
+#define WP_CHORD_RSHIFT 4u
+#define WP_CHORD_TO_GREEK 1
+#define WP_CHORD_TO_LATIN 2
+int wp_keymap_greek_chord(u8 *last, u8 now);
+
 #endif /* WP_KEYMAP_H */

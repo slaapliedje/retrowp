@@ -25,6 +25,7 @@ Pick a topic:
 {Printing|Print}
 {Saving and Recovery|Saving}
 {Settings|Settings}
+{Typing Greek|Greek}
 {About RetroWP|About}
 @endnode
 
@@ -464,6 +465,30 @@ there is no folder for them here.
 
 OK keeps the settings in the configuration file, so they are
 there the next time; Cancel changes nothing.
+@endnode
+
+@node Greek "Typing Greek"
+Tools > Greek Keyboard switches typing to Greek and back; the
+status line shows EL (in Greek letters) while it is on. Each
+machine has a key for it too:
+
+  DOS, ST, Amiga  Alt+Right Shift for Greek, Alt+Left Shift
+                  for Latin (as MS-DOS's Greek keyboard)
+  Mac             Command-Space, either way
+
+The letters are the Greek keyboard's: a alpha, b beta, c psi,
+d delta, e epsilon, f phi, g gamma, h eta, i iota, j xi,
+k kappa, l lambda, m mu, n nu, o omicron, p pi, r rho,
+s sigma, t tau, u theta, v omega, w final sigma (W is Sigma),
+x chi, y upsilon, z zeta; q types ";" and Q ":".
+
+The ";" key is the tonos and ":" the dialytika: press one, then
+the vowel. ";" then ":" (or ":" then ";") puts both on an iota
+or upsilon. An accent before a space, or before a letter that
+cannot take it, is typed on its own.
+
+Under the vi keys Greek types only in Insert mode and on the
+search line; commands and the ":" line stay Latin.
 @endnode
 
 @node About "About RetroWP"

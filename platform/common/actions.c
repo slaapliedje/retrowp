@@ -2202,6 +2202,17 @@ static wp_status act_view_page(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+/* Tools > Greek Keyboard (M24 T24.5): Greek typing on or off. Each
+   shell also switches it with its machine's own chord and calls this.
+   It says nothing: the status line's ΕΛ shows it, and a message would be
+   an alert to dismiss on the ST at every switch, which a writer moving
+   between Greek and Latin mid-sentence makes often. */
+static wp_status act_tools_greek(wp_app_ctx *ctx)
+{
+    wp_greekkbd_set(&ctx->greek, (wp_bool)!ctx->greek.on);
+    return WP_OK;
+}
+
 /* View > Zoom: a fit or a size, page view turned on with it. */
 static wp_status act_view_zoom(wp_app_ctx *ctx)
 {
@@ -2839,7 +2850,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_ENVELOPE,     WP_MENU_TOOLS,  "Envelope...",     0,      0,    act_tools_envelope, NULL },
     { WP_ACT_FILE_SETTINGS,      WP_MENU_FILE,   "Settings...",     0,      0,    act_file_settings, NULL },
     { WP_ACT_FILE_SAVE_TO_PI,    WP_MENU_FILE,   "Save to Pi",      0,      0,    NULL, NULL },
-    { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL }
+    { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL },
+    { WP_ACT_TOOLS_GREEK,        WP_MENU_TOOLS,  "Greek Keyboard",  0,      0,    act_tools_greek, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
