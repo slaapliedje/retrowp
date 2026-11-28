@@ -531,7 +531,8 @@ watches its shift state and hands it to `wp_keymap_greek_chord`:
 | machine | Greek | Latin | how the shell sees it |
 |---------|-------|-------|-----------------------|
 | DOS | Alt+Right Shift | Alt+Left Shift | INT 16h AH=02h, from the idle loop; the chord is never an Alt tap that lights the menu bar |
-| Atari ST | Alt+Right Shift | Alt+Left Shift | evnt_multi's kstate, with a 100 ms timer so it is seen while idle |
+| Atari ST | Alt+Right Shift | Alt+Left Shift | the BIOS's shift state (Kbshift), read at least every 100 ms so it is seen while idle; not evnt_multi's kstate, which TOS 1.04 leaves stale on a timer return |
+| Atari 8-bit (gem4xe) | -- | -- | none: no Alt key, and Shift is readable only with no other key down; Tools > Greek Keyboard |
 | Amiga | Alt+Right Shift | Alt+Left Shift | the shift and Alt raw keys (0x60, 0x61, 0x64, 0x65) and their qualifiers |
 | Mac | Command-Space | Command-Space | the key itself, ahead of MenuKey |
 

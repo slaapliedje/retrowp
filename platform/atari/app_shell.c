@@ -4557,7 +4557,31 @@ static void atari_update_slider(short window_handle)
     }
 }
 
+/* r narrowed to its overlap with area; WP_FALSE when they do not meet. */
+static wp_bool clip_grect(const GRECT *area, GRECT *r)
+{
+    short x0 = r->g_x > area->g_x ? r->g_x : area->g_x;
+    short y0 = r->g_y > area->g_y ? r->g_y : area->g_y;
+    short x1 = (short)(r->g_x + r->g_w < area->g_x + area->g_w ? r->g_x + r->g_w : area->g_x + area->g_w);
+    short y1 = (short)(r->g_y + r->g_h < area->g_y + area->g_h ? r->g_y + r->g_h : area->g_y + area->g_h);
+
+    if (x1 <= x0 || y1 <= y0) return WP_FALSE;
+    r->g_x = x0; r->g_y = y0; r->g_w = (short)(x1 - x0); r->g_h = (short)(y1 - y0);
+    return WP_TRUE;
+}
+
+static void redraw_window_area(short window_handle, VdiHdl vdi, const GRECT *area);
+
 static void redraw_window(short window_handle, VdiHdl vdi)
+{
+    redraw_window_area(window_handle, vdi, (const GRECT *)0);
+}
+
+/* The window, or with area only what of it lies in area: a WM_REDRAW's
+   rectangle. Every WM_REDRAW used to repaint the whole window, so a
+   print or a load, whose dialogs and alerts each send one as they
+   close, drew the whole text two or three times over (tos-47, TOS 5). */
+static void redraw_window_area(short window_handle, VdiHdl vdi, const GRECT *area)
 {
     GRECT r, work, doc_area;
     short pxy[4];
@@ -4629,6 +4653,10 @@ static void redraw_window(short window_handle, VdiHdl vdi)
 
     wind_get_grect(window_handle, WF_FIRSTXYWH, &r);
     while (r.g_w > 0 && r.g_h > 0) {
+        if (area != (const GRECT *)0 && !clip_grect(area, &r)) {
+            wind_get_grect(window_handle, WF_NEXTXYWH, &r);
+            continue;
+        }
         pxy[0] = r.g_x;
         pxy[1] = r.g_y;
         pxy[2] = (short)(r.g_x + r.g_w - 1);
@@ -5195,6 +5223,16 @@ static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id);
    1.04's is not the keys held then (seen under Hatari, 2026-11-27: the
    chord never arrived). Through the menu's own action, so the message
    and the status line's mark are the same either way. */
+#ifdef GEM4XE_APP_GEM_H
+/* gem4xe: the Atari 8-bit has no Alt key, and POKEY reports Shift only
+   while no other key is down (gem.h, graf_mkstate), so there is no
+   chord to read; Tools > Greek Keyboard switches it. */
+static void atari_greek_chord(short window_handle, VdiHdl vdi)
+{
+    (void)window_handle;
+    (void)vdi;
+}
+#else
 static void atari_greek_chord(short window_handle, VdiHdl vdi)
 {
     static u8 last = 0;
@@ -5209,6 +5247,7 @@ static void atari_greek_chord(short window_handle, VdiHdl vdi)
         invoke_action(window_handle, vdi, WP_ACT_TOOLS_GREEK);
     }
 }
+#endif
 
 static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id)
 {
@@ -5777,10 +5816,13 @@ wp_bool wp_dispatch_message(short window_handle, VdiHdl vdi, short msg[8])
         wind_set(window_handle, WF_TOP, 0, 0, 0, 0);
         return WP_FALSE;
 
-    case WM_REDRAW:
+    case WM_REDRAW: {
+        GRECT area;
+        area.g_x = msg[4]; area.g_y = msg[5]; area.g_w = msg[6]; area.g_h = msg[7];
         g_rulerbar_damaged = WP_TRUE;   /* the AES says something covered it */
-        redraw_window(window_handle, vdi);
+        redraw_window_area(window_handle, vdi, &area);
         return WP_FALSE;
+    }
 
     case WM_MOVED:
         wind_set(window_handle, WF_CURRXYWH, msg[4], msg[5], msg[6], msg[7]);

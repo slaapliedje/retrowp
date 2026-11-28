@@ -445,6 +445,29 @@ Not seen: NVDI's printing (its fonts' `vqt_fontinfo` lines are taken at
 their word). The screen is unchanged, pixel for pixel, in ST High and
 Medium.
 
+On paper the glyphs are drawn thin (`rp_gk_geom.thin`, a source pixel
+wide, as on the Mac and Amiga disk fonts): the ST-cut strokes are a sixth
+of a capital's height, a printer face's nearer a tenth, and beside 180-dpi
+Swiss they printed at twice its weight (2026-11-28).
+
+**A 24-pin printer through GDOS** (2026-11-28, for a Citizen GSX-140 on
+the MiSTer's TT030 under TOS 5). What works is Atari GDOS 1.1 with
+FontGDOS's (1992) NB15.SYS and the 180-dpi `AT??SP.FNT` bitmap fonts:
+NB15 sends `ESC * 39` bands and `ESC J 24`, an LQ's own units. What does
+not, all under Hatari: FontGDOS's NB15 under SpeedoGDOS 5 (a bus error
+in the driver on the first page), and the older GDOS disks' NB15 and
+FX80 under GDOS 1.1 (a crash in `v_updwk`, reproduced by a probe that is
+not RetroWP). TOS 1.04, 3.06 and TOS 5 print the same bytes. NB15 sends
+each byte with `Bconout(0, c)` and never reads the result, so a byte TOS
+refuses after its printer timeout is lost and the page goes on garbled:
+the port must never stay busy that long.
+
+**WM_REDRAW paints its rectangle only** (2026-11-28). The handler used to
+repaint the whole window for every message, so a print or a load, whose
+boxes each send one as they close, drew the whole text two or three times
+(tos-47, TOS 5). `redraw_window_area` clips each rectangle of the list to
+the message's.
+
 **The sample document.** `app_shell.c` hardcodes and imports one paragraph
 at startup (no Open dialog yet -- that's T4.3), lays it out against the
 window's current work-area width, and repaints it on every `WM_REDRAW`,

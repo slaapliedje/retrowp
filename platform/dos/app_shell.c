@@ -8,6 +8,7 @@
 #include "app_shell.h"
 #include "app_shell_internal.h"
 #include "platform.h"
+#include "utf8.h"
 #include "docmodel.h"
 #include "layout.h"
 #include "drawing.h"
@@ -916,7 +917,9 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                                         text_r, text_g, text_b);
                     }
 
-                    col += (int)frag_len;
+                    /* A cell a character, not a byte: an accented or
+                       Greek letter is two bytes of UTF-8 and one cell. */
+                    col += (int)utf8_cp_count(bytes + frag.byte_start, frag_len);
                     if (frag.is_space) col += dos_twips_to_col(extra_twips);
                 }
 
@@ -1135,6 +1138,7 @@ static void redraw_screen(void)
     int cursor_col = 0;
 
     dos_mouse_show(WP_FALSE);
+    dos_codepage_frame_begin();
     clear_rows(DOS_TITLE_ROW, DOS_SCREEN_ROWS - 1, DOS_ATTR_NORMAL);
     /* The menu bar. Its title row used to name the program and the one
        quit key, because the menus it now holds did not exist; Exit's key
@@ -1188,6 +1192,13 @@ static void redraw_screen(void)
     }
 
     plat_window_destroy(win);
+    /* Greek on the screen loads the Greek code page into the font, and
+       none puts 437 back (draw_dos.c); a change is painted again in it. */
+    if (dos_codepage_frame_end()) {
+        dos_mouse_show(WP_TRUE);
+        redraw_screen();
+        return;
+    }
     move_cursor(cursor_row, cursor_col);
     dos_mouse_show(WP_TRUE);
 }
@@ -2284,6 +2295,7 @@ void app_shell_run(void)
     help_doc_release();
 
     clear_rows(0, DOS_SCREEN_ROWS - 1, DOS_ATTR_NORMAL);
+    dos_codepage_reset();      /* DOS gets its own font back */
     move_cursor(0, 0);
     dos_break_restore();
 }

@@ -579,3 +579,31 @@ Insert Image sends bitmaps to the gateway rather than reading them here.
 Drawings and SVG it takes like every other machine. Saving reads
 gateway pictures back from their cache files (imgcache.h), so they now
 survive a save.
+
+## Greek on the screen: code page 737 (M24 T24.4)
+
+Code page 437 has fourteen Greek letters, drawn for mathematics, and not
+the alphabet. A Greek DOS machine showed Greek with its own code page,
+737, in the adapter's font; RetroWP does the same, and only while there
+is Greek to show. Every full repaint (`redraw_screen`) is a frame: the
+backend notes each character 437 lacks and 737 has, and at the frame's
+end loads 737 into the font when it was needed, or 437 again when it was
+not, and the screen is painted once more in it (retroplat's
+`backends/dos/draw_dos.c`, "The screen's code page"). Opening Help over
+a Greek document goes back to 437 and leaving it comes back to 737.
+
+737 keeps 437's box drawing and symbols where they were, so the menu bar,
+borders and frames are untouched; while it is loaded, 437's accented
+Latin letters draw as their plain letters (café shows as cafe). The font
+is built from the ROM's own 437 font -- a Greek capital the shape of a
+Latin one is that letter, the Greek letters 437 has are themselves --
+and retroplat's own drawings for the rest, then loaded with INT 10h
+AX=1100h, which leaves the mode and the screen alone. VGA (8x16 cells)
+and EGA (8x14) can load a font; CGA, MDA and Hercules have theirs in ROM,
+and show `?` for the Greek letters 437 lacks. `plat_utf8_to_native` and
+`plat_native_to_utf8` stay 437: they are what files and the printer get.
+
+The document painter used to move one cell for every byte of a word,
+which was right while every character was one byte; an accented Latin
+letter is two bytes of UTF-8, and every word after one stood a cell too
+far right ("cafe  uber"). It now moves a cell a character.

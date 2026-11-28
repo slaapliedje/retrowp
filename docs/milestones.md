@@ -3391,11 +3391,31 @@ it with, and a PDF that keeps it.
       Note (2026-11-27), the ST's GDOS: Greek prints, sized to the
       printer face's capitals and drawn as runs of bars where the GDOS
       prints no raster copy (SpeedoGDOS) -- before, only the Latin-shaped
-      letters printed (docs/atari-platform.md). Still open: PostScript
+      letters printed (docs/atari-platform.md). Note (2026-11-28): drawn thin
+      on paper; a 24-pin printer through GDOS 1.1 + FontGDOS's NB15
+      (docs/atari-platform.md). Still open: PostScript
       (psdev.c, format_prn's driver), the character printers' Greek code
       pages, and the other machines' printing.
-- [ ] T24.4 Greek on DOS (codepage 737 loaded into a VGA font), the Amiga
+- [x] T24.4 Greek on DOS (codepage 737 loaded into a VGA font), the Amiga
       (an ISO-8859-7 font) and the Mac (a Greek face of its own).
+      Done (2026-11-28), DOS as planned and the Amiga and Mac otherwise:
+      neither has a Greek face in ROM, and shipping one is shipping a font
+      at a few fixed sizes. DOS loads 737 into the VGA or EGA font while
+      the screen has Greek on it and 437 again when not, the font built
+      from the ROM's 437 and retroplat's own drawings (tools/
+      dos_greek_glyphs.txt); docs/dos-platform.md. CGA keeps 437's `?`.
+      The Amiga and Mac draw Greek as the ST does: Latin-shaped capitals
+      from the face in use, the rest retroplat's ST-style glyphs scaled by
+      whole pixels, now shared as retroplat's glyphrun.h (the ST's tables
+      and drawing moved there unchanged). Sized by the face's capitals on
+      the Mac and on Amiga disk fonts, whose cells have room above them,
+      and thinned to their hairline strokes; a row up on the Mac, whose
+      letters stand above the pen's row. Found on the way: the DOS
+      painter advanced a cell per byte, so every word after an accented
+      letter stood a cell right -- now a cell per character. Seen on all
+      four (build/charsheet with CHARSHEET_FILE= a Greek RTF; DOS also
+      under DOSBox ega and cga). A second script is a second table in the
+      same shape (retroplat README, "Scripts the fonts lack").
 - [x] T24.5 Typing Greek: a Greek keyboard layout, switched the machine's
       way.
       Done (2026-11-27): engine/src/greekkbd.c, the IBM 319 / X11 "gr"
@@ -3412,6 +3432,10 @@ it with, and a PDF that keeps it.
       screen with INSERT ΕΛ. (xdotool's Alt/Shift under Xvfb never reached
       Hatari as modifiers; the ST scan codes through --cmd-fifo did.)
       DOS, Amiga and Mac type it but show it only with T24.4.
+      Fixed (2026-11-28): the ST's chord called Kbshift, which gem4xe has
+      no BIOS for, and its link failed; on gem4xe (no Alt key, and Shift
+      readable only with no other key down) the chord is not built and
+      Tools > Greek Keyboard switches it.
 - [ ] T24.6 Word (.docx) export, through the gateway.
       AC: a Greek document made in RetroWP and saved under a .docx name
       (.DOC on an 8.3 disk) opens in Word 2021, in its own mode, with
