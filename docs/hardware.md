@@ -14,12 +14,13 @@ transcribed text inserted at the cursor.
 
 | Part | What was used | Notes |
 | --- | --- | --- |
-| Single-board computer | Raspberry Pi 5 | Any Pi with a 40-pin header works; the UART naming differs, see below |
-| RS-232 level shifter | byte2bot Pi Serial Modem HAT (RS-232, DB9) | MAX3232-based. **Inspect the solder joints** — see below |
+| Single-board computer | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) | Any Pi with a 40-pin header works; the UART naming differs, see below |
+| RS-232 level shifter | [byte2bot Pi Serial Modem HAT](https://byte2bot.com/products/pi-serial-modem-hat-rs232-9-pin) (RS-232, DB9) | MAX3232-based. **Inspect the solder joints** — see below |
 | Cable | DB9 **null modem**, female–female, full handshake | Pinout below. A 3-wire cable is not enough if you ever want RTS/CTS |
 | Microphone | TONOR TC-777 USB | Any USB mic ALSA can see; `arecord -l` must list it |
-| Speech model | whisper.cpp + `ggml-base.en.bin` | ~148 MB. Smaller models exist and are faster; larger are slower on a Pi |
+| Speech model | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + `ggml-base.en.bin` | ~148 MB. Smaller models exist and are faster; larger are slower on a Pi |
 | LLM (optional) | ollama | Only for grammar/chat features |
+| AI accelerator (not used yet) | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS) | Fitted on the test Pi, sold wherever Raspberry Pi parts are. Nothing in RetroWP uses it yet: Raspberry Pi's `hailo-models` ships vision models only, so dictation runs on the CPU (see `offload/gateway/whisper_gateway.py`). Not needed |
 
 ## The serial link
 

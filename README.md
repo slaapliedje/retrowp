@@ -108,7 +108,7 @@ ops, and pictures on every backend. Since then:
 
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
-Released (binaries in the [v0.19.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.19.0)):
+Released (binaries in the [v0.21.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.21.0)):
 the Atari ST, Amiga, Mac Classic and DOS. In progress: the Atari 8-bit,
 the Apple IIGS and the Commodore 900.
 
@@ -222,11 +222,12 @@ for dictation:
 
 | Part | Used here |
 | --- | --- |
-| Single-board computer | Raspberry Pi 5 |
-| RS-232 level shifter | byte2bot Pi Serial Modem HAT (DB9, MAX3232) |
+| Single-board computer | [Raspberry Pi 5](https://www.raspberrypi.com/products/raspberry-pi-5/) |
+| RS-232 level shifter | [byte2bot Pi Serial Modem HAT](https://byte2bot.com/products/pi-serial-modem-hat-rs232-9-pin) (DB9, MAX3232) — check its DB9 pins are soldered, see [`docs/hardware.md`](docs/hardware.md#inspect-the-hats-solder-joints) |
 | Cable | DB9 null modem, female–female, full handshake |
 | Microphone | TONOR TC-777 USB (any mic `arecord -l` can see) |
-| Speech model | whisper.cpp + `ggml-base.en.bin` |
+| Speech model | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + `ggml-base.en.bin` |
+| AI accelerator | Raspberry Pi AI HAT+ 2 (Hailo-10H) fitted on the test Pi, but **not used yet** and not needed — everything runs on the Pi's CPU |
 
 [`docs/hardware.md`](docs/hardware.md) has the cable pinout, the Pi 5
 UART and `pinctrl` gotchas, signal levels, the Atari/MiNT serial traps,
