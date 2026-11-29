@@ -351,48 +351,51 @@ def _probe_available(cli, model, audio_file, device):
     return True, 'ok (capture device %s)' % device
 
 
-def main():
-    args = parse_gateway_args(description=__doc__, extra_args=[
-        (('--whisper-cli',), {
-            'default': os.environ.get('RETROWP_WHISPER_CLI', DEFAULT_WHISPER_CLI),
-            'help': 'path to whisper.cpp\'s whisper-cli binary',
-        }),
-        (('--whisper-model',), {
-            'default': os.environ.get('RETROWP_WHISPER_MODEL', DEFAULT_WHISPER_MODEL),
-            'help': 'path to a ggml whisper model (.bin)',
-        }),
-        (('--audio-device',), {
-            'default': os.environ.get('RETROWP_AUDIO_DEVICE'),
-            'help': 'ALSA capture device for arecord (default: first '
-                     'capture card found via `arecord -l`)',
-        }),
-        (('--audio-file',), {
-            'help': 'Test hook: transcribe this WAV instead of recording, '
-                     'making the whole op deterministic and mic-free. Used '
-                     'by host/tests to exercise the real transcription path '
-                     'in CI, mirroring image_gateway.py\'s own test-hook '
-                     'convention.',
-        }),
-        (('--threads',), {
-            'type': int, 'default': os.cpu_count() or 4,
-            'help': 'whisper.cpp worker threads',
-        }),
-        (('--force-whisper-unavailable',), {
-            'action': 'store_true',
-            'help': 'Test-only hook: report OFFLOAD_DICTATE as unsupported '
-                     'regardless of whether whisper.cpp is actually present, '
-                     'to exercise the degrade path deterministically.',
-        }),
-    ])
+# Flags for any gateway that offers dictation (this one, odt_gateway.py).
+DICTATE_ARGS = [
+    (('--whisper-cli',), {
+        'default': os.environ.get('RETROWP_WHISPER_CLI', DEFAULT_WHISPER_CLI),
+        'help': 'path to whisper.cpp\'s whisper-cli binary',
+    }),
+    (('--whisper-model',), {
+        'default': os.environ.get('RETROWP_WHISPER_MODEL', DEFAULT_WHISPER_MODEL),
+        'help': 'path to a ggml whisper model (.bin)',
+    }),
+    (('--audio-device',), {
+        'default': os.environ.get('RETROWP_AUDIO_DEVICE'),
+        'help': 'ALSA capture device for arecord (default: first '
+                 'capture card found via `arecord -l`)',
+    }),
+    (('--audio-file',), {
+        'help': 'Test hook: transcribe this WAV instead of recording, '
+                 'making the whole op deterministic and mic-free. Used '
+                 'by host/tests to exercise the real transcription path '
+                 'in CI, mirroring image_gateway.py\'s own test-hook '
+                 'convention.',
+    }),
+    (('--threads',), {
+        'type': int, 'default': os.cpu_count() or 4,
+        'help': 'whisper.cpp worker threads',
+    }),
+    (('--force-whisper-unavailable',), {
+        'action': 'store_true',
+        'help': 'Test-only hook: report OFFLOAD_DICTATE as unsupported '
+                 'regardless of whether whisper.cpp is actually present, '
+                 'to exercise the degrade path deterministically.',
+    }),
+]
 
+
+def dictate_setup(args, who='dictate'):
+    """The handler's cfg from DICTATE_ARGS' flags, every dependency
+    probed and the outcome logged; cfg['available'] is the CAPS bit."""
     device = args.audio_device or _detect_capture_device()
     available, why = _probe_available(args.whisper_cli, args.whisper_model,
                                        args.audio_file, device)
     if args.force_whisper_unavailable:
         available, why = False, 'forced unavailable (test hook)'
-    print('dictate: %s' % why, file=sys.stderr, flush=True)
-
-    cfg = {
+    print('%s: %s' % (who, why), file=sys.stderr, flush=True)
+    return {
         'available': available,
         'cli': args.whisper_cli,
         'model': args.whisper_model,
@@ -403,7 +406,12 @@ def main():
         'audio_file': args.audio_file,
         'threads': args.threads,
     }
-    ops_supported = (1 << OP_DICTATE) if available else 0
+
+
+def main():
+    args = parse_gateway_args(description=__doc__, extra_args=DICTATE_ARGS)
+    cfg = dictate_setup(args)
+    ops_supported = (1 << OP_DICTATE) if cfg['available'] else 0
     return run_gateway_with_args(
         args, lambda op, payload: handle_request(op, payload, cfg),
         ops_supported, 'whisper-gateway')

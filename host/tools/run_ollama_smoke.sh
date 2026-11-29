@@ -28,7 +28,14 @@ PORT_FILE="$(mktemp)"
 # status the last real command set (ollama_gateway_smoke's) survives.
 trap 'kill "$GW_PID" 2>/dev/null || true; rm -f "$PORT_FILE"' EXIT
 
-./bin/ollama_gateway > "$PORT_FILE" &
+# RETROWP_SMOKE_GATEWAY=python runs the Pi's gateway (odt_gateway.py with
+# llm_gateway.py, M25 T25.1) against the same Ollama instead of the C one.
+if [ "${RETROWP_SMOKE_GATEWAY:-c}" = python ]; then
+    python3 offload/gateway/odt_gateway.py \
+        --llm-url "http://${RETROWP_SMOKE_OLLAMA:-127.0.0.1:11434}" > "$PORT_FILE" &
+else
+    ./bin/ollama_gateway > "$PORT_FILE" &
+fi
 GW_PID=$!
 
 # A bare `[ -n "$PORT" ] && break` inside this loop would hit the same

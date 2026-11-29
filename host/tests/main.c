@@ -502,6 +502,16 @@ void test_columns_note_and_break(void);
 void test_columns_break(void);
 void test_actions_column_break(void);
 void test_columns_rtf(void);
+/* llm_gateway.py (M25 T25.1) */
+void test_llm_gateway_caps_follow_the_server(void);
+void test_llm_gateway_grammar_offsets_are_found_not_trusted(void);
+void test_llm_gateway_grammar_greek_offsets_are_bytes(void);
+void test_llm_gateway_thesaurus_keeps_only_words(void);
+void test_llm_gateway_chat_replies(void);
+void test_llm_gateway_missing_model_is_not_advertised(void);
+void test_llm_gateway_no_server_advertises_none(void);
+void test_llm_gateway_slow_model_is_an_error(void);
+
 /* glyphrun.c (retroplat) */
 void test_glyphrun_prop_advance_is_ink(void);
 void test_glyphrun_prop_run_width(void);
@@ -1361,6 +1371,14 @@ static const test_case g_cases[] = {
     { "columns_break", test_columns_break },
     { "actions_column_break", test_actions_column_break },
     { "columns_rtf", test_columns_rtf },
+    { "llm_gateway_caps_follow_the_server", test_llm_gateway_caps_follow_the_server },
+    { "llm_gateway_grammar_offsets_are_found_not_trusted", test_llm_gateway_grammar_offsets_are_found_not_trusted },
+    { "llm_gateway_grammar_greek_offsets_are_bytes", test_llm_gateway_grammar_greek_offsets_are_bytes },
+    { "llm_gateway_thesaurus_keeps_only_words", test_llm_gateway_thesaurus_keeps_only_words },
+    { "llm_gateway_chat_replies", test_llm_gateway_chat_replies },
+    { "llm_gateway_missing_model_is_not_advertised", test_llm_gateway_missing_model_is_not_advertised },
+    { "llm_gateway_no_server_advertises_none", test_llm_gateway_no_server_advertises_none },
+    { "llm_gateway_slow_model_is_an_error", test_llm_gateway_slow_model_is_an_error },
     { "glyphrun_prop_advance_is_ink", test_glyphrun_prop_advance_is_ink },
     { "glyphrun_prop_run_width", test_glyphrun_prop_run_width },
     { "papermetrics_widths", test_papermetrics_widths },

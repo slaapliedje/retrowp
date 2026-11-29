@@ -144,7 +144,8 @@ int main(int argc, char **argv)
         printf("  protocol_version=%u ops_supported=0x%lx max_payload_bytes=%lu gateway_name=%s\n",
                (unsigned)caps.protocol_version, (unsigned long)caps.ops_supported,
                (unsigned long)caps.max_payload_bytes, name);
-        check(strcmp(name, "ollama-gateway") == 0, "negotiated gateway_name is \"ollama-gateway\"");
+        check(strcmp(name, "ollama-gateway") == 0 || strcmp(name, "odt-gateway") == 0,
+              "negotiated gateway_name is \"ollama-gateway\" (C) or \"odt-gateway\" (the Pi's, M25)");
         check((caps.ops_supported & (1uL << OFFLOAD_THESAURUS)) != 0,
               "negotiated capabilities advertise OFFLOAD_THESAURUS");
         check((caps.ops_supported & (1uL << OFFLOAD_GRAMMAR_CHECK)) != 0,

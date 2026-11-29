@@ -3479,7 +3479,7 @@ gateway (`odt_gateway.py`), which has no grammar or chat, and one serial
 port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
 (Hailo-10H, 40 TOPS, 8 GB; HailoRT 5.1.1) that nothing uses yet.
 
-- [ ] T25.1 Grammar and chat in the Pi's gateway.
+- [x] T25.1 Grammar and chat in the Pi's gateway.
       AC: the Python gateway answers OFFLOAD_GRAMMAR_CHECK and
       OFFLOAD_CHAT through an Ollama-compatible HTTP API (address and
       model from its command line), with ollama_gateway.c's discipline:
@@ -3487,6 +3487,19 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
       dropped, CHAT advertised in CAPS only when the LLM answers. Host
       tests against a fake LLM server; the July smoke's paragraph (three
       planted errors) checked against a real one.
+      Done (2026-11-28): offload/gateway/llm_gateway.py, imported by
+      odt_gateway.py (--llm-url, --llm-model and per-op --llm-*-model,
+      --llm-timeout-s), which also takes dictation now (--dictate, the
+      whisper flags), so the Pi runs one gateway for everything. CAPS sets
+      each op only when /api/tags lists its model. Thesaurus keeps any
+      letters (Greek too), not ASCII only. host/tests/test_llm_gateway.c
+      (8 cases) against host/tests/fake_ollama.py, whose replies carry a
+      preamble, a paraphrased quote and a stray sentence; breaking the
+      quote search or the model check fails them. Against the real Ollama
+      on the dev PC (RETROWP_SMOKE_GATEWAY=python host/tools/
+      run_ollama_smoke.sh): the July paragraph's three errors at offsets
+      0, 33 and 58, eight synonyms, a chat reply; 15/15, about 41 s from a
+      cold gemma2:9b. Not yet on the Pi (T25.2).
 - [ ] T25.2 The LLM on the Hailo-10H.
       AC: hailo-ollama on the Pi (a deploy: the user's yes first) serving
       a model the 10H lists (qwen2 1.5B or similar), the gateway pointed

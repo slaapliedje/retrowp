@@ -12,7 +12,10 @@ and OFFLOAD_PRINT -- the PDF, printed on this machine's printer -- when
 it has one to print on (--printer / --print-dir, below) -- and keeps
 documents for the machines that send them, with OFFLOAD_STORE, LIST and
 FETCH (doc_store.py, or doc_store_git.py with --store-git), when given a
-folder for them (--store); everything else
+folder for them (--store). It is also the Pi's AI, so that one gateway
+serves the one serial port: GRAMMAR_CHECK, CHAT and THESAURUS from an
+Ollama-compatible LLM with --llm-url (llm_gateway.py, M25 T25.1), and
+DICTATE with --dictate (whisper_gateway.py). Everything else
 responds OFFLOAD_UNSUPPORTED. There is deliberately no
 PDF *import*: PDF has no general, reliable text-reconstruction guarantee
 (docs/formats/offload-protocol.md has the reasoning), so it is export-only.
@@ -60,9 +63,12 @@ import xml.etree.ElementTree as ET
 from wire_protocol import (
     STATUS_OK, STATUS_UNSUPPORTED, STATUS_ERR,
     OP_CONVERT_IMPORT, OP_CONVERT_EXPORT, OP_PRINT, OP_PRINT_OPTIONS,
-    OP_STORE, OP_LIST, OP_FETCH,
+    OP_STORE, OP_LIST, OP_FETCH, OP_DICTATE,
+    OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT,
     parse_gateway_args, run_gateway_with_args,
 )
+from llm_gateway import LLM_ARGS, llm_setup
+from whisper_gateway import DICTATE_ARGS, dictate_setup, handle_dictate
 from doc_store import DocStore, DEFAULT_VERSIONS
 from doc_store_git import GitDocStore, GitStoreError
 from docx_reader import docx_bytes_to_paragraphs
@@ -2233,7 +2239,15 @@ def handle_print(payload):
 STORE = {'store': None}
 
 
+# The Pi's AI, when asked for (--llm-url, --dictate): set by main().
+AI = {'llm': None, 'dictate': None}
+
+
 def handle_request(op, payload):
+    if op in (OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT) and AI['llm'] is not None:
+        return AI['llm'].handle(op, payload)
+    if op == OP_DICTATE and AI['dictate'] is not None:
+        return handle_dictate(payload, AI['dictate'])
     if STORE['store'] is not None:
         if op == OP_STORE:
             return STORE['store'].store(payload)
@@ -2279,7 +2293,11 @@ def main():
         (('--store-git',), {'action': 'store_true',
                             'help': 'keep the store as a git repository, every copy '
                                     'a commit (DIR new or already one)'}),
-    ])
+        (('--dictate',), {'action': 'store_true',
+                          'help': 'answer OFFLOAD_DICTATE: record on this machine\'s '
+                                  'microphone and transcribe with whisper.cpp (the '
+                                  '--whisper-* and --audio-* flags)'}),
+    ] + LLM_ARGS + DICTATE_ARGS)
     PRINT_TO['dir'] = args.print_dir
     PRINT_TO['command'] = args.print_command
     PRINT_TO['options_command'] = args.print_options_command
@@ -2307,6 +2325,14 @@ def main():
                   file=sys.stderr, flush=True)
     if PRINT_TO['dir'] or PRINT_TO['printer'] is not None:
         ops_supported |= (1 << OP_PRINT) | (1 << OP_PRINT_OPTIONS)
+    AI['llm'] = llm_setup(args, 'odt-gateway')
+    if AI['llm'] is not None:
+        ops_supported |= AI['llm'].ops_supported()
+    if args.dictate:
+        cfg = dictate_setup(args, 'odt-gateway: dictate')
+        if cfg['available']:
+            AI['dictate'] = cfg
+            ops_supported |= 1 << OP_DICTATE
     return run_gateway_with_args(args, handle_request, ops_supported, 'odt-gateway')
 
 
