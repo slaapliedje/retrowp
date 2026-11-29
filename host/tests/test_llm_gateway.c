@@ -314,3 +314,43 @@ void test_llm_gateway_slow_model_is_an_error(void)
     offload_response_free(&resp);
     rig_stop(&r);
 }
+
+/* --llm-grammar-style rewrite (for the Hailo-10H's small models): the
+   model only corrects the paragraph; the changed words are found here.
+   The echoed "Text:" label and quotes are taken off; a reply that is
+   not a correction of the paragraph is no issues, not wrong ones. */
+void test_llm_gateway_grammar_rewrite_style(void)
+{
+    static const char *style[] = { "--llm-grammar-style", "rewrite", NULL };
+    static const char *orig[3] = { "are", "there", "dont" };
+    static const char *fix[3] = { "is", "their", "doesn't" };
+    static llm_rig r;
+    offload_response resp;
+    u16 start, len, slen;
+    const u8 *sugg;
+    u32 i;
+
+    ASSERT_TRUE(rig_start(&r, NULL, style));
+    ASSERT_TRUE(submit(OFFLOAD_GRAMMAR_CHECK, k_para, 10000, &resp) == WP_OK);
+    ASSERT_TRUE(resp.status == OFFLOAD_OK);
+    ASSERT_EQ_U32(be_read16(resp.result), 3);
+    for (i = 0; i < 3; i++) {
+        ASSERT_TRUE(issue_at(&resp, i, &start, &len, &sugg, &slen));
+        ASSERT_EQ_U32(len, (u32)strlen(orig[i]));
+        ASSERT_MEM_EQ(k_para + start, orig[i], len);
+        ASSERT_EQ_U32(slen, (u32)strlen(fix[i]));
+        ASSERT_MEM_EQ(sugg, fix[i], slen);
+    }
+    offload_response_free(&resp);
+
+    ASSERT_TRUE(submit(OFFLOAD_GRAMMAR_CHECK, "This is OFFTOPIC but fine.", 10000, &resp) == WP_OK);
+    ASSERT_TRUE(resp.status == OFFLOAD_OK);
+    ASSERT_EQ_U32(resp.result_len, 2);
+    offload_response_free(&resp);
+
+    ASSERT_TRUE(submit(OFFLOAD_GRAMMAR_CHECK, "Nothing wrong here.", 10000, &resp) == WP_OK);
+    ASSERT_TRUE(resp.status == OFFLOAD_OK);
+    ASSERT_EQ_U32(resp.result_len, 2);
+    offload_response_free(&resp);
+    rig_stop(&r);
+}

@@ -22,7 +22,18 @@ are command-line flags. An op is advertised in CAPS only when, at
 start-up, the server answers /api/tags and lists that op's model: a
 gateway whose LLM is missing says so instead of failing every request.
 
-Differences from the C gateway, both deliberate:
+Two ways to check grammar (--llm-grammar-style):
+  quote    the C gateway's: the model lists QUOTE :: MESSAGE :: SUGGESTION
+           lines, each kept only if its quote is in the paragraph. Needs a
+           model that follows a format: gemma2 9B does; the 1.5B models
+           the Hailo-10H runs did not once in testing (2026-11-28).
+  rewrite  the model only corrects the paragraph, which small models do
+           well, and the changes are found here by comparing the words of
+           the two (difflib). Every offset still comes from this side; a
+           reply too unlike the paragraph (a model that answered something
+           else) is taken as no issues.
+
+Differences from the C gateway, all deliberate:
   - a thesaurus word may be any letters, not only ASCII ones, so Greek
     (and the scripts to follow) get synonyms too;
   - JSON is the standard library's, so \\uXXXX escapes in a reply are
@@ -32,7 +43,9 @@ Run on its own (LLM ops only) for a smoke test, or through odt_gateway.py
 with --llm-url on the Pi.
 """
 
+import difflib
 import json
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -77,6 +90,13 @@ GRAMMAR_PROMPT = (
     'numbering, no preamble, no summary. If there are no issues, output exactly: NONE')
 
 
+REWRITE_PROMPT = (
+    'Correct the spelling and grammar of the text below. Reply with ONLY the corrected '
+    'text, nothing else. If it is already correct, reply with it unchanged.\n\nText: %s')
+REWRITE_MESSAGE = b'Suggested correction'
+REWRITE_MIN_LIKENESS = 0.6     # below this the reply is not a correction of the paragraph
+
+
 def clip_utf8(b, limit):
     """b cut to at most limit bytes, never inside a character."""
     if len(b) <= limit:
@@ -109,8 +129,8 @@ def encode_grammar_issues(issues):
 def parse_word_list(text):
     """Comma/newline separated tokens, trimmed; only those that look like
     one word (letters, hyphen, apostrophe; at most 63 bytes) are kept,
-    the rest -- an empty token, a sentence the model added anyway --
-    dropped rather than passed on."""
+    the rest -- an empty token, a sentence the model added anyway, a
+    word it already gave -- dropped rather than passed on."""
     words = []
     for tok in text.replace('\n', ',').split(','):
         tok = tok.strip(' \t\r')
@@ -119,6 +139,8 @@ def parse_word_list(text):
             continue
         if not all(c.isalpha() or c in "-'" for c in tok):
             continue
+        if any(w.decode('utf-8').casefold() == tok.casefold() for w in words):
+            continue                     # a model repeats itself ("joyful" twice)
         words.append(b)
         if len(words) == THESAURUS_MAX_WORDS:
             break
@@ -149,6 +171,62 @@ def parse_grammar_issues(text, paragraph):
     return issues
 
 
+def _tidy_rewrite(reply, original):
+    """The corrected text alone: a "Text:" or "Corrected text:" label the
+    model echoed, and quotes it wrapped the answer in, taken off."""
+    text = reply.strip()
+    text = re.sub(r'^(corrected text|corrected|text)\s*:\s*', '', text, flags=re.I)
+    for q in ('"', "'", '\u201c\u201d'):
+        a, b = (q[0], q[-1])
+        if len(text) > 1 and text[0] == a and text[-1] == b and not original.startswith(a):
+            text = text[1:-1].strip()
+    return text
+
+
+def parse_rewrite_issues(reply, paragraph):
+    """Issues from a corrected paragraph: the words that differ between
+    paragraph (the request's bytes) and the reply, found by difflib; each
+    issue the original words' byte span, its suggestion the words that
+    replace them. Words the model only added are suggested with the word
+    before them (or after, at the start). Nothing when the paragraph is
+    not UTF-8, or the reply is too unlike it to be its correction."""
+    try:
+        orig = paragraph.decode('utf-8')
+    except UnicodeDecodeError:
+        return []
+    fixed = _tidy_rewrite(reply, orig)
+    a = [(m.group(), m.start(), m.end()) for m in re.finditer(r'\S+', orig)]
+    b = [m.group() for m in re.finditer(r'\S+', fixed)]
+    if not a or not b:
+        return []
+    sm = difflib.SequenceMatcher(None, [w for w, _, _ in a], b, autojunk=False)
+    if sm.ratio() < REWRITE_MIN_LIKENESS:
+        return []
+
+    def byte_at(i):
+        return len(orig[:i].encode('utf-8'))
+
+    issues = []
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            continue
+        if tag == 'insert':
+            if i1 > 0:
+                i1, i2, sugg = i1 - 1, i1, ' '.join([a[i1 - 1][0]] + b[j1:j2])
+            else:
+                i1, i2, sugg = 0, 1, ' '.join(b[j1:j2] + [a[0][0]])
+        else:
+            sugg = ' '.join(b[j1:j2])
+        start, end = byte_at(a[i1][1]), byte_at(a[i2 - 1][2])
+        if start > 0xFFFF or end - start > 0xFFFF:
+            continue
+        issues.append((start, end - start, REWRITE_MESSAGE,
+                       clip_utf8(sugg.encode('utf-8'), GRAMMAR_SUGG_MAX_BYTES)))
+        if len(issues) == GRAMMAR_MAX_ISSUES:
+            break
+    return issues
+
+
 def _model_listed(model, names):
     """Ollama lists "gemma2:9b", and "phi3" as "phi3:latest"."""
     for n in names:
@@ -161,8 +239,9 @@ class Llm:
     """One LLM server and the model each op uses."""
 
     def __init__(self, url, thesaurus_model, grammar_model, chat_model,
-                 timeout_s=DEFAULT_TIMEOUT_S):
+                 timeout_s=DEFAULT_TIMEOUT_S, grammar_style='quote'):
         self.url = url.rstrip('/')
+        self.grammar_style = grammar_style
         self.models = {OP_THESAURUS: thesaurus_model,
                        OP_GRAMMAR_CHECK: grammar_model,
                        OP_CHAT: chat_model}
@@ -220,10 +299,13 @@ class Llm:
             return STATUS_OK, encode_word_list(parse_word_list(text))
         if op == OP_GRAMMAR_CHECK:
             para = clip_utf8(payload, PARAGRAPH_MAX_BYTES)
-            text = self.generate(self.models[op], GRAMMAR_PROMPT % para.decode('utf-8', 'replace'))
+            rewrite = self.grammar_style == 'rewrite'
+            text = self.generate(self.models[op], (REWRITE_PROMPT if rewrite else GRAMMAR_PROMPT)
+                                 % para.decode('utf-8', 'replace'))
             if text is None:
                 return STATUS_ERR, b''
-            return STATUS_OK, encode_grammar_issues(parse_grammar_issues(text, para))
+            issues = parse_rewrite_issues(text, para) if rewrite else parse_grammar_issues(text, para)
+            return STATUS_OK, encode_grammar_issues(issues)
         prompt = clip_utf8(payload, CHAT_PROMPT_MAX_BYTES).decode('utf-8', 'replace')
         text = self.generate(self.models[op], prompt)
         if text is None:
@@ -245,6 +327,11 @@ LLM_ARGS = [
                                 'help': 'default %s' % DEFAULT_GRAMMAR_MODEL}),
     (('--llm-chat-model',), {'default': None, 'metavar': 'NAME',
                              'help': 'default %s' % DEFAULT_CHAT_MODEL}),
+    (('--llm-grammar-style',), {'default': 'quote', 'choices': ('quote', 'rewrite'),
+                                'help': 'quote: the model lists each issue (needs a model '
+                                        'that follows a format, ~9B); rewrite: the model '
+                                        'corrects the paragraph and the changes are found '
+                                        'here (small models, the Hailo-10H). Default quote'}),
     (('--llm-timeout-s',), {'default': DEFAULT_TIMEOUT_S, 'type': float, 'metavar': 'S',
                             'help': 'how long one answer may take (default %g; a cold '
                                     'model loads first)' % DEFAULT_TIMEOUT_S}),
@@ -260,8 +347,9 @@ def llm_setup(args, who):
               args.llm_thesaurus_model or one or DEFAULT_THESAURUS_MODEL,
               args.llm_grammar_model or one or DEFAULT_GRAMMAR_MODEL,
               args.llm_chat_model or one or DEFAULT_CHAT_MODEL,
-              args.llm_timeout_s)
-    print('%s: %s' % (who, llm.probe()), file=sys.stderr, flush=True)
+              args.llm_timeout_s, args.llm_grammar_style)
+    print('%s: %s (grammar: %s)' % (who, llm.probe(), args.llm_grammar_style),
+          file=sys.stderr, flush=True)
     return llm
 
 

@@ -3500,12 +3500,32 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
       run_ollama_smoke.sh): the July paragraph's three errors at offsets
       0, 33 and 58, eight synonyms, a chat reply; 15/15, about 41 s from a
       cold gemma2:9b. Not yet on the Pi (T25.2).
-- [ ] T25.2 The LLM on the Hailo-10H.
+- [x] T25.2 The LLM on the Hailo-10H.
       AC: hailo-ollama on the Pi (a deploy: the user's yes first) serving
       a model the 10H lists (qwen2 1.5B or similar), the gateway pointed
       at it. Measured: time to first token and whole reply for the grammar
       paragraph and a chat prompt, against the same model on the Pi's CPU.
       Whichever is better is the default, and the docs say why.
+      Done (2026-11-29). hailo-ollama built from hailo_model_zoo_genai
+      v5.1.1 (MIT; the release has no packages, the Developer Zone's .deb
+      needs a login) into ~/.local, listening on 127.0.0.1:8000 only; the
+      build needed libssl-dev. Ollama 0.40 for the CPU in ~/.local/ollama,
+      no service. host/tools/llm_bench.py times the gateway's own handler.
+      Median of three, qwen2.5 1.5B:
+        grammar (rewrite)  Hailo 3.0 s, 2/3 planted   CPU 1.6 s, 2-3/3
+        chat               Hailo 3.3 s                CPU 1.6 s
+        thesaurus          Hailo 3.9 s                CPU 2.0 s
+      The Pi 5's CPU wins, so it is the default (start_print_gw.sh;
+      LLM=hailo for the HAT). llama3.2 3B, the HAT's bigger model, found
+      all three errors but took 137 s for grammar and over 240 s for chat,
+      past the ST's 90 s. No 1.5B model followed the quote format (0/3 on
+      both), so the gateway gained --llm-grammar-style rewrite: the model
+      corrects the paragraph and the changed words are found here with
+      difflib; a reply too unlike the paragraph counts as no issues. The
+      thesaurus now drops a word the model repeats. hailo-ollama wedged
+      once (HAILO_TIMEOUT), ignored SIGTERM and kept /dev/hailo0; the
+      start script SIGKILLs one that does not answer. The gateway runs
+      with --llm-timeout-s 75, inside the ST's 90 s.
 - [ ] T25.3 End to end from a vintage machine.
       AC: on the real TT030 (MiSTer) over serial, Tools > Grammar Check
       marks the planted errors and Tools > Chat shows a reply, with the
@@ -3516,6 +3536,11 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
       x86 Dataflow Compiler, dictation runs on it behind the same op, and
       is measured against whisper.cpp base.en on the CPU (11 s of speech
       in 2.7 s). If not, the note says what blocked it, and CPU stays.
+      Note (2026-11-29): Hailo's model zoo v5.1.1 lists Whisper-Base for
+      the 10H as a public compiled model (dev-public.hailo.ai/v5.1.1/blob/
+      Whisper-Base.hef), run through HailoRT's C++ speech2text API (its
+      headers are on the Pi), not hailo-ollama. Given the LLM result, it
+      must beat whisper.cpp on the CPU to be worth it.
 
 ---
 

@@ -19,8 +19,8 @@ transcribed text inserted at the cursor.
 | Cable | DB9 **null modem**, female–female, full handshake | Pinout below. A 3-wire cable is not enough if you ever want RTS/CTS |
 | Microphone | TONOR TC-777 USB | Any USB mic ALSA can see; `arecord -l` must list it |
 | Speech model | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + `ggml-base.en.bin` | ~148 MB. Smaller models exist and are faster; larger are slower on a Pi |
-| LLM (optional) | ollama | Only for grammar/chat features |
-| AI accelerator | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS) | Sold wherever Raspberry Pi parts are. Fitted on the test Pi (HailoRT 5.1.1, `/dev/hailo0`). Dictation's Whisper runs on the Pi 5's CPU today (`offload/gateway/whisper_gateway.py`: 11 s of speech in 2.7 s with base.en); Hailo's hailo-ollama runs small LLMs on this chip and a Whisper-Base model is listed for it. Putting grammar, chat and Whisper on the HAT is M25 |
+| LLM (optional) | Ollama + qwen2.5:1.5b on the Pi's CPU | Grammar, chat and thesaurus, about two seconds an answer; a ~1 GB model. Any Ollama-compatible server works (`--llm-url`) |
+| AI accelerator (optional) | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS) | Sold wherever Raspberry Pi parts are. Fitted on the test Pi (HailoRT 5.1.1, `/dev/hailo0`); hailo-ollama runs the LLM on it (`LLM=hailo start_print_gw.sh`). Measured 2026-11-29, qwen2.5 1.5B answered twice as fast on the Pi 5's CPU under Ollama (grammar 1.6 s against 3.0 s), so the CPU is the default; the HAT's bigger model, llama3.2 3B, was too slow for the ST's 90 s. Dictation's Whisper also runs on the CPU (11 s of speech in 2.7 s). Not needed |
 
 ## The serial link
 

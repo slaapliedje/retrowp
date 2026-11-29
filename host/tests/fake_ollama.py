@@ -61,11 +61,23 @@ class Handler(BaseHTTPRequestHandler):
         prompt = req.get('prompt', '')
         self.server.log.write('%s\t%s\n' % (req.get('model'), prompt.split('\n')[0]))
         self.server.log.flush()
+        if prompt.startswith('Correct the spelling'):
+            # --llm-grammar-style rewrite: the paragraph, corrected.
+            text = prompt.split('Text: ', 1)[1]
+            if text == PARAGRAPH:
+                reply = ('Text: "The team is excited to announce their new product, '
+                         'which doesn\'t require any special setup."')
+            elif 'OFFTOPIC' in text:
+                reply = 'I am sorry, I cannot help with grammar today.'
+            else:
+                reply = text
+            self._send({'model': req.get('model'), 'response': reply, 'done': True})
+            return
         if 'SLOW' in prompt:
             time.sleep(5)
             reply = 'too late'
         elif prompt.startswith('Word: happy'):
-            reply = 'glad, cheerful,  joyful , I hope these help, content,'
+            reply = 'glad, cheerful,  joyful , I hope these help, Glad, content,'
         elif prompt.startswith('Word: χαρούμενος'):
             reply = 'ευτυχισμένος, εύθυμος'
         elif prompt.startswith('Paragraph: ' + PARAGRAPH):

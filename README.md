@@ -218,8 +218,9 @@ transport selfcheck.
 **Optional.** The engine is fully functional with no offload device
 attached. With one, the Pi is the vintage machine's AI: speech-to-text
 dictation (Whisper) works today, as do document conversion, printing and
-the document store. Grammar checking and chat use a local LLM; they have
-been tested against Ollama on a PC but not yet on the Pi (milestone M25).
+the document store, and grammar checking, chat and thesaurus from a small
+local LLM (qwen2.5 1.5B under Ollama on the Pi, answering in about two
+seconds). End-to-end tests from a vintage machine are milestone M25.
 The verified setup is a Raspberry Pi with an RS-232 HAT, a
 full-handshake null modem cable, and a USB microphone for dictation:
 
@@ -230,7 +231,7 @@ full-handshake null modem cable, and a USB microphone for dictation:
 | Cable | DB9 null modem, female–female, full handshake |
 | Microphone | TONOR TC-777 USB (any mic `arecord -l` can see) |
 | Speech model | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + `ggml-base.en.bin` |
-| AI accelerator | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS), sold wherever Raspberry Pi parts are. Fitted on the test Pi; today Whisper runs on the Pi 5's CPU, and moving the LLM and Whisper onto the HAT is M25 |
+| AI accelerator (optional) | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS), sold wherever Raspberry Pi parts are. Fitted on the test Pi and can run the LLM, but the Pi 5's own CPU ran the same small model twice as fast, so the CPU is the default (M25) |
 
 [`docs/hardware.md`](docs/hardware.md) has the cable pinout, the Pi 5
 UART and `pinctrl` gotchas, signal levels, the Atari/MiNT serial traps,

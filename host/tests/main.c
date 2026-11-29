@@ -511,6 +511,7 @@ void test_llm_gateway_chat_replies(void);
 void test_llm_gateway_missing_model_is_not_advertised(void);
 void test_llm_gateway_no_server_advertises_none(void);
 void test_llm_gateway_slow_model_is_an_error(void);
+void test_llm_gateway_grammar_rewrite_style(void);
 
 /* glyphrun.c (retroplat) */
 void test_glyphrun_prop_advance_is_ink(void);
@@ -1379,6 +1380,7 @@ static const test_case g_cases[] = {
     { "llm_gateway_missing_model_is_not_advertised", test_llm_gateway_missing_model_is_not_advertised },
     { "llm_gateway_no_server_advertises_none", test_llm_gateway_no_server_advertises_none },
     { "llm_gateway_slow_model_is_an_error", test_llm_gateway_slow_model_is_an_error },
+    { "llm_gateway_grammar_rewrite_style", test_llm_gateway_grammar_rewrite_style },
     { "glyphrun_prop_advance_is_ink", test_glyphrun_prop_advance_is_ink },
     { "glyphrun_prop_run_width", test_glyphrun_prop_run_width },
     { "papermetrics_widths", test_papermetrics_widths },
