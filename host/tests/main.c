@@ -337,6 +337,7 @@ void test_pageprint_page_baseline_at_zoom(void);
 void test_pageprint_printable_area(void);
 void test_pageprint_picture(void);
 void test_pageprint_picture_postscript(void);
+void test_pageprint_greek_postscript(void);
 void test_config_save_printer(void);
 void test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name(void);
 void test_actions_paragraph_buttons_change_the_caret_paragraph(void);
@@ -501,6 +502,10 @@ void test_columns_note_and_break(void);
 void test_columns_break(void);
 void test_actions_column_break(void);
 void test_columns_rtf(void);
+/* glyphrun.c (retroplat) */
+void test_glyphrun_prop_advance_is_ink(void);
+void test_glyphrun_prop_run_width(void);
+
 void test_papermetrics_widths(void);
 void test_papermetrics_layout_and_config(void);
 void test_actions_envelope(void);
@@ -737,6 +742,8 @@ void test_format_prn_border_box(void);
 void test_format_prn_table(void);
 void test_format_prn_pcl(void);
 void test_format_prn_pcl_paper(void);
+void test_format_prn_greek(void);
+void test_format_prn_greek_postscript(void);
 void test_format_prn_amiga(void);
 void test_format_prn_postscript(void);
 void test_format_prn_driver_empty(void);
@@ -1217,6 +1224,7 @@ static const test_case g_cases[] = {
     { "pageprint_printable_area", test_pageprint_printable_area },
     { "pageprint_picture", test_pageprint_picture },
     { "pageprint_picture_postscript", test_pageprint_picture_postscript },
+    { "pageprint_greek_postscript", test_pageprint_greek_postscript },
     { "config_save_printer", test_config_save_printer },
     { "actions_file_open_asks_picks_and_a_new_document_forgets_the_name", test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name },
     { "actions_paragraph_buttons_change_the_caret_paragraph", test_actions_paragraph_buttons_change_the_caret_paragraph },
@@ -1353,6 +1361,8 @@ static const test_case g_cases[] = {
     { "columns_break", test_columns_break },
     { "actions_column_break", test_actions_column_break },
     { "columns_rtf", test_columns_rtf },
+    { "glyphrun_prop_advance_is_ink", test_glyphrun_prop_advance_is_ink },
+    { "glyphrun_prop_run_width", test_glyphrun_prop_run_width },
     { "papermetrics_widths", test_papermetrics_widths },
     { "papermetrics_layout_and_config", test_papermetrics_layout_and_config },
     { "actions_envelope", test_actions_envelope },
@@ -1573,6 +1583,8 @@ static const test_case g_cases[] = {
     { "format_prn_table", test_format_prn_table },
     { "format_prn_pcl", test_format_prn_pcl },
     { "format_prn_pcl_paper", test_format_prn_pcl_paper },
+    { "format_prn_greek", test_format_prn_greek },
+    { "format_prn_greek_postscript", test_format_prn_greek_postscript },
     { "format_prn_amiga", test_format_prn_amiga },
     { "format_prn_postscript", test_format_prn_postscript },
     { "format_prn_driver_empty", test_format_prn_driver_empty },

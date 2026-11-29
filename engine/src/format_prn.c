@@ -3,6 +3,7 @@
 #include "format_prn.h"
 #include "layout.h"
 #include "codepage.h"
+#include "ps_greek.h"
 #include "platform.h"
 #include "utf8.h"
 #include "drawing.h"
@@ -33,6 +34,7 @@ typedef struct {
     u32     row;             /* the next text line on the page, 0..body */
     u32     prow;            /* PostScript: the physical line on the page */
     u8      cur_attr;        /* the style the printer is in now (PRN_A_*) */
+    wp_bool greek_assigned;  /* Epson: its table 3 has been made 8859-7 */
     i32     sent_w, sent_h;  /* the paper size last sent to the printer */
     u32     page_no;         /* pages begun so far, the document through */
     u32     pending;         /* blank lines owed to spacing */
@@ -64,6 +66,10 @@ typedef struct {
 #define PRN_A_BOLD   0x01u
 #define PRN_A_ITALIC 0x02u
 #define PRN_A_UNDER  0x04u
+#define PRN_A_GREEK  0x08u   /* the Greek table's byte: ISO 8859-7's, or
+                                PostScript's Symbol's (ps_greek.h) */
+#define PRN_A_ACUTE  0x10u   /* PostScript: a tonos over the cell */
+#define PRN_A_DIER   0x20u   /* PostScript: a dialytika over the cell */
 
 static void put(prn_state *s, const u8 *bytes, u32 len)
 {
@@ -138,6 +144,15 @@ static void style_codes(prn_state *s, u8 from, u8 to)
         if (on & PRN_A_BOLD)    put_str(s, "\033E");
         if (on & PRN_A_ITALIC)  put_str(s, "\0334");
         if (on & PRN_A_UNDER)   put_str(s, "\033-1");
+        if (off & PRN_A_GREEK)  put_str(s, "\033t\001");
+        if (on & PRN_A_GREEK) {
+            /* ESC ( t: table 3 is ISO 8859-7 (29, 7), once a document;
+               ESC t 3 selects it, ESC t 1 the PC437 table back. */
+            static const u8 assign[] = { 0x1B, '(', 't', 3, 0, 3, 29, 7 };
+            if (!s->greek_assigned) put(s, assign, sizeof(assign));
+            s->greek_assigned = WP_TRUE;
+            put_str(s, "\033t\003");
+        }
         break;
     case WP_PRN_PCL:
         if (off & PRN_A_BOLD)   put_str(s, "\033(s0B");
@@ -146,6 +161,8 @@ static void style_codes(prn_state *s, u8 from, u8 to)
         if (on & PRN_A_BOLD)    put_str(s, "\033(s3B");
         if (on & PRN_A_ITALIC)  put_str(s, "\033(s1S");
         if (on & PRN_A_UNDER)   put_str(s, "\033&d0D");
+        if (off & PRN_A_GREEK)  put_str(s, "\033(10U");       /* PC-8 again */
+        if (on & PRN_A_GREEK)   put_str(s, "\033(12N");       /* ISO 8859-7 */
         break;
     case WP_PRN_AMIGA:
         if (off & PRN_A_BOLD)   put_str(s, "\033[22m");
@@ -208,6 +225,14 @@ static void drv_begin_doc(prn_state *s)
         put_str(s, "/F1 { /F1n findfont "); put_tenths(s, size); put_str(s, " scalefont setfont } bind def\n");
         put_str(s, "/F2 { /F2n findfont "); put_tenths(s, size); put_str(s, " scalefont setfont } bind def\n");
         put_str(s, "/F3 { /F3n findfont "); put_tenths(s, size); put_str(s, " scalefont setfont } bind def\n");
+        /* Greek: Symbol, and an oblique Symbol for italic (ps_greek.h) */
+        put_str(s, "/FG { /Symbol findfont "); put_tenths(s, size); put_str(s, " scalefont setfont } bind def\n");
+        put_str(s, "/FGI { /Symbol findfont ["); put_tenths(s, size); put_str(s, " 0 ");
+        put_tenths(s, size / 5); put_str(s, " "); put_tenths(s, size); put_str(s, " 0 0] makefont setfont } bind def\n");
+        /* (s) G: each letter centred in its cell, CW wide, as Courier's are */
+        put_str(s, "/CW "); put_tenths(s, 720L / (long)s->cpi);
+        put_str(s, " def /G { { currentpoint 3 -1 roll ( ) dup 0 4 -1 roll put dup stringwidth pop"
+                   " CW exch sub 2 div 0 rmoveto show moveto CW 0 rmoveto } forall } bind def\n");
         put_str(s, "/M { moveto } bind def /S { show } bind def\n"
                    "/U { moveto 0 rlineto 0.6 setlinewidth stroke } bind def\n");
         if (s->opt->sides != WP_PRN_SIMPLEX) {
@@ -323,17 +348,45 @@ static void drv_line(prn_state *s, const u8 *text, const u8 *attr, u32 len)
             while (b < len && attr[b] == attr[a]) b++;
             while (a < b && text[a] == ' ' && (attr[a] & PRN_A_UNDER) == 0) a++;
             if (a < b) {
+                const char *face = attr[a] & PRN_A_BOLD ? (attr[a] & PRN_A_ITALIC ? "F3 " : "F1 ")
+                                                        : (attr[a] & PRN_A_ITALIC ? "F2 " : "F0 ");
+                u32 c;
                 if (attr[a] & PRN_A_UNDER) {
                     put_tenths(s, (long)(b - a) * cw); put_str(s, " ");
                     put_tenths(s, x0 + (long)a * cw); put_str(s, " ");
                     put_tenths(s, y - 15); put_str(s, " U ");
                 }
-                put_str(s, attr[a] & PRN_A_BOLD ? (attr[a] & PRN_A_ITALIC ? "F3 " : "F1 ")
-                                                : (attr[a] & PRN_A_ITALIC ? "F2 " : "F0 "));
-                put_tenths(s, x0 + (long)a * cw); put_str(s, " ");
-                put_tenths(s, y); put_str(s, " M ");
-                put_ps_text(s, text + a, b - a);
-                put_str(s, " S\n");
+                if (attr[a] & PRN_A_GREEK) {
+                    /* Symbol, one weight: bold is shown twice, 0.4 pt apart */
+                    int twice = (attr[a] & PRN_A_BOLD) ? 2 : 1, t;
+                    for (t = 0; t < twice; t++) {
+                        put_str(s, attr[a] & PRN_A_ITALIC ? "FGI " : "FG ");
+                        put_tenths(s, x0 + (long)a * cw + t * 4); put_str(s, " ");
+                        put_tenths(s, y); put_str(s, " M ");
+                        put_ps_text(s, text + a, b - a);
+                        put_str(s, " G\n");
+                    }
+                    /* an accent over each cell, the face's own; a tonos
+                       over a dialytika higher */
+                    for (c = a; c < b && (attr[a] & (PRN_A_ACUTE | PRN_A_DIER)); c++) {
+                        static const u8 acute = 0xB4, dier = 0xA8;
+                        if (attr[a] & PRN_A_DIER) {
+                            put_str(s, face); put_tenths(s, x0 + (long)c * cw); put_str(s, " ");
+                            put_tenths(s, y); put_str(s, " M "); put_ps_text(s, &dier, 1); put_str(s, " S\n");
+                        }
+                        if (attr[a] & PRN_A_ACUTE) {
+                            put_str(s, face); put_tenths(s, x0 + (long)c * cw); put_str(s, " ");
+                            put_tenths(s, (attr[a] & PRN_A_DIER) ? y + 25 : y + 8); put_str(s, " M ");
+                            put_ps_text(s, &acute, 1); put_str(s, " S\n");
+                        }
+                    }
+                } else {
+                    put_str(s, face);
+                    put_tenths(s, x0 + (long)a * cw); put_str(s, " ");
+                    put_tenths(s, y); put_str(s, " M ");
+                    put_ps_text(s, text + a, b - a);
+                    put_str(s, " S\n");
+                }
             }
             a = b;
         }
@@ -356,8 +409,11 @@ static void drv_line(prn_state *s, const u8 *text, const u8 *attr, u32 len)
 
 /* ---- Characters ------------------------------------------------------ */
 
-/* The printer bytes for one code point: 0..3 of them into out. */
-static u32 encode_cp(const prn_state *s, u32 cp, u8 *out)
+/* The printer bytes for one code point: 0..3 of them into out. With
+   `greek` given, a Greek letter the code page lacks is ISO 8859-7's
+   byte (Symbol's, in PostScript) and *greek gets the PRN_A_* bits that
+   print it: the printer's Greek table, and in PostScript its accents. */
+static u32 encode_cp(const prn_state *s, u32 cp, u8 *out, u8 *greek)
 {
     u16 page = s->opt->codepage;
     u8 b;
@@ -368,6 +424,27 @@ static u32 encode_cp(const prn_state *s, u32 cp, u8 *out)
     if (page != 0 && wp_codepage_encode(page, cp, &b) && b >= 0x80u
         && !(page == 1252u && b < 0xA0u)) {
         out[0] = b;
+        return 1;
+    }
+    if (greek != NULL && s->opt->driver == WP_PRN_POSTSCRIPT) {
+        u8 acc;
+        if (wp_ps_greek(cp, &b, &acc)) {
+            out[0] = b;
+            *greek = (u8)(PRN_A_GREEK | ((acc & WP_PSGK_ACUTE) ? PRN_A_ACUTE : 0u)
+                          | ((acc & WP_PSGK_DIERESIS) ? PRN_A_DIER : 0u));
+            return 1;
+        }
+    }
+    /* ISO 8859-7's Greek is Unicode's block moved down: U+0384..U+03CE
+       is byte cp - 0x2D0, but for the four places it holds something
+       else (B7 middle dot, BB and BD Latin-1's, D2 nothing), and
+       U+037A is AA. Worked out rather than a 256-byte table, which put
+       the 1MB Mega STE's smoke under its headroom. */
+    if (greek != NULL && (s->opt->driver == WP_PRN_EPSON || s->opt->driver == WP_PRN_PCL)
+        && ((cp >= 0x0384u && cp <= 0x03CEu && cp != 0x0387u && cp != 0x038Bu
+             && cp != 0x038Du && cp != 0x03A2u) || cp == 0x037Au)) {
+        out[0] = (u8)(cp == 0x037Au ? 0xAAu : cp - 0x2D0u);
+        *greek = PRN_A_GREEK;
         return 1;
     }
 
@@ -402,10 +479,11 @@ static u32 encode_text(const prn_state *s, const u8 *text, u32 len, u8 *out,
     while (i < len) {
         u32 cp;
         u32 k = utf8_decode(text + i, len - i, &cp);
+        u8 greek = 0;
         k0 = n;
         if (k == 0) { out[n++] = '?'; i++; }
-        else { n += encode_cp(s, cp, out + n); i += k; }
-        while (k0 < n) out_attr[k0++] = attr;
+        else { n += encode_cp(s, cp, out + n, &greek); i += k; }
+        while (k0 < n) out_attr[k0++] = (u8)(attr | greek);
     }
     return n;
 }
@@ -462,7 +540,7 @@ static void put_margin_line(prn_state *s, wp_span span)
             }
             continue;
         }
-        e = encode_cp(s, cp == '\t' ? ' ' : cp, enc);
+        e = encode_cp(s, cp == '\t' ? ' ' : cp, enc, NULL);
         for (j = 0; j < e; j++) {
             if (plen[w] < PRN_MAX_COLS) part[w][plen[w]++] = enc[j];
         }

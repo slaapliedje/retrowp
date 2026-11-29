@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include <stdio.h>
 #include <string.h>
 #include "test.h"
 #include "format_prn.h"
@@ -307,6 +308,68 @@ void test_format_prn_pcl(void)
     assert_out(&k, "\033E\033&l1S\033&l0L\033&l6D\033(10U\033(s0p10h0s0b3T"
                    "\033&l0O\033&l0E"
                    "a \033(s3Bb\033(s0B\n\f\033E");
+    wp_document_free(&doc);
+}
+
+/* Greek the code page lacks goes out in ISO 8859-7 through the
+   printer's Greek table: Epson's table 3 (assigned once by ESC ( t),
+   PCL's symbol set 12N. 437's own alpha needs no switch. */
+static void print_437(const wp_document *doc, u8 driver, prn_sink *k)
+{
+    wp_prn_options opt;
+
+    memset(&opt, 0, sizeof(opt));
+    opt.driver = driver;
+    opt.codepage = 437;
+    k->len = 0;
+    ASSERT_TRUE(format_prn_export(doc, &opt, sink_write, k, NULL) == WP_OK);
+}
+
+void test_format_prn_greek(void)
+{
+    static const u8 epson[] = "\033@\0332\033P\033C\012"
+        "x\340\033(t\003\000\003\035\007\033t\003\353\033t\001y "
+        "\033t\003\342\033t\001\n\f";
+    static const char *pcl_line = "x\340\033(12N\353\033(10Uy \033(12N\342\033(10U\n";
+    wp_document doc;
+    prn_sink k;
+
+    make_doc(&doc, "x\xce\xb1\xce\xbby \xce\xb2\n", 20, 10, 0, 0);   /* x alpha lambda y beta */
+    print_437(&doc, WP_PRN_EPSON, &k);
+    ASSERT_EQ_U32(k.len, (u32)sizeof(epson) - 1u);
+    ASSERT_MEM_EQ(k.buf, epson, sizeof(epson) - 1u);
+    print_437(&doc, WP_PRN_PCL, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, pcl_line) != NULL);
+    print_437(&doc, WP_PRN_PLAIN, &k);           /* no table to switch to */
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "x\340?y ?") != NULL);
+    wp_document_free(&doc);
+}
+
+/* PostScript's Greek is Symbol's (ps_greek.h), a cell a letter like the
+   Courier around it and centred in its cell (the prolog's G); an accent is Courier's, over its letter's cell, and
+   bold Greek is shown twice. */
+void test_format_prn_greek_postscript(void)
+{
+    wp_document doc;
+    prn_sink k;
+    const char *t;
+    FILE *f;
+
+    make_doc(&doc, "x\xce\xb1\xce\xbb \xce\xac\xce\x90\n", 20, 10, 1, 1);   /* x alpha lambda, alpha-tonos iota-dialytika-tonos */
+    add_run(&doc, "\xce\xb2", WP_STYLE_BOLD);                                    /* bold beta */
+    print_with(&doc, WP_PRN_POSTSCRIPT, 0, &k);
+    ASSERT_TRUE(k.len < sizeof(k.buf));
+    k.buf[k.len] = 0;
+    t = (const char *)k.buf;
+    ASSERT_TRUE(strstr(t, "/FG { /Symbol findfont 12.0 scalefont setfont } bind def\n") != NULL);
+    ASSERT_TRUE(strstr(t, "F0 7.2 99.0 M (x) S\nFG 14.4 99.0 M (al) G\n") != NULL);
+    ASSERT_TRUE(strstr(t, "FG 36.0 99.0 M (a) G\nF0 36.0 99.8 M (\\264) S\n") != NULL);
+    ASSERT_TRUE(strstr(t, "FG 43.2 99.0 M (i) G\nF0 43.2 99.0 M (\\250) S\nF0 43.2 101.5 M (\\264) S\n") != NULL);
+    ASSERT_TRUE(strstr(t, "FG 50.4 99.0 M (b) G\nFG 50.8 99.0 M (b) G\n") != NULL);
+    f = fopen("build/test_format_prn_greek.ps", "wb");
+    if (f != NULL) { (void)fwrite(k.buf, 1, k.len, f); (void)fclose(f); }
     wp_document_free(&doc);
 }
 

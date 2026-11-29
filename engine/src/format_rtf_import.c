@@ -522,6 +522,7 @@ static u16 rtf_charset_cp(i32 charset)
 
     switch (charset) {
     case 77:  cp = 10000; break;   /* Mac Roman */
+    case 161: cp = 1253; break;    /* Greek */
     case 204: cp = 1251; break;    /* Cyrillic */
     case 238: cp = 1250; break;    /* Central European */
     case 255: cp = 437; break;     /* OEM */

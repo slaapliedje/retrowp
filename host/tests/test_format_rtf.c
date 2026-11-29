@@ -33,6 +33,9 @@ void test_format_rtf_import_decodes_other_code_pages(void)
     static const char *cp1250 = "{\\rtf1\\ansi\\ansicpg1250 \\'8a\\par}";
     static const char *cp1251 = "{\\rtf1\\ansi\\ansicpg1251 \\'c0\\par}";
     static const char *cp874  = "{\\rtf1\\ansi\\ansicpg874 \\'80\\par}";
+    static const char *cp1253 = "{\\rtf1\\ansi\\ansicpg1253 \\'e1\\par}";
+    static const char *gk_font = "{\\rtf1\\ansi{\\fonttbl{\\f0\\fcharset161 Arial Greek;}}"
+                                 "\\f0 \\'c1\\par}";
 
     ASSERT_TRUE(format_rtf_import((const u8 *)mac_rtf, (u32)strlen(mac_rtf), &doc) == WP_OK);
     b = para_text(&doc, 0, 0, 0, &len);
@@ -47,6 +50,17 @@ void test_format_rtf_import_decodes_other_code_pages(void)
     ASSERT_TRUE(format_rtf_import((const u8 *)cp1251, (u32)strlen(cp1251), &doc) == WP_OK);
     b = para_text(&doc, 0, 0, 0, &len);
     ASSERT_TRUE(len == 2 && memcmp(b, "\xd0\x90", 2) == 0);             /* Cyrillic A */
+    wp_document_free(&doc);
+
+    ASSERT_TRUE(format_rtf_import((const u8 *)cp1253, (u32)strlen(cp1253), &doc) == WP_OK);
+    b = para_text(&doc, 0, 0, 0, &len);
+    ASSERT_TRUE(len == 2 && memcmp(b, "\xce\xb1", 2) == 0);             /* alpha */
+    wp_document_free(&doc);
+
+    /* A Greek font's \\'hh in a 1252 document: Word 97's way. */
+    ASSERT_TRUE(format_rtf_import((const u8 *)gk_font, (u32)strlen(gk_font), &doc) == WP_OK);
+    b = para_text(&doc, 0, 0, 0, &len);
+    ASSERT_TRUE(len == 2 && memcmp(b, "\xce\x91", 2) == 0);             /* capital Alpha */
     wp_document_free(&doc);
 
     ASSERT_TRUE(format_rtf_import((const u8 *)cp874, (u32)strlen(cp874), &doc) == WP_OK);

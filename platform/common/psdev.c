@@ -8,6 +8,7 @@
 #include "strpool.h"
 #include "utf8.h"
 #include "drawing.h"
+#include "ps_greek.h"
 
 typedef struct {
     wp_ps_write_fn write;
@@ -109,6 +110,35 @@ static const char *const g_prolog[] = {
     " /a exch def /y exch def /x exch def gsave x y translate 1 -1 scale a rotate"
     " fn findfont fs scalefont setfont s stringwidth pop ha mul neg va fs mul neg moveto s show"
     " grestore end } bind def\n",
+    /* Greek (ps_greek.h): Symbol, and FGI its oblique for italic. A run
+       with Greek in it is an array of (string) /Face kind: kind 0 is
+       shown, 3 shown bold (filled and stroked: Symbol has one weight),
+       4 shown raised (a capital's tonos, before it); 1 and 2 are an
+       accent centred over the letter before, raised for 2, the pen left
+       where it was. a size SW: the array's width; a size SH: shows it. */
+    "/RO { findfont dup length dict begin { 1 index dup /FID ne exch /UniqueID ne and"
+    " { def } { pop pop } ifelse } forall"
+    " /FontMatrix [1 0 0.2 1 0 0] FontMatrix matrix concatmatrix def currentdict end"
+    " definefont pop } bind def /FGI /Symbol RO\n",
+    "/SW { 3 dict begin /fs exch def /a exch def 0 0 3 a length 1 sub { /i exch def"
+    " a i 2 add get dup 1 eq exch 2 eq or not { a i 1 add get findfont fs scalefont setfont"
+    " a i get stringwidth pop add } if } for end } bind def\n",
+    "/SH { 8 dict begin /fs exch def /a exch def /pw 0 def 0 3 a length 1 sub { /i exch def"
+    " a i 1 add get findfont fs scalefont setfont /s a i get def /k a i 2 add get def"
+    " k 0 eq { s stringwidth pop /pw exch def s show } if\n",
+    " k 3 eq { s stringwidth pop /pw exch def s false charpath currentpoint /cy exch def"
+    " /cx exch def gsave fill grestore fs 0.03 mul setlinewidth stroke cx cy moveto } if"
+    " k 4 eq { 0 fs 0.18 mul rmoveto s show 0 fs -0.18 mul rmoveto } if"
+    " k 1 eq k 2 eq or { currentpoint /cy exch def /cx exch def s stringwidth pop pw add"
+    " 2 div neg k 1 sub fs mul 0.18 mul rmoveto s show cx cy moveto } if } for end } bind def\n",
+    /* x y w [run] size TM and x y angle ha va [run] size DTM: T and DT
+       for such a run */
+    "/TM { 6 dict begin /fs exch def /a exch def /w exch def /y exch def /x exch def"
+    " gsave x y translate 1 -1 scale a fs SW dup 0 gt { w exch div } { pop 1 } ifelse 1 scale"
+    " 0 0 moveto a fs SH grestore end } bind def\n",
+    "/DTM { 8 dict begin /fs exch def /a exch def /va exch def /ha exch def /an exch def"
+    " /y exch def /x exch def gsave x y translate 1 -1 scale an rotate"
+    " a fs SW ha mul neg va fs mul neg moveto a fs SH grestore end } bind def\n",
     "%%EndProlog\n",
     NULL
 };
@@ -148,6 +178,20 @@ static const u16 g_extra[16] = {
     0x2020, 0x2021, 0x2122, 0x0153, 0x0152, 0x2030, 0xFB01, 0xFB02
 };
 
+/* One byte of a string literal, escaped. */
+static void put_pchar(ps_out *o, u8 c)
+{
+    if (c == '(' || c == ')' || c == '\\') {
+        char e[2]; e[0] = '\\'; e[1] = (char)c; put(o, e, 2);
+    } else if (c < 0x20 || c >= 0x7F) {
+        char e[4];
+        e[0] = '\\'; e[1] = (char)('0' + (c >> 6)); e[2] = (char)('0' + ((c >> 3) & 7)); e[3] = (char)('0' + (c & 7));
+        put(o, e, 4);
+    } else {
+        put(o, (const char *)&c, 1);
+    }
+}
+
 /* A string literal: the text's characters in WPEnc (others their
    nearest plain one), escaped. */
 static void put_pstring(ps_out *o, const u8 *utf8, u32 len)
@@ -168,17 +212,89 @@ static void put_pstring(ps_out *o, const u8 *utf8, u32 len)
         } else {
             c = (u8)cp;
         }
-        if (c == '(' || c == ')' || c == '\\') {
-            char e[2]; e[0] = '\\'; e[1] = (char)c; put(o, e, 2);
-        } else if (c < 0x20 || c >= 0x7F) {
-            char e[4];
-            e[0] = '\\'; e[1] = (char)('0' + (c >> 6)); e[2] = (char)('0' + ((c >> 3) & 7)); e[3] = (char)('0' + (c & 7));
-            put(o, e, 4);
-        } else {
-            put(o, (const char *)&c, 1);
-        }
+        put_pchar(o, c);
     }
     put(o, ")", 1);
+}
+
+/* The prolog's name for face 0..11, and a space. */
+static void put_face(ps_out *o, u32 face)
+{
+    char fname[8];
+    fname[0] = '/'; fname[1] = 'F';
+    if (face >= 10) { fname[2] = '1'; fname[3] = (char)('0' + face - 10); fname[4] = ' '; fname[5] = '\0'; }
+    else { fname[2] = (char)('0' + face); fname[3] = ' '; fname[4] = '\0'; }
+    puts_(o, fname);
+}
+
+static wp_bool has_greek(const u8 *utf8, u32 len)
+{
+    u32 pos = 0;
+    u8 sym, acc;
+
+    while (pos < len) {
+        u32 cp = '?';
+        u32 n = utf8_decode(utf8 + pos, len - pos, &cp);
+        if (n == 0) n = 1;
+        else if (wp_ps_greek(cp, &sym, &acc)) return WP_TRUE;
+        pos += n;
+    }
+    return WP_FALSE;
+}
+
+/* One element of a Greek run (the prolog's SH): `n` bytes, a face, a kind. */
+static void put_elem(ps_out *o, const u8 *bytes, u32 n, wp_bool symbol, u32 face, u32 kind)
+{
+    char k[3];
+    u32 i;
+    put(o, "(", 1);
+    for (i = 0; i < n; i++) put_pchar(o, bytes[i]);
+    put(o, ") ", 2);
+    if (symbol) puts_(o, (face & 2u) ? "/FGI " : "/Symbol ");
+    else put_face(o, face);
+    k[0] = (char)('0' + kind); k[1] = ' '; k[2] = '\0';
+    puts_(o, k);
+}
+
+/* The text as a Greek run's array: Latin stretches in `face`, Greek
+   letters in Symbol, each accented letter alone with its accents after
+   (before, for a capital's tonos). */
+static void put_greek_run(ps_out *o, const u8 *utf8, u32 len, u32 face)
+{
+    static const u8 acute = 0xB4, dieresis = 0xA8;   /* WPEnc's */
+    u8 sb[32];
+    u32 ns = 0, pos = 0, lat = 0;
+    u32 bold = (face & 1u) ? 3u : 0u;
+
+    puts_(o, "[ ");
+    while (pos < len) {
+        u32 cp = '?';
+        u32 n = utf8_decode(utf8 + pos, len - pos, &cp);
+        u8 sym, acc;
+        if (n == 0) n = 1;
+        if (n == 1 || !wp_ps_greek(cp, &sym, &acc)) {
+            if (ns > 0) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; lat = pos; }
+            pos += n;
+            continue;
+        }
+        if (pos > lat) { put_pstring(o, utf8 + lat, pos - lat); put(o, " ", 1); put_face(o, face); puts_(o, "0 "); }
+        pos += n;
+        lat = pos;
+        if (acc == 0) {
+            if (ns == sizeof(sb)) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; }
+            sb[ns++] = sym;
+            continue;
+        }
+        if (ns > 0) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; }
+        if ((acc & WP_PSGK_CAPITAL) && (acc & WP_PSGK_ACUTE)) put_elem(o, &acute, 1, WP_FALSE, face, 4);
+        put_elem(o, &sym, 1, WP_TRUE, face, bold);
+        if (acc & WP_PSGK_DIERESIS) put_elem(o, &dieresis, 1, WP_FALSE, face, (acc & WP_PSGK_CAPITAL) ? 2u : 1u);
+        if ((acc & WP_PSGK_ACUTE) && !(acc & WP_PSGK_CAPITAL))
+            put_elem(o, &acute, 1, WP_FALSE, face, (acc & WP_PSGK_DIERESIS) ? 2u : 1u);
+    }
+    if (ns > 0) put_elem(o, sb, ns, WP_TRUE, face, bold);
+    else if (pos > lat) { put_pstring(o, utf8 + lat, pos - lat); put(o, " ", 1); put_face(o, face); puts_(o, "0 "); }
+    puts_(o, "] ");
 }
 
 static void ps_text(void *user, const wp_document *doc, const wp_char_style *cs,
@@ -191,19 +307,21 @@ static void ps_text(void *user, const wp_document *doc, const wp_char_style *cs,
        own size when there is no height. Tenths of a point. */
     i32 size = h > 0 ? (h * 100) / 112 : cs != NULL && cs->size_twips > 0 ? cs->size_twips / 2 : 240;
     u32 face = face_of(doc, cs);
-    char fname[8];
 
     if (w <= 0 || len == 0) return;   /* nothing to show; a zero scale would be singular */
     put_rgb(o, cs != NULL ? cs->color_r : 0, cs != NULL ? cs->color_g : 0, cs != NULL ? cs->color_b : 0);
     putn(o, x); putn(o, y); putn(o, w);
-    put_pstring(o, utf8, len);
-    put(o, " ", 1);
-    putn(o, size);
-    fname[0] = '/'; fname[1] = 'F';
-    if (face >= 10) { fname[2] = '1'; fname[3] = (char)('0' + face - 10); fname[4] = '\0'; }
-    else { fname[2] = (char)('0' + face); fname[3] = '\0'; }
-    puts_(o, fname);
-    puts_(o, " T\n");
+    if (has_greek(utf8, len)) {
+        put_greek_run(o, utf8, len, face);
+        putn(o, size);
+        puts_(o, "TM\n");
+    } else {
+        put_pstring(o, utf8, len);
+        put(o, " ", 1);
+        putn(o, size);
+        put_face(o, face);
+        puts_(o, "T\n");
+    }
     if (cs != NULL && (cs->flags & WP_STYLE_UNDERLINE)) {   /* a rule just under the baseline */
         i32 t = size / 16 > 1 ? size / 16 : 1;
         putn(o, x); putn(o, y + size / 9); putn(o, w); putn(o, t);
@@ -292,7 +410,6 @@ static void ps_dtext(void *user, i32 x, i32 y, i32 height, u16 angle, u8 align, 
 {
     ps_out *o = (ps_out *)user;
     u32 face = family == (u8)WP_FAMILY_ROMAN ? 0u : family == (u8)WP_FAMILY_MODERN ? 8u : 4u;
-    char fname[8];
     u16 deg = (u16)((angle % 3600u) / 10u);
 
     if (height <= 0 || len == 0) return;
@@ -302,14 +419,17 @@ static void ps_dtext(void *user, i32 x, i32 y, i32 height, u16 angle, u8 align, 
     putn(o, x); putn(o, y); putn(o, (i32)deg);
     puts_(o, (align & WP_DRAW_TEXT_CENTER) ? "0.5 " : (align & WP_DRAW_TEXT_RIGHT) ? "1 " : "0 ");
     puts_(o, (align & WP_DRAW_TEXT_TOP) ? "-0.75 " : (align & WP_DRAW_TEXT_BOTTOM) ? "0.22 " : "0 ");
-    put_pstring(o, utf8, len);
-    put(o, " ", 1);
-    putn(o, height);
-    fname[0] = '/'; fname[1] = 'F';
-    if (face >= 10) { fname[2] = '1'; fname[3] = (char)('0' + face - 10); fname[4] = '\0'; }
-    else { fname[2] = (char)('0' + face); fname[3] = '\0'; }
-    puts_(o, fname);
-    puts_(o, " DT\n");
+    if (has_greek(utf8, len)) {
+        put_greek_run(o, utf8, len, face);
+        putn(o, height);
+        puts_(o, "DTM\n");
+    } else {
+        put_pstring(o, utf8, len);
+        put(o, " ", 1);
+        putn(o, height);
+        put_face(o, face);
+        puts_(o, "DT\n");
+    }
 }
 
 static const wp_dev_ops g_ps_ops = { ps_text, ps_rect, ps_shade, ps_polygon, ps_polyline, ps_mono,

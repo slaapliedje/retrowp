@@ -81,7 +81,8 @@ left margin is a quarter inch less than the document's, since PCL measures
 from its logical page, a quarter inch in. PostScript places each line
 itself -- the left margin and the line's row in points, Courier at the size
 whose advance is the pitch (12 pt at 10 cpi), its baseline three quarters
-down the line -- and is always Latin-1 (`codepage` is ignored there).
+down the line -- and is always Latin-1 (`codepage` is ignored there),
+with Greek in Symbol (below, "Greek").
 The Amiga driver's codes are printer.device's own: the Printer preferences
 turn them into whichever printer the writer chose there.
 
@@ -124,7 +125,8 @@ curly quotes, dashes, the ellipsis, bullet, daggers, trademark, œ/Œ,
 per mille and the fi/fl ligatures in its empty 0x80-0x8F; the paper size
 and two-sided printing are asked of `setpagedevice` only where there is
 one. A character outside those takes `utf8_ascii_fallback`'s nearest
-plain one; Greek (which would want the Symbol face) prints "?".
+plain one -- except Greek, which is set in the printer's Symbol face
+(below, "Greek").
 
 `format_prn`'s own PostScript driver (above) is kept: it is the grid
 form, for a caller that wants text in a fixed pitch.
@@ -204,6 +206,41 @@ typographic quotes as `'` and `"`, dashes and minus as `-`, bullets as
 a soft hyphen is dropped. Anything else, and any malformed UTF-8, prints
 as `?`. Each character is one column, after this mapping, which is why the
 mapping happens before the line is laid out.
+
+### Greek
+
+Since 2026-11-28 a Greek letter the code page lacks prints through the
+printer's own Greek set rather than as `?` (437 has a few Greek letters,
+α ß Γ π Σ σ µ τ Φ Θ Ω δ among them, and those are sent as 437 with no
+switch). Greek travels as a style bit (`PRN_A_GREEK`) beside the byte,
+so the switch in and out is made where the text changes, like bold:
+
+| driver | into Greek | out |
+|---|---|---|
+| Epson | `ESC ( t 3 0 3 29 7` once a document (table 3 := ISO 8859-7, Latin/Greek), then `ESC t 3` | `ESC t 1` |
+| PCL | `ESC (12N` (ISO 8859-7) | `ESC (10U` |
+| PostScript (grid) | the Symbol face, `FG`/`FGI` (oblique) | the Courier face |
+
+The bytes are ISO 8859-7's for Epson and PCL, worked out in `encode_cp`
+(its Greek is Unicode's block less 0x2D0, but for four places) rather than
+held as a table: the 1MB Mega STE's smoke had no 256 bytes to spare. An
+Epson printer must have the table -- ESC/P2 models list it, some only in
+certain markets; an old 9-pin one ignores the assignment and prints its
+437 bytes. PostScript uses `ps_greek.h`: every PostScript printer has
+Symbol, whose A-Z/a-z are the Greek alphabet; Symbol has no accents, so
+the tonos and dialytika are Courier's own, shown over the letter's cell
+(the tonos raised over a dialytika), each Greek letter centred in its
+cell, and bold Greek shown twice 0.4 pt apart, Symbol having one weight.
+Plain text and the Amiga's printer.device have no Greek set: `?`.
+
+The page-printing PostScript (`psdev.c`, above) does the same in
+proportional type: a word with Greek in it is an array of strings, each
+with its face (Symbol or its oblique, `FGI`, for Greek) and a kind --
+shown, shown bold (filled and stroked), or an accent centred over the
+letter before or set before a capital (the Greek tonos) -- measured
+whole and stretched to the screen's width (the prolog's `SW`, `SH`, `TM`,
+`DTM`). Checked by rendering with Ghostscript (`build/test_pageprint_greek.ps`
+and `build/test_format_prn_greek.ps`, written by the host tests).
 
 ## Memory
 

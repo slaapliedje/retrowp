@@ -235,6 +235,40 @@ void test_pageprint_picture_postscript(void)
     wp_document_free(&doc);
 }
 
+/* Greek prints in the printer's Symbol font, its accents the text
+   face's own: a line with Greek is a TM run, an accented small letter
+   alone with its accent after it, a capital's tonos before it. The
+   PostScript is left in build/ for Ghostscript (docs/formats/postscript). */
+void test_pageprint_greek_postscript(void)
+{
+    static const char text[] = "Hi \xce\x9a\xce\xb1\xce\xbb\xce\xb7\xce\xbc\xce\xad\xcf\x81\xce\xb1 "
+                               "\xce\x86\xce\xbb\xcf\x86\xce\xb1 \xce\x90\n"
+                               "Latin only\n";
+    wp_document doc;
+    wp_section *sec;
+    u32 pages = 0;
+    FILE *f;
+
+    ASSERT_TRUE(format_txt_import((const u8 *)text, (u32)strlen(text), &doc) == WP_OK);
+    sec = wp_document_section_get(&doc, 0);
+    sec->page_width = 4000;
+    sec->page_height = 3000;
+    sec->margin_left = sec->margin_right = sec->margin_top = sec->margin_bottom = 500;
+    g_sink.n = 0;
+    ASSERT_TRUE(wp_ps_print(&doc, sink_put, &g_sink, 0, &pages) == WP_OK);
+    g_sink.buf[g_sink.n] = '\0';
+    ASSERT_EQ_U32(pages, 1);
+    /* Hi, then Kalhm bare, e alone and its acute over it, ra bare */
+    ASSERT_TRUE(strstr(g_sink.buf, "(Hi) 133 /F4 T\n") != NULL);       /* no Greek: T, as before */
+    /* Kalhm bare, e alone with its acute over it, ra bare */
+    ASSERT_TRUE(strstr(g_sink.buf, "[ (Kalhm) /Symbol 0 (e) /Symbol 0 (\\264) /F4 1 (ra) /Symbol 0 ] 133 TM\n") != NULL);
+    ASSERT_TRUE(strstr(g_sink.buf, "[ (\\264) /F4 4 (A) /Symbol 0 (lfa) /Symbol 0 ] 133 TM\n") != NULL);
+    ASSERT_TRUE(strstr(g_sink.buf, "[ (i) /Symbol 0 (\\250) /F4 1 (\\264) /F4 2 ] 133 TM\n") != NULL);
+    f = fopen("build/test_pageprint_greek.ps", "wb");
+    if (f != NULL) { (void)fwrite(g_sink.buf, 1, g_sink.n, f); (void)fclose(f); }
+    wp_document_free(&doc);
+}
+
 /* Page view at a zoom the screen has no face for -- asked 7.2 pt, the
    smallest face 8 pt, as the ST's bitmap fonts stop -- keeps each line's
    baseline where the layout put it (its own face's ascent below the

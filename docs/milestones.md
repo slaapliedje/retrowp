@@ -3393,9 +3393,24 @@ it with, and a PDF that keeps it.
       prints no raster copy (SpeedoGDOS) -- before, only the Latin-shaped
       letters printed (docs/atari-platform.md). Note (2026-11-28): drawn thin
       on paper; a 24-pin printer through GDOS 1.1 + FontGDOS's NB15
-      (docs/atari-platform.md). Still open: PostScript
-      (psdev.c, format_prn's driver), the character printers' Greek code
-      pages, and the other machines' printing.
+      (docs/atari-platform.md). Note (2026-11-28), the character printers
+      and PostScript: Epson (`ESC ( t` table 3 := ISO 8859-7, `ESC t 3`/`1`)
+      and PCL (`ESC (12N`/`(10U`) switch to their Greek set where the text
+      does, as for bold; PostScript, both the page printer (psdev.c) and
+      the grid driver, sets Greek in the printer's Symbol face with the
+      text face's own accents (engine/ps_greek.h) -- rendered with
+      Ghostscript. Also: code pages 737, 1253 and 28597 (ISO 8859-7), and
+      RTF's \fcharset161 (Greek) decodes as 1253 (docs/formats/prn.md,
+      "Greek"). Not done: the Amiga's printer.device has no Greek set
+      (`?`); the Mac's printing is unchecked.
+      Spacing (2026-11-28, from the TT030's page on paper): each glyph took
+      a whole 8-column cell, which beside a proportional face left a gap in
+      a word at every narrow letter (an iota most). On a proportional face
+      (GDOS printer faces, Mac Geneva/Times, Amiga disk fonts) a glyph now
+      advances by its ink and one column (retroplat `rp_gk_geom.prop`).
+      The ISO 8859-7 bytes are worked out in `encode_cp`, not tabled: the
+      table's 256 bytes had put the 1MB Mega STE smoke under its 8 KB
+      headroom, which now has only a few hundred bytes to spare.
 - [x] T24.4 Greek on DOS (codepage 737 loaded into a VGA font), the Amiga
       (an ISO-8859-7 font) and the Mac (a Greek face of its own).
       Done (2026-11-28), DOS as planned and the Amiga and Mac otherwise:
