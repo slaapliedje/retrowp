@@ -3468,6 +3468,44 @@ it with, and a PDF that keeps it.
       2021.
 ---
 
+## M25 — The Pi's AI on the Real Rig
+
+The offload side exists to give a vintage machine AI help from a
+Raspberry Pi. Dictation (Whisper, 6f89c45, 2026-08-13) has worked on
+the real rig for months, but grammar checking and chat never have: they
+were proven in July only against an Ollama on a PC, through
+`ollama_gateway.c` and a host smoke over TCP. The Pi runs the Python
+gateway (`odt_gateway.py`), which has no grammar or chat, and one serial
+port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
+(Hailo-10H, 40 TOPS, 8 GB; HailoRT 5.1.1) that nothing uses yet.
+
+- [ ] T25.1 Grammar and chat in the Pi's gateway.
+      AC: the Python gateway answers OFFLOAD_GRAMMAR_CHECK and
+      OFFLOAD_CHAT through an Ollama-compatible HTTP API (address and
+      model from its command line), with ollama_gateway.c's discipline:
+      quoted spans found by real substring search, an unverifiable quote
+      dropped, CHAT advertised in CAPS only when the LLM answers. Host
+      tests against a fake LLM server; the July smoke's paragraph (three
+      planted errors) checked against a real one.
+- [ ] T25.2 The LLM on the Hailo-10H.
+      AC: hailo-ollama on the Pi (a deploy: the user's yes first) serving
+      a model the 10H lists (qwen2 1.5B or similar), the gateway pointed
+      at it. Measured: time to first token and whole reply for the grammar
+      paragraph and a chat prompt, against the same model on the Pi's CPU.
+      Whichever is better is the default, and the docs say why.
+- [ ] T25.3 End to end from a vintage machine.
+      AC: on the real TT030 (MiSTer) over serial, Tools > Grammar Check
+      marks the planted errors and Tools > Chat shows a reply, with the
+      Pi on the HAT; the same under Hatari through the PTY bridge.
+      Timeouts never hang the UI while the model thinks.
+- [ ] T25.4 Whisper on the Hailo-10H, if it can be had.
+      AC: if Hailo's Whisper-Base for the 10H is obtainable without the
+      x86 Dataflow Compiler, dictation runs on it behind the same op, and
+      is measured against whisper.cpp base.en on the CPU (11 s of speech
+      in 2.7 s). If not, the note says what blocked it, and CPU stays.
+
+---
+
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).
 - [ ] Platform-free logic unit-tested on host.

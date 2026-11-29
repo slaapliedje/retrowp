@@ -20,7 +20,7 @@ transcribed text inserted at the cursor.
 | Microphone | TONOR TC-777 USB | Any USB mic ALSA can see; `arecord -l` must list it |
 | Speech model | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + `ggml-base.en.bin` | ~148 MB. Smaller models exist and are faster; larger are slower on a Pi |
 | LLM (optional) | ollama | Only for grammar/chat features |
-| AI accelerator (not used yet) | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS) | Fitted on the test Pi, sold wherever Raspberry Pi parts are. Nothing in RetroWP uses it yet: Raspberry Pi's `hailo-models` ships vision models only, so dictation runs on the CPU (see `offload/gateway/whisper_gateway.py`). Not needed |
+| AI accelerator | Raspberry Pi AI HAT+ 2 (Hailo-10H, 40 TOPS) | Sold wherever Raspberry Pi parts are. Fitted on the test Pi (HailoRT 5.1.1, `/dev/hailo0`). Dictation's Whisper runs on the Pi 5's CPU today (`offload/gateway/whisper_gateway.py`: 11 s of speech in 2.7 s with base.en); Hailo's hailo-ollama runs small LLMs on this chip and a Whisper-Base model is listed for it. Putting grammar, chat and Whisper on the HAT is M25 |
 
 ## The serial link
 
