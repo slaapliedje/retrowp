@@ -60,7 +60,8 @@ vi's NORMAL mode on a TT found that deleting and fixing text "doesn't
 seem to be working". (For a day it was `msword`, as a stopgap.)
 `wp_config.keymap_set` says whether a line chose one; the Atari shell
 uses its own default when it did not. `keymap=vim` brings vi back.
-DOS likewise starts in `wordstar` (2026-11-29). Each port's default is
+DOS likewise starts in `wordstar` (2026-11-29), and the Amiga in
+`finalwriter` (2026-11-30). Each port's default is
 to be its own machine's word processor: [keymaps-native.md](keymaps-native.md).
 
 Per-platform path, a real, separate decision each (following the
@@ -174,9 +175,9 @@ modal scheme, not a defect in either.
 ## vi (the default)
 
 Reference table for the scheme `keymap=vi` selects, which is also the
-default when the config file is absent or unreadable -- on the Amiga
-and Mac; the Atari starts modeless and DOS in WordStar (see "The config
-file"). The design
+default when the config file is absent or unreadable -- on the Mac;
+the Atari starts in Atari Works, the Amiga in Final Writer and DOS in
+WordStar (see "The config file"). The design
 rationale — why motions operate on logical paragraphs rather than wrapped
 lines, and why the caret is an insertion point rather than vim's
 on-character block — lives in [`vimode.md`](vimode.md); this is the
@@ -544,64 +545,79 @@ paragraph, and a drag after any of them grows by that unit (3-5, 3-6).
 The main loop asks `evnt_multi` for double-clicks (clicks 2), so a single
 click waits out the double-click time first, as in every GEM program.
 
-## Typing Greek (M24 T24.5)
+## Final Writer (the Amiga's default)
 
-Tools > Greek Keyboard, or the machine's chord, switches typing to the
-Greek layout and back. It is a filter in front of every scheme, not a
-scheme of its own: `engine/src/greekkbd.c` turns a key into what the
-Greek keyboard would type, and `wp_keymap_feed_key` (keymap.c) runs it
-before the scheme sees the key. The state is `ctx->greek`; it starts
-Latin, as every machine's Greek keyboard does, and is not kept in the
-settings.
+`keymap=finalwriter` (or `fw`): `WP_KEYMAP_FINALWRITER`, the `msword`
+union arm driven by the `wp_ml_layout_finalwriter` table
+(`engine/src/msword.c`). Release 4's manual is the baseline (SoftWood,
+the last one documented): Appendix A for the cursor keys, the menus'
+screenshots for the Right-Amiga keys, 5-5 to 5-7 for the mouse and
+deleting. Anything else is marked *convention*. The full survey and its
+sources are in [keymaps-native.md](keymaps-native.md). Tested in
+`host/tests/test_finalwriter.c`.
 
-**The layout** is the IBM 319 / X11 `gr` / Windows Greek one:
+| Keys | Does | Source |
+|---|---|---|
+| Left/Right, Up/Down | character; the line above or below as laid out, nearest the caret's x | App. A |
+| Ctrl+Left/Right | start of the current or previous word, the next word | App. A |
+| Ctrl+Up/Down | start of the current or previous line, the next line | App. A |
+| Alt+Left/Right | start of the current or previous sentence, the next sentence | App. A |
+| Alt+Up/Down | start of the current or previous paragraph, the next paragraph | App. A |
+| Ctrl+Alt+Left/Right | start, end of the line | App. A |
+| Ctrl+Alt+Up/Down | start, end of the document | App. A |
+| Shift with any of them | selects, or deselects what is selected | App. A |
+| Backspace | deletes left, or the selection | 5-6, 5-7 |
+| Del | deletes right, or the selection | convention (the manual never says) |
+| RA+N O S W P Q | New, Open, Save, Save As, Print, Quit | Project menu |
+| RA+Z X C V | Undo, Cut, Copy, Paste | Edit menu |
+| RA+D | Clear: the selection deleted, not to the clipboard | Edit menu, 5-7 |
+| RA+A | Select All | Edit menu |
+| RA+T | Type: the font requester | Layout menu |
+| RA+. | Paragraph: the alignment requester | Layout menu |
+| RA+L | Page Break | Layout menu |
+| RA+2 | Import (a graphic): Insert Image | Graphics menu |
+| RA+F R | Find, Replace | Tools menu |
+| RA+[ ] | Speller, Thesaurus | Tools menu |
+| RA+B I U | Bold, Italic, Underline | convention (R4 has no style keys; it leaves B, I and U free) |
 
-| key | a | b | c | d | e | f | g | h | i | j | k | l | m |
-|-----|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Greek | α | β | ψ | δ | ε | φ | γ | η | ι | ξ | κ | λ | μ |
+RA is the right Amiga key. The menus show these letters: under this
+layout the Amiga shell takes every menu letter from the table
+(`wp_keymap_menu_letter`) rather than from the registry's Ctrl letters,
+so Dictate, which is RetroWP's own and whose D is Final Writer's Clear,
+has none. An RA key that is no menu item reaches the table as
+`WP_MOD_CMD`; under any other layout it is dropped, where before it
+typed its letter. Final Writer has no Ctrl letters, so they beep.
 
-| key | n | o | p | q | r | s | t | u | v | w | x | y | z |
-|-----|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Greek | ν | ο | π | ; | ρ | σ | τ | θ | ω | ς | χ | υ | ζ |
+Alt+letter is the Amiga's dead key for accents (App. E), so nothing
+binds it, and the modeless layouts now type a character Alt made
+(Latin-1 and up). `translate_rawkey` passes Intuition's previous keys
+to `MapRawKey`, so a dead key accents the next letter; before, the
+Amiga had no dead keys at all. The Amiga's Shift+Up/Down stay cursor
+keys here (Final Writer has no Page keys); under every other layout
+they are still Page Up/Down. Arrows now carry Shift and Ctrl on the
+Amiga, as on the Atari.
 
-Capitals are the capital letters; Q is `:` and W, final sigma's key, is Σ.
-`;` and `:` are dead keys, tonos and dialytika: either one, then a vowel,
-gives the accented vowel (ά έ ή ί ό ύ ώ and the capitals; ϊ ϋ Ϊ Ϋ); both,
-in either order, give ΐ and ΰ. An accent before a space, the same accent
-twice, or an accent before a letter that cannot take it types the accent
-itself (΄ ¨ ΅), then the letter. A special key or a Ctrl/Alt chord drops
-a waiting accent and passes through untouched.
+Not built: RA+0/1 Copy and Paste Ruler, RA+G Go To Page, RA+J/K Bring to
+Front and Send to Back, and the insert and update items on the digits.
+They beep.
 
-It works on the character the backend reports, not the key's position, so
-the Greek letters follow the machine's own Latin keyboard (α on the key
-marked A of an AZERTY machine). Every backend already reports characters,
-and the layout is mostly phonetic, so this is also the friendlier rule.
+The sentence rule (`wp_pos_sentence_forward`, editing.h): a sentence
+starts at a paragraph's start, or after `.` `!` `?` `...` or the Greek
+question mark, any closing quotes or brackets, and a space. A line is
+the paragraph's layout cache (`engine/src/vline.c`); a paragraph with no
+current layout counts as one line.
 
-**Where it types.** Everywhere a key is text: the status-line prompt
-(headers, footers), every modeless scheme, and in vi only Insert mode and
-the `/` `?` search line. vi's Normal and Visual keys are commands and its
-`:` line is mostly file names, so those stay Latin -- better than a Greek
-keyboard on its own would treat vi.
+**Mouse (the Amiga shell, `selunit.h`):** a click places the caret,
+Shift+click extends (R3 on); double-click a word with its space,
+triple-click a sentence, quadruple-click a paragraph, and a drag after
+any of them grows by that unit (5-6). Intuition's `DoubleClick()` times
+the clicks, from the user's Input preferences. A plain drag selects by
+character; before, the Amiga had no drag selection.
 
-**The chords.** Modifier keys alone bring no key event, so each shell
-watches its shift state and hands it to `wp_keymap_greek_chord`:
+## Typing Greek
 
-| machine | Greek | Latin | how the shell sees it |
-|---------|-------|-------|-----------------------|
-| DOS | Alt+Right Shift | Alt+Left Shift | INT 16h AH=02h, from the idle loop; the chord is never an Alt tap that lights the menu bar |
-| Atari ST | Alt+Right Shift | Alt+Left Shift | the BIOS's shift state (Kbshift), read at least every 100 ms so it is seen while idle; not evnt_multi's kstate, which TOS 1.04 leaves stale on a timer return |
-| Atari 8-bit (gem4xe) | -- | -- | none: no Alt key, and Shift is readable only with no other key down; Tools > Greek Keyboard |
-| Amiga | Alt+Right Shift | Alt+Left Shift | the shift and Alt raw keys (0x60, 0x61, 0x64, 0x65) and their qualifiers |
-| Mac | Command-Space | Command-Space | the key itself, ahead of MenuKey |
-
-The DOS chords are MS-DOS 6.22's own for its Greek keyboard (KEYB GK,
-319: Latin the primary mode on Alt+Left Shift, Greek the secondary on
-Alt+Right Shift). The ST and the Amiga have no Greek keyboard convention
-of their own, so they borrow it. Command-Space is the Mac Script
-Manager's key for the next keyboard; where a Greek script system is
-installed it takes the key first, and that keyboard types Greek itself.
-
-The status line shows ΕΛ after the mode while Greek is on.
+Moved to [multilingual.md](multilingual.md), with the rest of what RetroWP
+does for scripts other than Latin.
 
 ## Real bugs found by the test suite (worth not re-deriving)
 

@@ -312,3 +312,107 @@ wp_pos wp_pos_para_block_backward(const wp_document *doc, wp_pos pos)
     }
     return wp_pos_doc_start(doc);
 }
+
+/* ------------------------------------------------------------------ */
+/* Sentences and paragraph starts (Final Writer, docs/keymaps-native.md) */
+/* ------------------------------------------------------------------ */
+
+/* The character at pos inside its own paragraph: 0 at the paragraph's
+   end, unlike codepoint_at, which carries on into the next one. */
+static u32 char_in_para(const wp_document *doc, wp_pos pos)
+{
+    const wp_paragraph *para;
+    u32 cp;
+
+    if (pos.section >= doc->section_count) return 0;
+    if (pos.paragraph >= doc->sections[pos.section].para_count) return 0;
+    para = &doc->sections[pos.section].paras[pos.paragraph];
+    while (pos.run < para->run_count && pos.offset >= para->runs[pos.run].text.length) {
+        pos.run++;
+        pos.offset = 0;
+    }
+    if (pos.run >= para->run_count) return 0;
+    if (utf8_decode(wp_strpool_get(&doc->strings, para->runs[pos.run].text) + pos.offset,
+                    para->runs[pos.run].text.length - pos.offset, &cp) == 0) return 0;
+    return cp;
+}
+
+static wp_bool is_para_start(wp_pos pos)
+{
+    return (wp_bool)(pos.run == 0 && pos.offset == 0);
+}
+
+static wp_bool is_space(u32 cp)
+{
+    return (wp_bool)(cp == ' ' || cp == '\t' || cp == 0xA0);
+}
+
+static wp_bool is_closer(u32 cp)
+{
+    return (wp_bool)(cp == '"' || cp == '\'' || cp == ')' || cp == ']' ||
+                     cp == 0x2019 || cp == 0x201D || cp == 0xBB);
+}
+
+static wp_bool is_terminator(u32 cp)
+{
+    return (wp_bool)(cp == '.' || cp == '!' || cp == '?' || cp == 0x2026 ||
+                     cp == 0x37E);   /* the Greek question mark */
+}
+
+/* A sentence starts at a paragraph's start, or at a character that is
+   not a space after one or more spaces after a terminator (with any
+   closing quotes or brackets between). */
+static wp_bool is_sentence_start(const wp_document *doc, wp_pos pos)
+{
+    wp_pos p;
+    u32 cp = char_in_para(doc, pos);
+    wp_bool spaced = WP_FALSE;
+
+    if (is_para_start(pos)) return WP_TRUE;
+    if (cp == 0 || is_space(cp)) return WP_FALSE;
+    p = pos;
+    for (;;) {
+        if (is_para_start(p)) return WP_FALSE;
+        p = wp_pos_prev(doc, p);
+        cp = char_in_para(doc, p);
+        if (!is_space(cp)) break;
+        spaced = WP_TRUE;
+    }
+    if (!spaced) return WP_FALSE;
+    while (is_closer(cp)) {
+        if (is_para_start(p)) return WP_FALSE;
+        p = wp_pos_prev(doc, p);
+        cp = char_in_para(doc, p);
+    }
+    return is_terminator(cp);
+}
+
+wp_pos wp_pos_sentence_forward(const wp_document *doc, wp_pos pos)
+{
+    wp_pos p = pos, n;
+
+    for (;;) {
+        n = wp_pos_next(doc, p);
+        if (wp_pos_compare(n, p) == 0) return p;      /* the document's end */
+        p = n;
+        if (is_sentence_start(doc, p)) return p;
+    }
+}
+
+wp_pos wp_pos_sentence_backward(const wp_document *doc, wp_pos pos)
+{
+    wp_pos p = pos, n;
+
+    for (;;) {
+        n = wp_pos_prev(doc, p);
+        if (wp_pos_compare(n, p) == 0) return p;      /* the document's start */
+        p = n;
+        if (is_sentence_start(doc, p)) return p;
+    }
+}
+
+wp_pos wp_pos_paragraph_back(const wp_document *doc, wp_pos pos)
+{
+    if (!is_para_start(pos)) return wp_pos_line_start(doc, pos);
+    return wp_pos_paragraph_up(doc, pos);
+}

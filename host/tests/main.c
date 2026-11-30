@@ -239,6 +239,12 @@ void test_atariworks_case_keeps_styles(void);
 void test_atariworks_control_m_merges_paragraphs(void);
 void test_selunit_word_line_and_paragraph(void);
 void test_selunit_drag_extends_by_whole_units(void);
+void test_finalwriter_menu_keys_follow_release_4(void);
+void test_finalwriter_menu_letters(void);
+void test_finalwriter_cursor_keys(void);
+void test_finalwriter_lines_as_laid_out(void);
+void test_finalwriter_alt_types_accents(void);
+void test_finalwriter_mouse_units(void);
 void test_msword_shift_arrow_extends_selection(void);
 void test_msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word(void);
 void test_msword_home_end_and_ctrl_home_end(void);
@@ -1162,6 +1168,12 @@ static const test_case g_cases[] = {
     { "atariworks_control_m_merges_paragraphs", test_atariworks_control_m_merges_paragraphs },
     { "selunit_word_line_and_paragraph", test_selunit_word_line_and_paragraph },
     { "selunit_drag_extends_by_whole_units", test_selunit_drag_extends_by_whole_units },
+    { "finalwriter_menu_keys_follow_release_4", test_finalwriter_menu_keys_follow_release_4 },
+    { "finalwriter_menu_letters", test_finalwriter_menu_letters },
+    { "finalwriter_cursor_keys", test_finalwriter_cursor_keys },
+    { "finalwriter_lines_as_laid_out", test_finalwriter_lines_as_laid_out },
+    { "finalwriter_alt_types_accents", test_finalwriter_alt_types_accents },
+    { "finalwriter_mouse_units", test_finalwriter_mouse_units },
     { "msword_shift_arrow_extends_selection", test_msword_shift_arrow_extends_selection },
     { "msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word", test_msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word },
     { "msword_home_end_and_ctrl_home_end", test_msword_home_end_and_ctrl_home_end },

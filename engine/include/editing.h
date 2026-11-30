@@ -107,6 +107,27 @@ wp_pos wp_pos_paragraph_up(const wp_document *doc, wp_pos pos);
    see docs/vimode.md. */
 wp_pos wp_pos_para_block_forward(const wp_document *doc, wp_pos pos);  /* } */
 wp_pos wp_pos_para_block_backward(const wp_document *doc, wp_pos pos); /* { */
+/* Final Writer's motions (docs/keymaps-native.md). A sentence starts at
+   a paragraph's start or after a terminator (. ! ? ... or the Greek
+   question mark), any closing quotes or brackets, and a space.
+   sentence_backward goes to the start of the current sentence, or of
+   the one before when already there; paragraph_back likewise for
+   paragraphs. */
+wp_pos wp_pos_sentence_forward(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_sentence_backward(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_paragraph_back(const wp_document *doc, wp_pos pos);
+
+/* By the line as laid out (vline.c), read from the paragraph's layout
+   cache; a paragraph with no current layout is one line. vline_back
+   goes to the current line's start, or the previous line's when already
+   there; vline_forward to the next line's start. up/down keep the
+   caret's x as near as the line above or below allows. */
+wp_pos wp_pos_vline_start(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_vline_end(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_vline_back(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_vline_forward(const wp_document *doc, wp_pos pos);
+wp_pos wp_pos_vline_up(wp_document *doc, wp_pos pos);
+wp_pos wp_pos_vline_down(wp_document *doc, wp_pos pos);
 /* gg/G need no new primitive here: wp_pos_doc_start/end above, plus
    direct wp_section_paragraph_get indexing (already public), cover
    both. */

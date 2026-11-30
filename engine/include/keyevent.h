@@ -57,7 +57,11 @@ typedef enum {
 typedef enum {
     WP_MOD_SHIFT = 1 << 0,
     WP_MOD_CTRL  = 1 << 1,
-    WP_MOD_ALT   = 1 << 2
+    WP_MOD_ALT   = 1 << 2,
+    /* The menu key: Right-Amiga, the Mac's Command. A shell sets it only
+       for a key its menus did not take, and only the modeless layouts
+       (msword.h) read it. */
+    WP_MOD_CMD   = 1 << 3
 } wp_key_mod;
 
 typedef struct {

@@ -11,7 +11,9 @@
    does, and a drag after one of them, which grows by whole units. Which
    click means which unit is the shell's, from its platform's word
    processor (docs/keymaps-native.md): Atari Works double-clicks a word,
-   Shift+double-clicks a line, Control+double-clicks a paragraph (3-5, 3-6).
+   Shift+double-clicks a line, Control+double-clicks a paragraph (3-5, 3-6);
+   Final Writer double-clicks a word with its space, triple-clicks a
+   sentence and quadruple-clicks a paragraph (R4 5-6).
 
    No platform calls: the shells hit-test to a wp_pos and hand it here. */
 
@@ -19,7 +21,9 @@ typedef enum {
     WP_SELUNIT_CHAR = 0,
     WP_SELUNIT_WORD,    /* a run of letters, of spaces, or of punctuation */
     WP_SELUNIT_LINE,    /* the display line, from the paragraph's layout */
-    WP_SELUNIT_PARA
+    WP_SELUNIT_PARA,
+    WP_SELUNIT_WORD_SPACE,  /* a word and the spaces after it (Final Writer) */
+    WP_SELUNIT_SENTENCE     /* a sentence and the spaces after it (editing.h's rule) */
 } wp_selunit;
 
 /* The unit around pos, as an ordered (anchor = start, caret = end) pair.

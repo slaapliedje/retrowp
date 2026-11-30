@@ -105,6 +105,39 @@ static wp_selection line_at(const wp_document *doc, wp_pos pos)
     return s;
 }
 
+static wp_bool is_blank(u32 cp)
+{
+    return (wp_bool)(cp == ' ' || cp == '\t' || cp == 0xA0);
+}
+
+static wp_selection word_space_at(const wp_document *doc, wp_pos pos)
+{
+    wp_selection s = word_at(doc, pos);
+    wp_pos next;
+
+    for (;;) {
+        next = wp_pos_next(doc, s.caret);
+        if (!is_blank(char_between(doc, s.caret, next))) break;
+        s.caret = next;
+    }
+    return s;
+}
+
+static wp_selection sentence_at(const wp_document *doc, wp_pos pos)
+{
+    wp_selection s;
+    wp_pos next = wp_pos_next(doc, pos);
+
+    /* From just inside the sentence, so a click on its first letter
+       finds this sentence and not the one before. */
+    if (char_between(doc, pos, next) == 0) next = pos;
+    s.anchor = wp_pos_sentence_backward(doc, next);
+    if (s.anchor.paragraph != pos.paragraph || s.anchor.section != pos.section) s.anchor = para_start(pos);
+    s.caret = wp_pos_sentence_forward(doc, s.anchor);
+    if (s.caret.paragraph != pos.paragraph || s.caret.section != pos.section) s.caret = para_end(doc, pos);
+    return s;
+}
+
 wp_selection wp_selunit_at(const wp_document *doc, wp_pos pos, wp_selunit unit)
 {
     wp_selection s;
@@ -115,6 +148,8 @@ wp_selection wp_selunit_at(const wp_document *doc, wp_pos pos, wp_selunit unit)
         pos.paragraph >= doc->sections[pos.section].para_count) return s;
     switch (unit) {
     case WP_SELUNIT_WORD: return word_at(doc, pos);
+    case WP_SELUNIT_WORD_SPACE: return word_space_at(doc, pos);
+    case WP_SELUNIT_SENTENCE: return sentence_at(doc, pos);
     case WP_SELUNIT_LINE: return line_at(doc, pos);
     case WP_SELUNIT_PARA:
         s.anchor = para_start(pos);

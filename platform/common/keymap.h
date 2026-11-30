@@ -34,6 +34,7 @@ typedef enum {
     WP_KEYMAP_WORDPERFECT,
     WP_KEYMAP_MSWORD,
     WP_KEYMAP_ATARIWORKS,   /* the msword arm, with Atari Works' keys (docs/keymaps-native.md) */
+    WP_KEYMAP_FINALWRITER,  /* the msword arm, with Final Writer's keys */
     WP_KEYMAP_COUNT
     /* All five M10 schemes now exist -- see docs/keymaps.md for the
        full account of each. */
@@ -56,6 +57,18 @@ wp_bool wp_keymap_claims_f1(wp_keymap_id id);
    DOS, F10 otherwise lights the menu bar (T21.5), as it does in MS-DOS
    Edit and Works; under WordPerfect the bar is Alt's alone. */
 wp_bool wp_keymap_claims_f10(wp_keymap_id id);
+
+/* The menu letter (Right-Amiga, Command) a scheme gives an action.
+   Returns WP_TRUE when the scheme has menu keys of its own (Final
+   Writer), and *letter is then that letter, or 0 for none; WP_FALSE
+   means the scheme has no say and the shell keeps the action's own
+   shortcut_ascii. */
+wp_bool wp_keymap_menu_letter(wp_keymap_id id, u8 action_id, u8 *letter);
+
+/* Does this scheme keep Shift+Up/Down as cursor keys that select? Final
+   Writer has no Page Up/Down; elsewhere the Amiga makes Shift+Up/Down
+   them. */
+wp_bool wp_keymap_shift_arrows_select(wp_keymap_id id);
 
 typedef union {
     wp_vimode_state vi;

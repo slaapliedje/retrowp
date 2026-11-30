@@ -188,6 +188,9 @@ static void parse_line(const u8 *bytes, u32 len, wp_config *out)
     } else if (ascii_ieq(bytes + val_start, val_len, "atariworks") ||
                ascii_ieq(bytes + val_start, val_len, "works")) {
         out->keymap_id = (u8)WP_KEYMAP_ATARIWORKS;
+    } else if (ascii_ieq(bytes + val_start, val_len, "finalwriter") ||
+               ascii_ieq(bytes + val_start, val_len, "fw")) {
+        out->keymap_id = (u8)WP_KEYMAP_FINALWRITER;
     } else {
         return;
     }

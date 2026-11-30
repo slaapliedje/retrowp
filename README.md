@@ -247,6 +247,8 @@ expensive way on real machines.
 - [`docs/editing.md`](docs/editing.md), [`docs/vimode.md`](docs/vimode.md),
   [`docs/keymaps.md`](docs/keymaps.md) — editing model and the five
   keybinding schemes.
+- [`docs/multilingual.md`](docs/multilingual.md) — scripts beyond Latin:
+  Greek today, and what the next script needs.
 - [`docs/formats/`](docs/formats) — RTF, Markdown, ODT, TXT, PDF, the offload wire
   protocol, and the vintage-native readers: WordStar (implemented) and
   Atari Works (researched, not yet built).

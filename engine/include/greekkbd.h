@@ -11,8 +11,8 @@
    w -> final sigma, q -> ';'), and the ';' and ':' keys become the two
    dead keys, tonos and dialytika, which accent the vowel typed next.
    The layout is the one Greek keyboards have carried since the IBM 319
-   and that X11's "gr" and Windows' Greek share; docs/keymaps.md
-   ("Typing Greek") gives the table.
+   and that X11's "gr" and Windows' Greek share; docs/multilingual.md
+   ("Typing") gives the table.
 
    It works on characters, not key positions, so the letters follow the
    machine's own Latin keyboard: on an AZERTY machine alpha is on the key

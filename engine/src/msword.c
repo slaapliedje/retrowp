@@ -535,6 +535,18 @@ static wp_msword_action_kind run_op(wp_msword_state *vs, const wp_ml_binding *b,
     case WP_MLOP_CASE_UPPER:   return change_case(vs, (u8)WP_CASE_UPPER);
     case WP_MLOP_CASE_LOWER:   return change_case(vs, (u8)WP_CASE_LOWER);
     case WP_MLOP_CASE_CAPITAL: return change_case(vs, (u8)WP_CASE_CAPITAL);
+    case WP_MLOP_SENT_PREV:   move_to(vs, wp_pos_sentence_backward(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_SENT_NEXT:   move_to(vs, wp_pos_sentence_forward(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_PARA_BACK:   move_to(vs, wp_pos_paragraph_back(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_UP:    move_to(vs, wp_pos_vline_up(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_DOWN:  move_to(vs, wp_pos_vline_down(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_BACK:  move_to(vs, wp_pos_vline_back(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_FWD:   move_to(vs, wp_pos_vline_forward(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_START: move_to(vs, wp_pos_vline_start(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_VLINE_END:   move_to(vs, wp_pos_vline_end(vs->doc, vs->cursor), extend); break;
+    case WP_MLOP_CLEAR:
+        if (!delete_selection_if_any(vs)) return WP_MSACTION_BEEP;
+        break;
     case WP_MLOP_BEEP:
         return WP_MSACTION_BEEP;
     case WP_MLOP_ACTION:
@@ -666,6 +678,112 @@ const wp_ml_layout wp_ml_layout_atariworks = {
     "ATARI WORKS", ml_atariworks, (u32)(sizeof(ml_atariworks) / sizeof(ml_atariworks[0])), (u8)WP_MLOP_BEEP
 };
 
+/* Final Writer (SoftWood; Release 4's manual is the baseline, App. A for
+   the cursor keys, its menus' screenshots for the Right-Amiga keys --
+   docs/keymaps-native.md). Alt+letter is the Amiga's dead key for
+   accents (App. E), so nothing here binds it. */
+#define ALT   ((u8)WP_MOD_ALT)
+#define CALT  ((u8)(WP_MOD_CTRL | WP_MOD_ALT))
+#define CMD   ((u8)WP_MOD_CMD)
+#define RA(c, a)     { WP_KEY_NONE, (c), CMD, WP_MLOP_ACTION, (a), 0 }
+#define RAOP(c, o)   { WP_KEY_NONE, (c), CMD, (o), 0, 0 }
+
+static const wp_ml_binding ml_finalwriter[] = {
+    /* App. A, the same table in R1 and R4. Shift with any of them selects,
+       or deselects what is already selected. */
+    { WP_KEY_LEFT,  0, 0,    WP_MLOP_CHAR_PREV,   0, SEL },
+    { WP_KEY_LEFT,  0, CTRL, WP_MLOP_WORD_PREV,   0, SEL },
+    { WP_KEY_LEFT,  0, ALT,  WP_MLOP_SENT_PREV,   0, SEL },
+    { WP_KEY_LEFT,  0, CALT, WP_MLOP_VLINE_START, 0, SEL },
+    { WP_KEY_RIGHT, 0, 0,    WP_MLOP_CHAR_NEXT,   0, SEL },
+    { WP_KEY_RIGHT, 0, CTRL, WP_MLOP_WORD_NEXT,   0, SEL },
+    { WP_KEY_RIGHT, 0, ALT,  WP_MLOP_SENT_NEXT,   0, SEL },
+    { WP_KEY_RIGHT, 0, CALT, WP_MLOP_VLINE_END,   0, SEL },
+    { WP_KEY_UP,    0, 0,    WP_MLOP_VLINE_UP,    0, SEL },
+    { WP_KEY_UP,    0, CTRL, WP_MLOP_VLINE_BACK,  0, SEL },
+    { WP_KEY_UP,    0, ALT,  WP_MLOP_PARA_BACK,   0, SEL },
+    { WP_KEY_UP,    0, CALT, WP_MLOP_DOC_START,   0, SEL },
+    { WP_KEY_DOWN,  0, 0,    WP_MLOP_VLINE_DOWN,  0, SEL },
+    { WP_KEY_DOWN,  0, CTRL, WP_MLOP_VLINE_FWD,   0, SEL },
+    { WP_KEY_DOWN,  0, ALT,  WP_MLOP_PARA_DOWN,   0, SEL },
+    { WP_KEY_DOWN,  0, CALT, WP_MLOP_DOC_END,     0, SEL },
+    /* Backspace deletes left or the selection (5-6, 5-7). Del is never
+       documented as deleting forward; the Amiga's convention is that it
+       does, labelled so. */
+    { WP_KEY_BACKSPACE, 0, 0, WP_MLOP_DEL_BACK, 0, ANYSHIFT },
+    { WP_KEY_DELETE,    0, 0, WP_MLOP_DEL_FWD,  0, ANYSHIFT },
+    /* Project: New, Open, Save, Save As, Print, Quit. */
+    RA('n', WP_MSACTION_NEW),
+    RA('o', WP_MSACTION_OPEN),
+    RA('s', WP_MSACTION_SAVE),
+    RA('w', WP_MSACTION_SAVE_AS),
+    RA('p', WP_MSACTION_PRINT),
+    RA('q', WP_MSACTION_QUIT),
+    /* Edit: Undo, Cut, Copy, Paste, Clear, Select All. (0 and 1, Copy
+       and Paste Ruler, have no RetroWP counterpart.) */
+    RA('z', WP_MSACTION_UNDO),
+    RA('x', WP_MSACTION_CUT),
+    RA('c', WP_MSACTION_COPY),
+    RA('v', WP_MSACTION_PASTE),
+    RAOP('d', WP_MLOP_CLEAR),
+    RAOP('a', WP_MLOP_SELECT_ALL),
+    /* Layout: Type (the font, size and style requester), Paragraph,
+       Page Break. */
+    RA('t', WP_MSACTION_FONT),
+    RA('.', WP_MSACTION_PARAGRAPH),
+    RA('l', WP_MSACTION_PAGE_BREAK),
+    /* Graphics: Import. */
+    RA('2', WP_MSACTION_INSERT_IMAGE),
+    /* Tools: Find, Replace, Speller, Thesaurus. */
+    RAOP('f', WP_MLOP_FIND),
+    RAOP('r', WP_MLOP_REPLACE),
+    RA('[', WP_MSACTION_SPELL),
+    RA(']', WP_MSACTION_THESAURUS),
+    /* R4 has no keys for styles (they are buttons on its strip); a
+       modern Amiga user expects these, so they are convention, labelled
+       so. R4 leaves B, I and U free. */
+    RA('b', WP_MSACTION_FORMAT_BOLD),
+    RA('i', WP_MSACTION_FORMAT_ITALIC),
+    RA('u', WP_MSACTION_FORMAT_UNDERLINE)
+};
+
+const wp_ml_layout wp_ml_layout_finalwriter = {
+    "FINAL WRITER", ml_finalwriter, (u32)(sizeof(ml_finalwriter) / sizeof(ml_finalwriter[0])), (u8)WP_MLOP_BEEP
+};
+
+u8 wp_ml_menu_letter(const wp_ml_layout *layout, u8 op, u8 action, wp_bool *any)
+{
+    u32 i;
+    u8 letter = 0;
+
+    *any = WP_FALSE;
+    if (layout == NULL) return 0;
+    for (i = 0; i < layout->count; i++) {
+        const wp_ml_binding *b = &layout->bindings[i];
+
+        if (b->special != (u16)WP_KEY_NONE || b->mods != (u8)WP_MOD_CMD) continue;
+        *any = WP_TRUE;
+        if (letter == 0 && b->op == op && (op != (u8)WP_MLOP_ACTION || b->action == action)) {
+            letter = (u8)((b->codepoint >= 'a' && b->codepoint <= 'z') ? b->codepoint - ('a' - 'A') : b->codepoint);
+        }
+    }
+    return letter;
+}
+
+/* Typing: a character with no modifier, or one Alt made (the Amiga's
+   Alt gives Latin-1 letters and accents, App. E). */
+static wp_bool types_char(wp_key_event key)
+{
+    if (key.special != (u16)WP_KEY_NONE || key.codepoint < 0x20) return WP_FALSE;
+    return (wp_bool)(key.mods == 0 || (key.mods == (u8)WP_MOD_ALT && key.codepoint >= 0xA0));
+}
+
+wp_bool wp_msword_will_insert(const wp_msword_state *vs, wp_key_event key)
+{
+    return (wp_bool)(vs->prompt_stage == (u8)WP_MS_PROMPT_NONE && types_char(key) &&
+                     find_binding(vs->layout, key) == NULL);
+}
+
 wp_msword_action_kind wp_msword_feed_key(wp_msword_state *vs, wp_key_event key)
 {
     wp_bool extend;
@@ -689,9 +807,10 @@ wp_msword_action_kind wp_msword_feed_key(wp_msword_state *vs, wp_key_event key)
 
     if (key.special != (u16)WP_KEY_NONE) return WP_MSACTION_NONE; /* an unhandled special key: harmless no-op */
 
+    if (key.mods & (u8)WP_MOD_CMD) return WP_MSACTION_BEEP;   /* a menu key with no menu item */
     if (ctrl) return vs->layout->unbound_ctrl == (u8)WP_MLOP_BEEP ? WP_MSACTION_BEEP : WP_MSACTION_NONE;
 
-    if (key.mods == 0 && key.codepoint >= 0x20) {
+    if (types_char(key)) {
         delete_selection_if_any(vs); /* typing over a selection replaces it */
         insert_char(vs, key.codepoint);
         return WP_MSACTION_NONE;

@@ -997,6 +997,7 @@ static const char *quit_key_hint(void)
     case WP_KEYMAP_WORDSTAR:    return "Ctrl+K Q";
     case WP_KEYMAP_EMACS:       return "Ctrl+X Ctrl+C";
     case WP_KEYMAP_WORDPERFECT: return "F7";
+    case WP_KEYMAP_FINALWRITER: return "Alt+F";   /* its Quit is Right-Amiga+Q: on DOS, the File menu */
     default:                    return "Ctrl+Q";
     }
 }
@@ -1038,6 +1039,7 @@ static const char *dos_menu_hint(wp_action_id id)
     switch (id) {
     case WP_ACT_FILE_QUIT:            return quit_key_hint();
     case WP_ACT_FILE_PRINT:
+        if ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_FINALWRITER) return "";
         return ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_MSWORD ||
                 (wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_ATARIWORKS) ? "Ctrl+P" : "Shift+F7";
     case WP_ACT_HELP_CONTENTS:

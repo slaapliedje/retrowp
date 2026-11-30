@@ -802,8 +802,13 @@ endef
 # time (the DOS choice box's save buffer, then the printer drivers' tables
 # each overflowed it); with it only small data and the stack's statics
 # compete for it.
-DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx
-DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx
+#
+# -os: optimise for size. RETROWP.EXE and its heap share the 640 KB of
+# conventional memory, and every byte of code is a byte the document
+# cannot have: the character sheet ran out of room for its layout when
+# Final Writer's motions added 8 KB (2026-11-30); -os gives back 10.
+DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx -os
+DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os
 # Project headers first, Watcom's h/ LAST, deliberately: Watcom ships a
 # same-named endian.h (OS/2-oriented) that shadowed the real one when
 # searched first, producing bizarre parse errors deep inside Watcom's

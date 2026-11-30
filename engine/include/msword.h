@@ -118,6 +118,14 @@ typedef enum {
     WP_MLOP_TRANSPOSE,     /* swap the two characters before the caret */
     WP_MLOP_MERGE_PARAS,   /* the selected paragraphs made one */
     WP_MLOP_CASE_UPPER, WP_MLOP_CASE_LOWER, WP_MLOP_CASE_CAPITAL,  /* over the selection */
+    /* Final Writer's motions (editing.h): by sentence, to the current or
+       previous paragraph's start, and by the line as laid out. */
+    WP_MLOP_SENT_PREV, WP_MLOP_SENT_NEXT,
+    WP_MLOP_PARA_BACK,
+    WP_MLOP_VLINE_UP, WP_MLOP_VLINE_DOWN,
+    WP_MLOP_VLINE_BACK, WP_MLOP_VLINE_FWD,
+    WP_MLOP_VLINE_START, WP_MLOP_VLINE_END,
+    WP_MLOP_CLEAR,         /* the selection deleted, not to the clipboard */
     WP_MLOP_BEEP,      /* bound to nothing, on purpose: says so */
     WP_MLOP_ACTION     /* hands the binding's action to the caller */
 } wp_ml_op;
@@ -145,6 +153,15 @@ extern const wp_ml_layout wp_ml_layout_msword;
 /* Atari Works (docs/keymaps-native.md): the AtariWorks User's Manual's
    own keys, and ST convention, labelled so, where it has none. */
 extern const wp_ml_layout wp_ml_layout_atariworks;
+/* Final Writer (docs/keymaps-native.md): Release 4's cursor table and
+   Right-Amiga menu keys (WP_MOD_CMD). */
+extern const wp_ml_layout wp_ml_layout_finalwriter;
+
+/* The letter a menu shows for a menu-key (WP_MOD_CMD) binding with this
+   op (and, for WP_MLOP_ACTION, this action), upper case; 0 when the
+   layout gives it none. *any is set when the layout has menu keys at
+   all: a shell then takes every menu letter from here. */
+u8 wp_ml_menu_letter(const wp_ml_layout *layout, u8 op, u8 action, wp_bool *any);
 
 typedef struct {
     wp_document     *doc;      /* borrowed */
@@ -204,7 +221,11 @@ typedef enum {
     WP_MSACTION_FONT,
     WP_MSACTION_PLAIN,            /* every character style off: Atari Works' Normal */
     WP_MSACTION_INSERT_IMAGE,
-    WP_MSACTION_DICTATE
+    WP_MSACTION_DICTATE,
+    /* Final Writer's own. */
+    WP_MSACTION_UNDO,             /* the menu's Undo: the same as WP_MLOP_UNDO */
+    WP_MSACTION_PAGE_BREAK,
+    WP_MSACTION_PARAGRAPH         /* the Paragraph requester: alignment and spacing */
 } wp_msword_action_kind;
 
 /* doc/journal are borrowed, same convention every other scheme uses.
@@ -224,6 +245,11 @@ void wp_msword_init_layout(wp_msword_state *vs, wp_document *doc, wp_undo_journa
    keymap.c's WP_KEYMAP_MSWORD arm of wp_keymap_free is a deliberate
    no-op case, matching WordStar's own precedent, not an oversight. */
 wp_msword_action_kind wp_msword_feed_key(wp_msword_state *vs, wp_key_event key);
+
+/* WP_TRUE when wp_msword_feed_key would type this key into the document:
+   no prompt open, no binding for it, and a character with no modifier
+   or one Alt made (Latin-1 and up). */
+wp_bool wp_msword_will_insert(const wp_msword_state *vs, wp_key_event key);
 
 /* Writes a NUL-terminated status string into out, truncating to fit
    out_cap -- mirrors every other scheme's own get_status_text shape

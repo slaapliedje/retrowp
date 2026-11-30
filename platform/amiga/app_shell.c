@@ -52,6 +52,7 @@
 #include "rulerbar.h"
 #include "selspan.h"
 #include "screenline.h"
+#include "selunit.h"
 #include "tools.h"
 #include "menucheck.h"
 #include "metrics_amiga_internal.h"
@@ -942,6 +943,13 @@ static void translate_rawkey(struct IntuiMessage *imsg, wp_key_event *out)
     /* No Amiga keyboard has Page Up/Down; Shift+Up/Down is the Amiga's
        own convention for them (the Workbench and every editor use it). */
     wp_bool shift = (wp_bool)((imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0);
+    /* Final Writer's Shift+Up/Down select (it has no Page keys). */
+    wp_bool shift_selects = wp_keymap_shift_arrows_select((wp_keymap_id)g_ctx.keymap_id);
+    u8 arrow = (u8)((shift ? WP_MOD_SHIFT : 0) |
+                    ((imsg->Qualifier & IEQUALIFIER_CONTROL) ? WP_MOD_CTRL : 0));
+    /* Right-Amiga: a menu key the menus did not take (Intuition hands
+       those over as raw keys). */
+    u8 cmd = (imsg->Qualifier & IEQUALIFIER_RCOMMAND) ? (u8)WP_MOD_CMD : 0;
 
     out->codepoint = 0;
     out->special = (u16)WP_KEY_NONE;
@@ -960,10 +968,16 @@ static void translate_rawkey(struct IntuiMessage *imsg, wp_key_event *out)
     case 0x44: out->special = (u16)WP_KEY_ENTER; goto done;
     case 0x45: out->special = (u16)WP_KEY_ESCAPE; goto done;
     case 0x46: out->special = (u16)WP_KEY_DELETE; goto done;
-    case 0x4C: out->special = (u16)(shift ? WP_KEY_PAGE_UP : WP_KEY_UP); goto done;
-    case 0x4D: out->special = (u16)(shift ? WP_KEY_PAGE_DOWN : WP_KEY_DOWN); goto done;
-    case 0x4E: out->special = (u16)WP_KEY_RIGHT; goto done;
-    case 0x4F: out->special = (u16)WP_KEY_LEFT; goto done;
+    case 0x4C: case 0x4D:
+        if (shift && !shift_selects) {
+            out->special = (u16)(code == 0x4C ? WP_KEY_PAGE_UP : WP_KEY_PAGE_DOWN);
+            goto done;
+        }
+        out->special = (u16)(code == 0x4C ? WP_KEY_UP : WP_KEY_DOWN);
+        out->mods = arrow;
+        goto done;
+    case 0x4E: out->special = (u16)WP_KEY_RIGHT; out->mods = arrow; goto done;
+    case 0x4F: out->special = (u16)WP_KEY_LEFT; out->mods = arrow; goto done;
     default: break;
     }
     if (code >= 0x50 && code <= 0x59) {
@@ -981,6 +995,10 @@ static void translate_rawkey(struct IntuiMessage *imsg, wp_key_event *out)
     ie.ie_Class = IECLASS_RAWKEY;
     ie.ie_Code = (UBYTE)code;
     ie.ie_Qualifier = imsg->Qualifier;
+    /* The keys before this one, so a dead key (Alt+F, Alt+K ... on the
+       usual keymaps) accents the next letter: Intuition passes them in
+       IAddress for a raw key (RKM Libraries, "Intuition Input"). */
+    if (imsg->IAddress != NULL) ie.ie_EventAddress = (APTR)*((ULONG *)imsg->IAddress);
     n = MapRawKey(&ie, (STRPTR)buf, (LONG)sizeof(buf), NULL);
     if (n <= 0) goto done;
 
@@ -993,7 +1011,7 @@ static void translate_rawkey(struct IntuiMessage *imsg, wp_key_event *out)
     }
 
 done:
-    out->mods |= alt;
+    out->mods |= (u8)(alt | cmd);
 }
 
 /* Mirrors platform/atari/app_shell.c's wp_dispatch_key: feed the active
@@ -1038,6 +1056,13 @@ static wp_bool amiga_dispatch_key(wp_key_event ev)
     }
 
     if (!g_ctx.doc_loaded) return WP_FALSE;
+
+    /* A Right-Amiga key no menu took: only a layout with menu keys of its
+       own reads it (msword.h); to the others it is not typing. */
+    if ((ev.mods & (u8)WP_MOD_CMD) != 0) {
+        u8 letter;
+        if (!wp_keymap_menu_letter((wp_keymap_id)g_ctx.keymap_id, 0, &letter)) return WP_FALSE;
+    }
 
     {
         wp_pos before = *wp_keymap_cursor(&g_ctx);
@@ -1871,6 +1896,29 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     return 0;
 }
 
+/* Where (x, y) in the editor object falls in the document: on the page
+   canvas in page view, else in the plain view's lines. */
+static wp_bool amiga_hit_pos(Object *obj, i32 x, i32 y, wp_pos *pos)
+{
+    if (g_ctx.page_view) {
+        return wp_pagecanvas_hit(&g_ctx.canvas, &g_amiga_doc, x - _mleft(obj) + g_ctx.canvas.scroll_x,
+                                 y - amiga_doc_top(obj) + g_ctx.canvas.scroll_y, pos);
+    }
+    return wp_viewport_hit_test(&g_ctx.view, &g_amiga_doc, g_content_width_twips,
+                                x - (_mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX),
+                                y - amiga_doc_top(obj),
+                                amiga_px_to_twips_x, amiga_twips_to_px_x, pos);
+}
+
+/* The mouse's selection state: the clicks counted toward a multi-click,
+   and a drag's first unit. */
+static ULONG g_click_secs = 0, g_click_micros = 0;
+static i32 g_click_x = 0, g_click_y = 0;
+static u8 g_click_count = 0;
+static wp_bool g_sel_dragging = WP_FALSE;
+static wp_selunit g_sel_unit = WP_SELUNIT_CHAR;
+static wp_selection g_sel_first, g_sel_last;
+
 /* A left click inside the editor object: the caret goes to the nearest
    character boundary (wp_viewport_hit_test, measured the way the caret
    is painted, so click and caret agree to the pixel); with Shift held
@@ -1902,20 +1950,68 @@ static wp_bool amiga_click(Object *obj, struct IntuiMessage *imsg)
         }
     }
 
-    if (g_ctx.page_view) {
-        /* Page view: the click on the canvas, as the pages lie. */
-        if (!wp_pagecanvas_hit(&g_ctx.canvas, &g_amiga_doc, x - _mleft(obj) + g_ctx.canvas.scroll_x,
-                               y - amiga_doc_top(obj) + g_ctx.canvas.scroll_y, &pos)) return WP_FALSE;
-        wp_keymap_click(&g_ctx, pos,
-                        (wp_bool)((imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0));
+    if (!amiga_hit_pos(obj, x, y, &pos)) return WP_FALSE;
+    if (imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) {
+        wp_keymap_click(&g_ctx, pos, WP_TRUE);   /* Shift+click extends (R4 5-5) */
+        g_sel_dragging = WP_FALSE;
         return WP_TRUE;
     }
-    if (!wp_viewport_hit_test(&g_ctx.view, &g_amiga_doc, g_content_width_twips,
-                              x - (_mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX),
-                              y - amiga_doc_top(obj),
-                              amiga_px_to_twips_x, amiga_twips_to_px_x, &pos)) return WP_FALSE;
-    wp_keymap_click(&g_ctx, pos,
-                    (wp_bool)((imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) != 0));
+
+    /* Final Writer's clicks (R4 5-6): two a word with its space, three a
+       sentence, four a paragraph; Intuition's DoubleClick() keeps the
+       user's Input preferences, and the pointer must not have wandered. */
+    if (g_click_count > 0 && g_click_count < 4 &&
+        DoubleClick(g_click_secs, g_click_micros, imsg->Seconds, imsg->Micros) &&
+        x - g_click_x <= 4 && g_click_x - x <= 4 && y - g_click_y <= 4 && g_click_y - y <= 4) {
+        g_click_count++;
+    } else {
+        g_click_count = 1;
+    }
+    g_click_secs = imsg->Seconds;
+    g_click_micros = imsg->Micros;
+    g_click_x = x;
+    g_click_y = y;
+
+    switch (g_click_count) {
+    case 2:  g_sel_unit = WP_SELUNIT_WORD_SPACE; break;
+    case 3:  g_sel_unit = WP_SELUNIT_SENTENCE; break;
+    case 4:  g_sel_unit = WP_SELUNIT_PARA; break;
+    default: g_sel_unit = WP_SELUNIT_CHAR; break;
+    }
+    if (g_sel_unit == WP_SELUNIT_CHAR) {
+        wp_keymap_click(&g_ctx, pos, WP_FALSE);
+        g_sel_first.anchor = pos;
+        g_sel_first.caret = pos;
+    } else {
+        g_sel_first = wp_selunit_at(&g_amiga_doc, pos, g_sel_unit);
+        wp_keymap_set_selection(&g_ctx, g_sel_first.anchor, g_sel_first.caret);
+    }
+    g_sel_last = g_sel_first;
+    g_sel_dragging = WP_TRUE;   /* a drag from here grows by the unit (R4 5-6) */
+    return WP_TRUE;
+}
+
+/* The button held and the pointer moved: the selection from where the
+   press began to here, by the unit the press chose. WP_TRUE when it
+   changed. */
+static wp_bool amiga_drag_select(Object *obj, i32 x, i32 y)
+{
+    wp_pos pos;
+    wp_selection s;
+
+    if (!g_ctx.doc_loaded || g_help_active) return WP_FALSE;
+    if (!amiga_hit_pos(obj, x, y, &pos)) return WP_FALSE;
+    if (g_sel_unit == WP_SELUNIT_CHAR) {
+        s.anchor = g_sel_first.anchor;
+        s.caret = pos;
+    } else {
+        s = wp_selunit_extend(g_sel_first, wp_selunit_at(&g_amiga_doc, pos, g_sel_unit));
+    }
+    if (wp_pos_compare(s.anchor, g_sel_last.anchor) == 0 && wp_pos_compare(s.caret, g_sel_last.caret) == 0) {
+        return WP_FALSE;
+    }
+    g_sel_last = s;
+    wp_keymap_set_selection(&g_ctx, s.anchor, s.caret);
     return WP_TRUE;
 }
 
@@ -1963,6 +2059,22 @@ static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_Hand
 
     WP_UNUSED(cl);
     if (msg->imsg == NULL) return 0;
+    if (msg->imsg->Class == IDCMP_MOUSEMOVE && g_sel_dragging && !g_amiga_dragging) {
+        /* let go outside the window: no SELECTUP came, so stop here */
+        if (!(msg->imsg->Qualifier & IEQUALIFIER_LEFTBUTTON)) {
+            g_sel_dragging = WP_FALSE;
+            return 0;
+        }
+        if (amiga_drag_select(obj, (i32)msg->imsg->MouseX, (i32)msg->imsg->MouseY)) {
+            MUI_Redraw(obj, MADF_DRAWOBJECT);
+        }
+        return MUI_EventHandlerRC_Eat;
+    }
+    if (msg->imsg->Class == IDCMP_MOUSEBUTTONS && g_sel_dragging &&
+        (msg->imsg->Code == SELECTUP || msg->imsg->Code == MENUDOWN)) {
+        g_sel_dragging = WP_FALSE;
+        return 0;
+    }
     if (msg->imsg->Class == IDCMP_MOUSEMOVE) {
         wp_rulerbar rb;
         if (!g_amiga_dragging || !amiga_rulerbar(obj, &rb)) return 0;
@@ -2176,8 +2288,14 @@ static char g_menu_shortcut[WP_ACT_COUNT][2];
 static const char *menu_shortcut_for(const wp_action *act)
 {
     char *slot = g_menu_shortcut[act->id];
+    u8 letter;
 
-    slot[0] = (char)wp_menu_accel_letter(act->shortcut_ascii);
+    /* Final Writer's own Right-Amiga keys when it is the layout; the
+       registry's Ctrl letters otherwise. */
+    if (!wp_keymap_menu_letter((wp_keymap_id)g_ctx.keymap_id, (u8)act->id, &letter)) {
+        letter = wp_menu_accel_letter(act->shortcut_ascii);
+    }
+    slot[0] = (char)letter;
     slot[1] = '\0';
     return (slot[0] != '\0') ? slot : (const char *)0;
 }
@@ -2575,11 +2693,12 @@ void app_shell_run(void)
 
     if (!open_libraries()) { close_libraries(); return; }
 
-    /* M10: read once at startup, fixed for the process lifetime.
-       Missing/unreadable/malformed all quietly yield the documented
-       default (WP_KEYMAP_VI), so an existing zero-config install
-       behaves exactly as it always has. */
+    /* M10: read once at startup, fixed for the process lifetime. With no
+       keymap= line the Amiga starts in Final Writer's keys, its own
+       platform's word processor (docs/keymaps-native.md); keymap= still
+       chooses any layout. */
     wp_config_load(WP_AMIGA_CONFIG_PATH, &cfg);
+    if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_FINALWRITER;
     wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_amiga_doc, &g_amiga_journal);
     g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
     g_ctx.clipart_dir = "PROGDIR:CLIPART/";   /* the bundled clipart, beside the program */
@@ -3082,8 +3201,19 @@ wp_bool wp_amiga_key_translate_selfcheck(void)
         { 0x4C, (UWORD)IEQUALIFIER_LSHIFT, (u16)WP_KEY_PAGE_UP, 0 },             /* Shift+Up is Page Up */
         { 0x4D, (UWORD)IEQUALIFIER_RSHIFT, (u16)WP_KEY_PAGE_DOWN, 0 },           /* either Shift */
         { 0x50, (UWORD)IEQUALIFIER_LALT, (u16)WP_KEY_F1, (u8)WP_MOD_ALT },       /* Alt+F1 */
-        { 0x45, (UWORD)IEQUALIFIER_CONTROL, (u16)WP_KEY_ESCAPE, 0 } /* an unrelated qualifier bit set, Alt clear -- must NOT set WP_MOD_ALT */
+        { 0x45, (UWORD)IEQUALIFIER_CONTROL, (u16)WP_KEY_ESCAPE, 0 }, /* an unrelated qualifier bit set, Alt clear -- must NOT set WP_MOD_ALT */
+        { 0x4F, (UWORD)IEQUALIFIER_CONTROL, (u16)WP_KEY_LEFT, (u8)WP_MOD_CTRL },  /* Ctrl+Left: by word */
+        { 0x4E, (UWORD)IEQUALIFIER_LSHIFT, (u16)WP_KEY_RIGHT, (u8)WP_MOD_SHIFT }, /* Shift+Right selects */
+        { 0x4E, (UWORD)(IEQUALIFIER_CONTROL | IEQUALIFIER_LALT), (u16)WP_KEY_RIGHT,
+          (u8)(WP_MOD_CTRL | WP_MOD_ALT) },                                       /* Ctrl+Alt+Right: line end */
+        { 0x45, (UWORD)IEQUALIFIER_RCOMMAND, (u16)WP_KEY_ESCAPE, (u8)WP_MOD_CMD }  /* Right-Amiga is the menu key */
     };
+    /* Under Final Writer, which has no Page keys, Shift+Up/Down select. */
+    static const struct { UWORD code; u16 special; } fw[] = {
+        { 0x4C, (u16)WP_KEY_UP }, { 0x4D, (u16)WP_KEY_DOWN }
+    };
+    u8 saved = g_ctx.keymap_id;
+    wp_bool ok = WP_TRUE;
     u32 i;
 
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -3094,11 +3224,24 @@ wp_bool wp_amiga_key_translate_selfcheck(void)
         imsg.Code = cases[i].code;
         imsg.Qualifier = cases[i].qualifier;
 
+        g_ctx.keymap_id = (u8)WP_KEYMAP_VI;
         translate_rawkey(&imsg, &ev);
-        if (ev.special != cases[i].special) return WP_FALSE;
-        if (ev.mods != cases[i].mods) return WP_FALSE;
+        if (ev.special != cases[i].special) ok = WP_FALSE;
+        if (ev.mods != cases[i].mods) ok = WP_FALSE;
     }
-    return WP_TRUE;
+    for (i = 0; i < sizeof(fw) / sizeof(fw[0]); i++) {
+        struct IntuiMessage imsg;
+        wp_key_event ev;
+
+        memset(&imsg, 0, sizeof(imsg));
+        imsg.Code = fw[i].code;
+        imsg.Qualifier = (UWORD)IEQUALIFIER_LSHIFT;
+        g_ctx.keymap_id = (u8)WP_KEYMAP_FINALWRITER;
+        translate_rawkey(&imsg, &ev);
+        if (ev.special != fw[i].special || ev.mods != (u8)WP_MOD_SHIFT) ok = WP_FALSE;
+    }
+    g_ctx.keymap_id = saved;
+    return ok;
 }
 
 /* M10 Phase 6: proves wp_config_load resolves all five real keymap=
@@ -3115,7 +3258,8 @@ wp_bool wp_amiga_config_selfcheck(void)
         { "keymap=wordstar\n", (u8)WP_KEYMAP_WORDSTAR },
         { "keymap=emacs\n", (u8)WP_KEYMAP_EMACS },
         { "keymap=wordperfect\n", (u8)WP_KEYMAP_WORDPERFECT },
-        { "keymap=msword\n", (u8)WP_KEYMAP_MSWORD }
+        { "keymap=msword\n", (u8)WP_KEYMAP_MSWORD },
+        { "keymap=finalwriter\n", (u8)WP_KEYMAP_FINALWRITER }
     };
     wp_bool ok = WP_TRUE;
     u32 i;

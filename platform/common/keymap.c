@@ -31,6 +31,9 @@ void wp_keymap_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     case WP_KEYMAP_ATARIWORKS:
         wp_msword_init_layout(&ctx->km.mw, doc, journal, &wp_ml_layout_atariworks);
         break;
+    case WP_KEYMAP_FINALWRITER:
+        wp_msword_init_layout(&ctx->km.mw, doc, journal, &wp_ml_layout_finalwriter);
+        break;
     case WP_KEYMAP_VI:
     default: /* an unrecognized id (should not happen -- wp_config_load
                 already clamps to a real value) falls back to vi-mode
@@ -56,6 +59,7 @@ void wp_keymap_free(wp_app_ctx *ctx)
         break;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         /* Owns no heap memory -- see msword.h's own comment on why no
            wp_msword_free exists. */
         break;
@@ -379,22 +383,79 @@ static void set_plain(wp_app_ctx *ctx)
     wp_action_arm_input_style(ctx);
 }
 
+/* Which registry action each of the modeless layouts' actions is.
+   Quit, Normal and Beep are not here: they are not registry actions. */
+static const struct { u8 ms; u8 act; } g_mw_actions[] = {
+    { WP_MSACTION_SAVE,             WP_ACT_FILE_SAVE },
+    { WP_MSACTION_OPEN,             WP_ACT_FILE_OPEN },
+    { WP_MSACTION_CUT,              WP_ACT_EDIT_CUT },
+    { WP_MSACTION_COPY,             WP_ACT_EDIT_COPY },
+    { WP_MSACTION_PASTE,            WP_ACT_EDIT_PASTE },
+    { WP_MSACTION_FORMAT_BOLD,      WP_ACT_FORMAT_BOLD },
+    { WP_MSACTION_FORMAT_ITALIC,    WP_ACT_FORMAT_ITALIC },
+    { WP_MSACTION_FORMAT_UNDERLINE, WP_ACT_FORMAT_UNDERLINE },
+    { WP_MSACTION_PRINT,            WP_ACT_FILE_PRINT },
+    { WP_MSACTION_NEW,              WP_ACT_FILE_NEW },
+    { WP_MSACTION_SAVE_AS,          WP_ACT_FILE_SAVE_AS },
+    { WP_MSACTION_PAGE_SETUP,       WP_ACT_PAGE_SETUP },
+    { WP_MSACTION_SPELL,            WP_ACT_TOOLS_SPELLCHECK },
+    { WP_MSACTION_THESAURUS,        WP_ACT_TOOLS_THESAURUS },
+    { WP_MSACTION_FONT,             WP_ACT_FORMAT_FONT },
+    { WP_MSACTION_INSERT_IMAGE,     WP_ACT_TOOLS_INSERTIMAGE },
+    { WP_MSACTION_DICTATE,          WP_ACT_TOOLS_DICTATE },
+    { WP_MSACTION_UNDO,             WP_ACT_EDIT_UNDO },
+    { WP_MSACTION_PAGE_BREAK,       WP_ACT_PARA_PAGE_BREAK },
+    { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN }
+};
+
+static const wp_ml_layout *mw_layout_of(wp_keymap_id id)
+{
+    switch (id) {
+    case WP_KEYMAP_MSWORD:      return &wp_ml_layout_msword;
+    case WP_KEYMAP_ATARIWORKS:  return &wp_ml_layout_atariworks;
+    case WP_KEYMAP_FINALWRITER: return &wp_ml_layout_finalwriter;
+    default: return NULL;
+    }
+}
+
+wp_bool wp_keymap_menu_letter(wp_keymap_id id, u8 action_id, u8 *letter)
+{
+    const wp_ml_layout *layout = mw_layout_of(id);
+    wp_bool any = WP_FALSE;
+    u32 i;
+
+    *letter = 0;
+    if (layout == NULL) return WP_FALSE;
+    (void)wp_ml_menu_letter(layout, (u8)WP_MLOP_NONE, 0, &any);
+    if (!any) return WP_FALSE;
+    if (action_id == (u8)WP_ACT_FILE_QUIT) {
+        *letter = wp_ml_menu_letter(layout, (u8)WP_MLOP_ACTION, (u8)WP_MSACTION_QUIT, &any);
+        return WP_TRUE;
+    }
+    for (i = 0; i < (u32)(sizeof(g_mw_actions) / sizeof(g_mw_actions[0])); i++) {
+        if (g_mw_actions[i].act == action_id) {
+            *letter = wp_ml_menu_letter(layout, (u8)WP_MLOP_ACTION, g_mw_actions[i].ms, &any);
+            if (*letter != 0) break;
+        }
+    }
+    return WP_TRUE;
+}
+
+wp_bool wp_keymap_shift_arrows_select(wp_keymap_id id)
+{
+    return (wp_bool)(id == WP_KEYMAP_FINALWRITER);
+}
+
 static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
 {
     wp_msword_action_kind action;
     wp_keymap_outcome outcome;
     wp_bool will_insert;
+    u32 i;
 
-    /* Matches wp_msword_feed_key's own exact condition for "this
-       keystroke will insert a plain character" -- computed BEFORE the
-       call, same reasoning every other scheme's own comment gives. No
-       prefix/pending-mode state to check here either, like WordPerfect
-       -- this scheme has none, beyond M11's own Find/Replace prompt
-       (prompt_stage != NONE), the same exclusion every other scheme's
-       own prompt needed. */
-    will_insert = (wp_bool)(ctx->km.mw.prompt_stage == (u8)WP_MS_PROMPT_NONE &&
-                             ev.special == (u16)WP_KEY_NONE &&
-                             ev.mods == 0 && ev.codepoint >= 0x20);
+    /* Computed BEFORE the call, same reasoning every other scheme's own
+       comment gives: afterwards the key has already been consumed. */
+    will_insert = wp_msword_will_insert(&ctx->km.mw, ev);
 
     action = wp_msword_feed_key(&ctx->km.mw, ev);
 
@@ -404,53 +465,9 @@ static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
     outcome.inserted_char = will_insert;
 
     switch (action) {
-    case WP_MSACTION_SAVE:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FILE_SAVE;
-        break;
     case WP_MSACTION_QUIT:
         outcome.kind = (u8)WP_KEYMAP_RESULT_QUIT;
         break;
-    case WP_MSACTION_OPEN:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FILE_OPEN;
-        break;
-    case WP_MSACTION_CUT:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_EDIT_CUT;
-        break;
-    case WP_MSACTION_COPY:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_EDIT_COPY;
-        break;
-    case WP_MSACTION_PASTE:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_EDIT_PASTE;
-        break;
-    case WP_MSACTION_FORMAT_BOLD:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FORMAT_BOLD;
-        break;
-    case WP_MSACTION_FORMAT_ITALIC:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FORMAT_ITALIC;
-        break;
-    case WP_MSACTION_FORMAT_UNDERLINE:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FORMAT_UNDERLINE;
-        break;
-    case WP_MSACTION_PRINT:
-        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
-        outcome.action_id = (u8)WP_ACT_FILE_PRINT;
-        break;
-    case WP_MSACTION_NEW:          outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FILE_NEW; break;
-    case WP_MSACTION_SAVE_AS:      outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FILE_SAVE_AS; break;
-    case WP_MSACTION_PAGE_SETUP:   outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_PAGE_SETUP; break;
-    case WP_MSACTION_SPELL:        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_SPELLCHECK; break;
-    case WP_MSACTION_THESAURUS:    outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_THESAURUS; break;
-    case WP_MSACTION_FONT:         outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FORMAT_FONT; break;
-    case WP_MSACTION_INSERT_IMAGE: outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_INSERTIMAGE; break;
-    case WP_MSACTION_DICTATE:      outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_DICTATE; break;
     case WP_MSACTION_PLAIN:
         /* Atari Works' Normal: no action of its own in the registry (a
            menu item on every port for one layout's key would be wrong),
@@ -462,7 +479,15 @@ static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
         outcome.kind = (u8)WP_KEYMAP_RESULT_BEEP;
         break;
     case WP_MSACTION_NONE:
+        break;
     default:
+        for (i = 0; i < (u32)(sizeof(g_mw_actions) / sizeof(g_mw_actions[0])); i++) {
+            if (g_mw_actions[i].ms == (u8)action) {
+                outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
+                outcome.action_id = g_mw_actions[i].act;
+                break;
+            }
+        }
         break;
     }
 
@@ -536,6 +561,7 @@ static wp_keymap_outcome feed_one(wp_app_ctx *ctx, wp_key_event ev, u8 raw_short
         return feed_key_wp5(ctx, ev);
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         return feed_key_mw(ctx, ev);
     case WP_KEYMAP_VI:
     default:
@@ -602,6 +628,7 @@ wp_pos *wp_keymap_cursor(wp_app_ctx *ctx)
         return &ctx->km.wp5.cursor;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         return &ctx->km.mw.cursor;
     case WP_KEYMAP_VI:
     default:
@@ -675,6 +702,7 @@ wp_bool wp_keymap_selection(const wp_app_ctx *ctx, wp_selection *out)
         break;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         if (!ctx->km.mw.selecting) return WP_FALSE;
         sel.anchor = ctx->km.mw.anchor;
         sel.caret = ctx->km.mw.cursor;
@@ -720,6 +748,7 @@ void wp_keymap_set_selection(wp_app_ctx *ctx, wp_pos anchor, wp_pos caret)
         break;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         ctx->km.mw.anchor = anchor;
         ctx->km.mw.selecting = WP_TRUE;
         ctx->km.mw.cursor = caret;
@@ -766,6 +795,7 @@ void wp_keymap_clear_selection(wp_app_ctx *ctx)
         break;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         ctx->km.mw.selecting = WP_FALSE;
         break;
     case WP_KEYMAP_VI:
@@ -823,6 +853,7 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
         break;
     case WP_KEYMAP_MSWORD:
     case WP_KEYMAP_ATARIWORKS:
+    case WP_KEYMAP_FINALWRITER:
         /* M11: real, dynamic prompt text once a Find/Replace prompt is
            active ("Find:"/"Replace with:"/"Replace (r/a/n)?"); the
            fixed "WORD" label otherwise, same reasoning WordStar's own

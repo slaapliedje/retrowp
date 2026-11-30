@@ -5,18 +5,22 @@ Welcome to RetroWP, the portable word processor.
 
 On the Atari, RetroWP starts with Atari Works' keys: type to
 insert, Backspace and Delete delete, Shift with the arrows
-selects, ^S saves (see Atari Works Keys). On DOS it starts
-with WordStar's keys (^S ^D ^E ^X move, ^KB/^KK mark a block). On
-the Amiga and Mac it starts in a vi-style modal editor: most keys
-are commands, not typed text, until you press "i" to start
-typing. RETROWP.CFG's keymap= line chooses any of them, or
-WordPerfect, Emacs or Word keys.
+selects, ^S saves (see Atari Works Keys). On the Amiga it
+starts with Final Writer's: the right Amiga key with a letter
+for the menus, Ctrl and Alt with the arrows to move further (see
+Final Writer Keys). On DOS it starts with WordStar's keys (^S ^D
+^E ^X move, ^KB/^KK mark a block). On the Mac it starts in a
+vi-style modal editor: most keys are commands, not typed text,
+until you press "i" to start typing. RETROWP.CFG's keymap= line
+chooses any of them, or WordPerfect, Emacs or Word keys.
 With a mouse, a click puts the caret where you clicked and a
-Shift+click selects from the caret to there. On the Atari,
-dragging with the button held selects too, a double-click selects
-a word, Shift+double-click a line and Control+double-click a
-paragraph; Tools > Chat then asks about the selection instead of
-the whole paragraph.
+Shift+click selects from the caret to there. On the Atari and
+the Amiga, dragging with the button held selects too. On the
+Atari a double-click selects a word, Shift+double-click a line
+and Control+double-click a paragraph; on the Amiga a
+double-click selects a word, three clicks a sentence and four a
+paragraph. Tools > Chat then asks about the selection instead
+of the whole paragraph.
 
 On DOS the top row is the menu bar: press and let go of Alt, or
 press F10, to light it (F10 is Save under the WordPerfect keys,
@@ -32,11 +36,12 @@ Pick a topic:
 {Command Line|CommandLine}
 {Undo and Redo|UndoRedo}
 {Atari Works Keys|AtariWorks}
+{Final Writer Keys|FinalWriter}
 {Format Menu and Shortcuts|Format}
 {Printing|Print}
 {Saving and Recovery|Saving}
 {Settings|Settings}
-{Typing Greek|Greek}
+{Multilingual Support|Languages}
 {About RetroWP|About}
 @endnode
 
@@ -174,6 +179,27 @@ the end; with Shift they select (Shift+Up/Down page). Also
 ^Q quit, ^G insert image, ^D dictate. Not here yet: ^E
 outline, ^K copy format, the date and time keys, and the
 function key macros.
+
+{Back to Main|Main}
+@endnode
+
+@node FinalWriter "Final Writer Keys"
+The Amiga's keys are Final Writer's. RA is the right Amiga key;
+the menus show its letters.
+
+  RA+N new      RA+O open     RA+S save   RA+W save as
+  RA+P print    RA+Q quit     RA+Z undo   Help key  this manual
+  RA+X cut      RA+C copy     RA+V paste  RA+A select all
+  RA+D clear (delete the selection, not to the clipboard)
+  RA+F find     RA+R replace  RA+[ speller  RA+] thesaurus
+  RA+T type (font)   RA+. paragraph   RA+L page break
+  RA+2 import a picture    RA+B bold  RA+I italic  RA+U underline
+
+The arrows move by character and line. With Ctrl: word and
+line start. With Alt: sentence and paragraph start. With
+Ctrl+Alt: Left/Right the line's start and end, Up/Down the
+document's. Add Shift to any of them to select. Alt with a
+letter types accents, as everywhere on the Amiga.
 
 {Back to Main|Main}
 @endnode
@@ -502,7 +528,29 @@ OK keeps the settings in the configuration file, so they are
 there the next time; Cancel changes nothing.
 @endnode
 
-@node Greek "Typing Greek"
+@node Languages "Multilingual Support"
+RetroWP keeps every letter as Unicode, so a document can hold
+any script; what each machine needs as well is a keyboard to
+type it, letters to show it and a way to print it. Greek is the
+first script with all three. More are to come, each with its
+own page here.
+
+{Greek|Greek}
+
+Every machine shows, prints and saves the accented Latin
+letters of the western European languages as they are.
+
+{Back to Main|Main}
+@endnode
+
+@node Greek "Greek"
+Greek documents open from Word, RTF and ODT, show on every
+machine (code page 737 on DOS, RetroWP's own letters on the
+ST), print, and save. Changing case knows the Greek letters,
+accents and final sigma.
+
+Typing Greek:
+
 Tools > Greek Keyboard switches typing to Greek and back; the
 status line shows EL (in Greek letters) while it is on. Each
 machine has a key for it too:
@@ -524,6 +572,8 @@ cannot take it, is typed on its own.
 
 Under the vi keys Greek types only in Insert mode and on the
 search line; commands and the ":" line stay Latin.
+
+{Back to Multilingual Support|Languages}
 @endnode
 
 @node About "About RetroWP"
