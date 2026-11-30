@@ -20,6 +20,9 @@
 
 typedef struct {
     u8 keymap_id;      /* wp_keymap_id; always a valid, already-clamped value */
+    u8 keymap_set;     /* 1 if a keymap= line named one: a port whose own
+                          default is not vi (the Atari's is modeless,
+                          WP_KEYMAP_MSWORD) uses its own when this is 0 */
     u8 printer_driver; /* wp_prn_driver for the machine's own printer, or
                           WP_PRINTER_PAGES: "printer=plain|epson|pcl|
                           postscript|gdos" (plain) */

@@ -2167,6 +2167,10 @@ void app_shell_run(void)
         wp_config cfg;
 
         wp_config_load(WP_DOS_CONFIG_PATH, &cfg);
+        /* With no keymap= line, DOS starts in WordStar's keys, the word
+           processor of the machine (docs/keymaps-native.md); keymap=vim
+           and the rest still choose. */
+        if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_WORDSTAR;
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
         g_ctx.clipart_dir = "CLIPART\\";   /* the bundled clipart, beside the program */

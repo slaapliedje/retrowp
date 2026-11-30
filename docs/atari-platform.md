@@ -25,8 +25,11 @@ gaps in each.
   bar today; File/Edit menus as T4.3 adds Open/Save/Cut/Copy/Paste), a
   hand-built `OBJECT[]` array is the practical choice. `rsrc_load()` would
   be the better tool if this ever needs real multi-field dialogs.
-- **`-O2` is required for `host/tools/atari_smoke.c` to work at all**, not
-  just for code size. See "Native Features gotcha" below.
+- **An optimised build (`-O2` or `-Os`) is required for
+  `host/tools/atari_smoke.c` to work at all**, not just for code size. See
+  "Native Features gotcha" below. The Atari build is `-Os` (the Makefile's
+  `ATARI_OPT`) since 2026-11-29: 142 KB smaller than `-O2` for 5-10% of
+  speed.
 
 ## Hand-built menu OBJECT tree
 
@@ -72,8 +75,9 @@ silently skip every NF call, which looks identical to "everything after
 this line didn't run" if you're not looking closely. Root-caused during
 T4.1 development by bisecting a series of shrinking reproductions down to
 "same code, `-O0` vs `-O2`, only `-O2` reaches the NF trap." The Makefile's
-`ATARI_STRICT_CFLAGS`/`ATARI_RELAXED_CFLAGS` both now always include `-O2`
-for this reason -- do not remove it for the smoke test build.
+`ATARI_STRICT_CFLAGS`/`ATARI_RELAXED_CFLAGS` both always include an
+optimisation level (`ATARI_OPT`, `-Os` today; `-O2` traps too) for this
+reason -- do not build the smoke test at `-O0`.
 
 This trap executes a genuinely illegal 68000 opcode. It is test-only code
 that must never ship in `RETROWP.PRG` (it doesn't -- only `host/tools/atari_smoke.c`

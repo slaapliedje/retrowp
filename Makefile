@@ -278,14 +278,25 @@ ollama-smoke: $(BIN)/ollama_gateway_smoke
 ATARICC ?= m68k-atari-mint-gcc
 ATARISTRIP ?= m68k-atari-mint-strip
 
-# -O2 is required, not just a size/speed nicety: at -O0 the smoke test's
-# NF_STDERR/NF_EXIT Native Features trap (illegal-opcode inline asm,
-# host/tools/atari_smoke.c) silently returns a null feature ID instead
-# of trapping into Hatari, so pass/fail never reaches the emulator's own
-# exit code -- reproduced and root-caused during T4.1 development, see
-# docs/atari-platform.md.
-ATARI_STRICT_CFLAGS  = -std=c89 -pedantic -Wall -Wextra -Werror -O2 $(DEPFLAGS)
-ATARI_RELAXED_CFLAGS = -Wall -Wextra -O2 $(DEPFLAGS)
+# Some optimisation is required, not just a size/speed nicety: at -O0 the
+# smoke test's NF_STDERR/NF_EXIT Native Features trap (illegal-opcode
+# inline asm, host/tools/atari_smoke.c) silently returns a null feature ID
+# instead of trapping into Hatari, so pass/fail never reaches the
+# emulator's own exit code -- reproduced and root-caused during T4.1
+# development, see docs/atari-platform.md. -O2 and -Os both trap.
+# ATARI_OPT is every object's optimisation; the objects in ATARI_FAST_OBJ
+# (the keystroke's path: layout, measuring and drawing) take
+# ATARI_FAST_OPT instead, which is ATARI_OPT unless it is given.
+# -Os since 2026-11-29: against -O2 it cuts the program's text from 586 KB
+# to 444 KB, leaving a 1 MB Mega STE 144 KB free after load instead of
+# about 2 KB, for 5-10% of speed (BENCH.PRG, `make atari-bench`, under
+# Hatari on the Mega STE and the TT). The keystroke's time goes to VDI
+# font selection and text conversion, not to the compiler's choices.
+ATARI_OPT           ?= -Os
+ATARI_FAST_OPT      ?= $(ATARI_OPT)
+ATARI_OBJ_OPT        = $(ATARI_OPT)
+ATARI_STRICT_CFLAGS  = -std=c89 -pedantic -Wall -Wextra -Werror $(ATARI_OBJ_OPT) $(DEPFLAGS)
+ATARI_RELAXED_CFLAGS = -Wall -Wextra $(ATARI_OBJ_OPT) $(DEPFLAGS)
 ATARI_INCLUDES       = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/atari -Iplatform/atari -Iplatform/common -Ioffload/transport -I$(GENERATED) -Iservices/spell -Iservices/grammar
 
 ATARI_BUILD = build/atari
@@ -295,6 +306,10 @@ ATARI_ENGINE_OBJ    = $(patsubst engine/src/%.c,$(ATARI_BUILD)/engine/%.o,$(pats
 ATARI_TRANSPORT_OBJ = $(patsubst offload/transport/%.c,$(ATARI_BUILD)/transport/%.o,$(TRANSPORT_SRC))
 ATARI_SERVICES_OBJ  = $(patsubst services/spell/%.c,$(ATARI_BUILD)/services/%.o,$(patsubst services/grammar/%.c,$(ATARI_BUILD)/services/%.o,$(SERVICES_SRC)))
 ATARI_COMMON_OBJ    = $(patsubst platform/common/%.c,$(ATARI_BUILD)/common/%.o,$(PLATFORM_COMMON_SRC))
+ATARI_FAST_OBJ      = $(addprefix $(ATARI_BUILD)/engine/,linebreak.o justify.o paginate.o notes.o edit.o docmodel.o strpool.o utf8.o glyphrun.o monobits.o fontpick.o) \
+                      $(addprefix $(ATARI_BUILD)/app/,draw_atari.o metrics_atari.o) \
+                      $(addprefix $(ATARI_BUILD)/common/,pageview.o viewport.o keymap.o screenline.o)
+$(ATARI_FAST_OBJ): ATARI_OBJ_OPT = $(ATARI_FAST_OPT)
 
 $(ATARI_BUILD)/common/%.o: platform/common/%.c | $(ATARI_BUILD)/common
 	$(ATARICC) $(ATARI_STRICT_CFLAGS) $(ATARI_INCLUDES) -c $< -o $@
@@ -383,6 +398,22 @@ $(ATARI_BUILD)/smoke/conformance.o: $(RETROPLAT)/tests/conformance.c | $(ATARI_B
 $(ATARI_BIN)/SMOKE.PRG: $(ATARI_PLATFORM_OBJ) $(ATARI_BUILD)/smoke/atari_smoke.o $(ATARI_BUILD)/smoke/conformance.o $(ATARI_ENGINE_OBJ) $(ATARI_COMMON_OBJ) $(ATARI_TRANSPORT_OBJ) $(ATARI_SERVICES_OBJ) | $(ATARI_BIN)
 	$(ATARICC) $^ -o $@ -lgem
 
+# BENCH.PRG (host/tools/atari_bench.c): the hot paths timed, for comparing
+# builds -- `make atari-bench ATARI_OPT=-O2 ATARI_BUILD=build/atari-o2
+# ATARI_BIN=bin/atari-o2`, say. Its app_shell.o is its own, built with
+# WP_ATARI_BENCH, so RETROWP.PRG carries none of it.
+$(ATARI_BUILD)/bench/app_shell.o: platform/atari/app_shell.c $(GENERATED)/help_retrowp.h | $(ATARI_BUILD)/bench
+	$(ATARICC) $(ATARI_RELAXED_CFLAGS) -DWP_ATARI_BENCH -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/atari -Iplatform/atari -Iplatform/common -Iservices/spell -Iservices/grammar -I$(GENERATED) -c $< -o $@
+
+$(ATARI_BUILD)/bench/atari_bench.o: host/tools/atari_bench.c | $(ATARI_BUILD)/bench
+	$(ATARICC) $(ATARI_RELAXED_CFLAGS) -DWP_ATARI_BENCH -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/atari -Iplatform/atari -c $< -o $@
+
+$(ATARI_BUILD)/bench:
+	mkdir -p $@
+
+$(ATARI_BIN)/BENCH.PRG: $(filter-out $(ATARI_BUILD)/app/app_shell.o,$(ATARI_PLATFORM_OBJ)) $(ATARI_BUILD)/bench/app_shell.o $(ATARI_BUILD)/bench/atari_bench.o $(ATARI_ENGINE_OBJ) $(ATARI_COMMON_OBJ) $(ATARI_TRANSPORT_OBJ) $(ATARI_SERVICES_OBJ) | $(ATARI_BIN)
+	$(ATARICC) $^ -o $@ -lgem
+
 # T6.3's serial offload smoke test doesn't touch any AES/window API
 # itself, but ATARI_ENGINE_OBJ pulls in the whole engine (docmodel.c's
 # cleanup path reaches linebreak.c regardless of whether this test ever
@@ -435,10 +466,11 @@ $(ATARI_BIN)/WMREDRAW.PRG: $(ATARI_BUILD)/redrawprobe/atari_wmredraw_probe.o | $
 $(ATARI_BUILD)/engine $(ATARI_BUILD)/transport $(ATARI_BUILD)/services $(ATARI_BUILD)/common $(ATARI_BUILD)/app $(ATARI_BUILD)/smoke $(ATARI_BUILD)/serialsmoke $(ATARI_BUILD)/serialhw $(ATARI_BUILD)/convertsmoke $(ATARI_BUILD)/convhw $(ATARI_BUILD)/redrawprobe $(ATARI_BIN):
 	mkdir -p $@
 
-.PHONY: atari atari-smoke atari-serial-smoke atari-serial-hw atari-serial-raw atari-serial-mint atari-convert-smoke atari-convert-hw atari-wmredraw-probe
+.PHONY: atari atari-smoke atari-bench atari-serial-smoke atari-serial-hw atari-serial-raw atari-serial-mint atari-convert-smoke atari-convert-hw atari-wmredraw-probe
 atari: $(ATARI_BIN)/RETROWP.PRG
 
 atari-smoke: $(ATARI_BIN)/SMOKE.PRG
+atari-bench: $(ATARI_BIN)/BENCH.PRG
 
 # LAUNCH.PRG: starts RETROWP.PRG on C:\TEST.RTF, for a gate that opens a
 # document (host/tools/ci_charsheet.sh) -- Hatari's --auto takes no
@@ -1004,12 +1036,14 @@ GEM4XE_INCLUDES = -I engine/include -I $(RETROPLAT)/include \
 # sixth by 2026-11-11 (14 KB short), and Atari Works, mail merge,
 # styles and footnotes the seventh by 2026-11-12 (8 KB short), the
 # eighth by T19.12, and screenline (T19.13) a ninth by 343 bytes on
-# 2026-11-15.  A bank holds just under 64 KB.  app-layout-n is
+# 2026-11-15, and the Chat window's transcript (chatlog.c, with the help
+# pager's streaming wrap) a tenth by 2.1 KB on 2026-11-29.  A bank holds
+# just under 64 KB.  app-layout-n is
 # gemapp.scm's own mechanism for that, and gem4xe's loader has been
 # exercised on a spilled link (its test-m6).  STACK is raised from the
 # kit's 256: the shell's own frames are small, but the engine's call
 # chains are not the kit's example programs'.
-GEM4XE_CBANKS ?= 9
+GEM4XE_CBANKS ?= 10
 GEM4XE_FBANKS ?= 1
 # Raised from the kit's 2048/256: WP_AES_NEAR puts the menu tree and its
 # strings in bank $00 (they are handed to the AES, which reads only that

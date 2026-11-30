@@ -185,7 +185,10 @@ static void parse_line(const u8 *bytes, u32 len, wp_config *out)
     } else if (ascii_ieq(bytes + val_start, val_len, "msword") ||
                ascii_ieq(bytes + val_start, val_len, "word")) {
         out->keymap_id = (u8)WP_KEYMAP_MSWORD;
+    } else {
+        return;
     }
+    out->keymap_set = 1;
     /* Any other value (unrecognized, or a scheme not implemented yet)
        is silently left at whatever out->keymap_id already was -- see
        wp_config_parse's own leniency contract. */
@@ -196,6 +199,7 @@ wp_status wp_config_parse(const u8 *bytes, u32 len, wp_config *out)
     u32 i, line_start;
 
     out->keymap_id = (u8)WP_KEYMAP_VI;
+    out->keymap_set = 0;
     out->printer_driver = (u8)WP_PRN_PLAIN;
     out->printer_sides = (u8)WP_PRN_SIMPLEX;
     view_defaults(out);
@@ -225,6 +229,7 @@ wp_status wp_config_load(const char *native_path, wp_config *out)
     wp_status st;
 
     out->keymap_id = (u8)WP_KEYMAP_VI;
+    out->keymap_set = 0;
     out->printer_driver = (u8)WP_PRN_PLAIN;
     out->printer_sides = (u8)WP_PRN_SIMPLEX;
     view_defaults(out);

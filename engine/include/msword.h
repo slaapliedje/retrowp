@@ -93,6 +93,53 @@ typedef enum {
 
 #define WP_MSWORD_PROMPT_MAX 128
 
+/* The keys are a table (docs/keymaps-native.md): the editing behaviour
+   above is shared by every modeless word processor RetroWP models --
+   Word, Atari Works, Final Writer, ClarisWorks, AppleWorks GS -- and
+   what differs between them is which key does what. A layout is a list
+   of bindings; the first that matches a key wins. A key matches when
+   its special key (or, for WP_KEY_NONE, its lower-cased codepoint) and
+   its modifiers are the binding's. With WP_ML_SHIFT_SELECTS, Shift is
+   left out of the comparison and, on a motion, extends the selection;
+   with WP_ML_SHIFT_IGNORED it is left out and means nothing. Enter and
+   plain typing are not in the table: they are the same everywhere. */
+typedef enum {
+    WP_MLOP_NONE = 0,
+    WP_MLOP_CHAR_PREV, WP_MLOP_CHAR_NEXT,
+    WP_MLOP_WORD_PREV, WP_MLOP_WORD_NEXT,
+    WP_MLOP_PARA_UP, WP_MLOP_PARA_DOWN,
+    WP_MLOP_LINE_START, WP_MLOP_LINE_END,
+    WP_MLOP_DOC_START, WP_MLOP_DOC_END,
+    WP_MLOP_DEL_BACK, WP_MLOP_DEL_FWD,
+    WP_MLOP_DEL_WORD_BACK, WP_MLOP_DEL_WORD_FWD,
+    WP_MLOP_SELECT_ALL,
+    WP_MLOP_UNDO, WP_MLOP_REDO,
+    WP_MLOP_FIND, WP_MLOP_REPLACE, WP_MLOP_FIND_AGAIN,
+    WP_MLOP_BEEP,      /* bound to nothing, on purpose: says so */
+    WP_MLOP_ACTION     /* hands the binding's action to the caller */
+} wp_ml_op;
+
+#define WP_ML_SHIFT_SELECTS 0x01
+#define WP_ML_SHIFT_IGNORED 0x02
+
+typedef struct {
+    u16 special;    /* wp_special_key, or WP_KEY_NONE for a character */
+    u16 codepoint;  /* lower case; for WP_KEY_NONE only */
+    u8  mods;       /* wp_key_mod bits that must be down, and no others */
+    u8  op;         /* wp_ml_op */
+    u8  action;     /* wp_msword_action_kind, for WP_MLOP_ACTION */
+    u8  flags;      /* WP_ML_SHIFT_* */
+} wp_ml_binding;
+
+typedef struct {
+    const char *label;            /* the status line's name for it, "WORD" */
+    const wp_ml_binding *bindings;
+    u32 count;
+    u8  unbound_ctrl;             /* what an unbound Ctrl+character does: WP_MLOP_BEEP or NONE */
+} wp_ml_layout;
+
+extern const wp_ml_layout wp_ml_layout_msword;
+
 typedef struct {
     wp_document     *doc;      /* borrowed */
     wp_undo_journal *journal;  /* borrowed */
@@ -116,6 +163,7 @@ typedef struct {
     wp_pos  scope_start;   /* fixed for the life of one Replace run (Ctrl+F's own single
                                jump has no scope -- it wraps naturally, like vi's `/`) */
     wp_pos  pending_match; /* awaiting a confirm keystroke, WP_MS_PROMPT_REPLACE_CONFIRM only */
+    const wp_ml_layout *layout; /* which key does what; Word's unless set */
 } wp_msword_state;
 
 typedef enum {
@@ -147,6 +195,10 @@ typedef enum {
    Cursor starts at doc start; the caller (platform/common/keymap.c)
    overrides this the same way it already does for every other scheme. */
 void wp_msword_init(wp_msword_state *vs, wp_document *doc, wp_undo_journal *journal);
+
+/* The same, with another layout's keys (NULL: Word's). */
+void wp_msword_init_layout(wp_msword_state *vs, wp_document *doc, wp_undo_journal *journal,
+                           const wp_ml_layout *layout);
 
 /* The entire input surface -- mirrors every other scheme's single-
    entry-point shape exactly. No wp_msword_free is declared: this

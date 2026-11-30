@@ -17,6 +17,16 @@ ports to the rate -- the moment the two ends move. If no CAPS comes back
 from the gateway within SPEED_HOLD_S, it goes back to where it was, as
 the gateway does (3 s) and before the client shakes hands again (3.2 s).
 
+It also comes back down when the MACHINE does. A machine that restarts
+-- a reset, a fresh boot -- says HELLO at the line's base speed, which
+at a raised one arrives as noise; the gateway hears it the same way and
+goes back to its base (wire_protocol.py, SPEED_NOISE_BYTES). So at a
+raised speed, that many bytes from the machine that are no frame put
+this back at BASE too. Without it the relay stayed at the raised speed
+for good, and every later HELLO reached the gateway as noise (seen on
+the main MiSTer, 2026-11-29: a morning at 19200, an evening's TT030
+boot at 9600, "No offload device available").
+
 Usage: speed_relay.py [baud] [rtscts]     (defaults 9600, off)
 Log: /tmp/rwp-speed.log"""
 import os, select, struct, sys, termios, time
@@ -24,6 +34,7 @@ import os, select, struct, sys, termios, time
 BASE = int(sys.argv[1]) if len(sys.argv) > 1 else 9600
 CRTSCTS = len(sys.argv) > 2 and sys.argv[2] == 'rtscts'
 SPEED_HOLD_S = 2.9
+SPEED_NOISE_BYTES = 8   # as the gateway's wire_protocol.py
 T_CAPS, T_RESPONSE = 1, 3
 OP_SET_SPEED = 11
 
@@ -55,28 +66,34 @@ class Frames:
     watches. Returns (type, op, status, payload) for each frame seen."""
     def __init__(self):
         self.buf = b''
+        self.skipped = 0   # bytes passed over as no frame since the last one
     def feed(self, data):
         self.buf += data
         out = []
         while True:
             i = self.buf.find(b'WP')
             if i < 0:
-                self.buf = self.buf[-1:]
+                keep = self.buf[-1:] if self.buf.endswith(b'W') else b''
+                self.skipped += len(self.buf) - len(keep)
+                self.buf = keep
                 return out
+            self.skipped += i
             self.buf = self.buf[i:]
             if len(self.buf) < 12:
                 return out
             ver, typ, op, st, seq, ln = struct.unpack('>BBBBHI', self.buf[2:12])
             if ver != 1 or ln > 65536:
+                self.skipped += 2
                 self.buf = self.buf[2:]
                 continue
             if len(self.buf) < 14 + ln:
                 return out
             out.append((typ, op, st, self.buf[12:12 + ln]))
             self.buf = self.buf[14 + ln:]
+            self.skipped = 0
 
 core, cable = open_raw('/dev/ttyS1', CRTSCTS), open_raw('/dev/ttyUSB0', False)
-from_gw = Frames()
+from_gw, from_core = Frames(), Frames()
 speed, pending_since = BASE, None
 say('speed relay at %d%s' % (BASE, ' rtscts on ttyS1' if CRTSCTS else ''))
 
@@ -87,6 +104,7 @@ def move(baud, why):
     set_speed(cable, baud, False)
     say('%s: %d -> %d' % (why, speed, baud))
     speed = baud
+    from_core.buf, from_core.skipped = b'', 0   # count noise at the new speed only
 
 while True:
     timeout = None
@@ -97,6 +115,11 @@ while True:
         d = os.read(core, 4096)
         os.write(cable, d)
         say('> %d' % len(d))
+        from_core.feed(d)
+        if speed != BASE and from_core.skipped >= SPEED_NOISE_BYTES:
+            move(BASE, 'noise from the machine at %d' % speed)
+            from_gw.buf = b''
+            pending_since = None
     if cable in r:
         d = os.read(cable, 4096)
         os.write(core, d)

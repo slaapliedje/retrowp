@@ -3,10 +3,17 @@
 @node Main "RetroWP Help"
 Welcome to RetroWP, the portable word processor.
 
-RetroWP is edited with a vi-style modal editor: most keys are
-commands, not typed text, until you press "i" to start typing.
+On the Atari, RetroWP is modeless: type to insert, Backspace and
+Delete delete, Shift with the arrows selects. On DOS it starts
+with WordStar's keys (^S ^D ^E ^X move, ^KB/^KK mark a block). On
+the Amiga and Mac it starts in a vi-style modal editor: most keys
+are commands, not typed text, until you press "i" to start
+typing. RETROWP.CFG's keymap= line chooses any of them, or
+WordPerfect, Emacs or Word keys.
 With a mouse, a click puts the caret where you clicked and a
-Shift+click selects from the caret to there.
+Shift+click selects from the caret to there. On the Atari,
+dragging with the button held selects too; Tools > Chat then
+asks about the selection instead of the whole paragraph.
 
 On DOS the top row is the menu bar: press and let go of Alt, or
 press F10, to light it (F10 is Save under the WordPerfect keys,

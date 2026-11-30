@@ -516,4 +516,12 @@ wp_bool wp_atari_config_selfcheck(void);
    back, through the real dispatch and real GEMDOS files (recovery.h). */
 wp_bool wp_atari_recovery_selfcheck(void);
 
+#ifdef WP_ATARI_BENCH
+/* BENCH.PRG's timings, in 200 Hz ticks: full relayout, 20 keystrokes,
+   10 lines scrolled, 5 whole-window repaints (app_shell.c); note hears
+   each as it is measured. */
+wp_bool wp_atari_bench(short window_handle, VdiHdl vdi, long ticks[4],
+                       void (*note)(const char *what, long v));
+#endif
+
 #endif /* WP_ATARI_APP_SHELL_INTERNAL_H */

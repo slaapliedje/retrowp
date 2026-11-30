@@ -17,6 +17,24 @@ void test_config_defaults_to_vi_on_empty_input(void)
     ASSERT_EQ_U32((u32)parse(""), (u32)WP_KEYMAP_VI);
 }
 
+/* Whether a line chose the layout, so a port with its own default (the
+   Atari's is modeless) can tell "nothing said" from "keymap=vim". */
+void test_config_keymap_set_only_when_named(void)
+{
+    wp_config cfg;
+    const char *a = "printer=epson\n", *b = "keymap=vim\n", *c = "keymap=nonsense\n";
+
+    wp_config_parse((const u8 *)a, (u32)strlen(a), &cfg);
+    ASSERT_EQ_U32((u32)cfg.keymap_set, 0);
+    wp_config_parse((const u8 *)b, (u32)strlen(b), &cfg);
+    ASSERT_EQ_U32((u32)cfg.keymap_set, 1);
+    ASSERT_EQ_U32((u32)cfg.keymap_id, (u32)WP_KEYMAP_VI);
+    wp_config_parse((const u8 *)c, (u32)strlen(c), &cfg);
+    ASSERT_EQ_U32((u32)cfg.keymap_set, 0);
+    ASSERT_TRUE(wp_config_load("/no/such/path/retrowp.cfg.does.not.exist", &cfg) == WP_OK);
+    ASSERT_EQ_U32((u32)cfg.keymap_set, 0);
+}
+
 void test_config_parses_keymap_vim(void)
 {
     ASSERT_EQ_U32((u32)parse("keymap=vim\n"), (u32)WP_KEYMAP_VI);

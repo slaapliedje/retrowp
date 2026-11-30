@@ -48,9 +48,11 @@
 #include "paraborder.h"
 #include "rulerbar.h"
 #include "selspan.h"
+#include "utf8.h"
 #include "screenline.h"
 #include "menucheck.h"
 #include "statusline.h"
+#include "chatlog.h"
 #include "recovery.h"
 #include "autosave.h"
 #include "settings.h"
@@ -1499,6 +1501,16 @@ static void atari_invert_rect(VdiHdl vdi, i32 x, i32 y, i32 w, i32 h)
 static wp_screenline g_atari_sl;
 static wp_screen_fonts g_atari_sfonts;
 
+/* The overlay pass (atari_invert_range): when set, paint_document draws
+   nothing and clears nothing -- it walks the visible lines as it always
+   does and only inverts what of each lies in g_overlay_range. The
+   highlight is XOR, so inverting the stretch between where a drag was
+   and where it is now leaves the screen showing the new selection, at
+   the cost of measuring the line or two the mouse moved over rather than
+   repainting the window (a second on a TT, three on a Mega STE). */
+static wp_bool g_overlay;
+static wp_selection g_overlay_range;
+
 static void paint_document(short window_handle, VdiHdl vdi, GRECT area, const short *clip)
 {
     atari_gc gc;
@@ -1537,7 +1549,7 @@ static void paint_document(short window_handle, VdiHdl vdi, GRECT area, const sh
        behind it as each line is drawn, would wipe the frame away. With
        frames the area is cleared once, whole, instead. */
     has_frames = (wp_bool)(g_doc.frame_count > 1);
-    if (has_frames) fill_white_strip(vdi, area.g_x, area.g_y, area.g_w, area.g_h);
+    if (has_frames && !g_overlay) fill_white_strip(vdi, area.g_x, area.g_y, area.g_w, area.g_h);
 
     for (si = 0; si < g_doc.section_count; si++) {
         wp_section *sec = wp_document_section_get(&g_doc, si);
@@ -1593,6 +1605,29 @@ static void paint_document(short window_handle, VdiHdl vdi, GRECT area, const sh
                    above the text, under the bar, or below it. */
                 if ((line->flags & WP_LINE_FRAME) &&
                     (y_px < area.g_y || y_px > area.g_y + area.g_h)) continue;
+
+                if (g_overlay) {
+                    /* Only the overlay range's part of this line, placed
+                       exactly as the highlight below places it. */
+                    if (para->kind != (u8)WP_PARA_IMAGE &&
+                        wp_selspan_for_line(g_overlay_range, si, pi, line, &sel_from, &sel_to)) {
+                        i32 ox = area.g_x + atari_twips_to_px_x(line->cell_x0 + line->x_twips);
+                        i32 ex = wp_justify_space_extra_twips(&g_doc, para, line, align,
+                                                              (wp_bool)(li == layout->line_count - 1),
+                                                              line->avail_twips);
+                        i32 hx0, hx1;
+
+                        wp_screenline_build(&g_atari_sl, &g_doc, para, line, align, ex,
+                                            wp_screenline_measure_screen, &g_atari_sfonts);
+                        hx0 = ox + atari_twips_to_px_x(wp_screenline_x(&g_atari_sl,
+                            wp_line_cursor_x_twips(&g_doc, para, line, sel_from.run, sel_from.offset, ex)));
+                        hx1 = ox + atari_twips_to_px_x(wp_screenline_x(&g_atari_sl,
+                            wp_line_cursor_x_twips(&g_doc, para, line, sel_to.run, sel_to.offset, ex)));
+                        atari_invert_rect(vdi, hx0, y_px + atari_twips_to_px_y(line->text_top_twips),
+                                          hx1 - hx0, atari_twips_to_px_y(line->text_height_twips));
+                    }
+                    continue;
+                }
 
                 /* Erase this line's strip right before drawing it (see
                    this function's own comment). Full width, because the
@@ -1866,8 +1901,8 @@ static void paint_document(short window_handle, VdiHdl vdi, GRECT area, const sh
        the loop above draws here, so without this a document that got
        shorter would keep showing its own ghost. */
     y_px = wp_line_walk_end(&walk);
-    fill_white_strip(vdi, area.g_x, y_px, area.g_w,
-                      (area.g_y + area.g_h) - y_px);
+    if (!g_overlay) fill_white_strip(vdi, area.g_x, y_px, area.g_w,
+                                     (area.g_y + area.g_h) - y_px);
 
     if (font != NULL) plat_font_close(font);
     wp_screen_fonts_close(&g_atari_sfonts);
@@ -3094,89 +3129,62 @@ static void do_grammar_check(void)
     }
 }
 
-/* Chat (M8 T8.3): "freeform assist" -- sends the current paragraph
-   (reusing extract_current_paragraph_text(), the same piece Grammar
-   Check already built) as a prompt and shows the reply read-only via
-   form_alert(), the same "look something up, show it, done" pattern
-   Thesaurus already established. Never mutates the document -- unlike
-   Grammar Check's Apply/Skip/Stop loop, inventing an insert-the-reply
-   flow is out of scope for what T8.3's own AC actually asks for
-   (capability gating, not a new editing flow).
-
-   This is the first op whose client actually CONSULTS the CAPS
-   handshake's ops_supported bitmask before submitting, rather than
-   just handling OFFLOAD_UNSUPPORTED reactively after a full round trip
-   the way Thesaurus/Grammar Check/ODT-PDF all do -- see
-   docs/formats/offload-protocol.md's OFFLOAD_CHAT section for why this
-   is the actual point of "present only when the gateway advertises it,
-   absent gracefully otherwise": a gateway that doesn't advertise CHAT
-   gets an immediate, honest answer with no wasted network round trip. */
-#define WP_ATARI_CHAT_MAX_PARAGRAPH_LEN 2000uL /* matches ollama_gateway.c's CHAT_PROMPT_MAX_LEN */
+/* Chat: Tools > Chat opens the Chat window (below, chat_open) to type a
+   question in, about the selection when there is one -- the text goes
+   with every question until Chat is chosen again -- and the window's
+   input line asks it (chat_ask). The first version sent the cursor's
+   paragraph and showed the reply in an alert; a writer on a TT030 found
+   that a selection sent bare gets chatted back at, not worked on, and
+   that a reply could not be answered. The CAPS check before a request
+   is still the point of "present only when the gateway advertises it":
+   a gateway without CHAT gets an honest answer, no wasted round trip. */
 #define WP_ATARI_CHAT_TIMEOUT_MS        90000uL /* same cold-model-load rationale as Thesaurus/Grammar Check */
-#define WP_ATARI_CHAT_DISPLAY_LEN       180 /* the reply is the ONLY field in its dialog, unlike Grammar Check's three */
 
 static wp_bool offload_caps_supports(const offload_capabilities *caps, offload_op op)
 {
     return (wp_bool)((caps->ops_supported & (1uL << (u32)op)) != 0);
 }
 
+static wp_bool chat_open(void);
+static void chat_set_info(void);
+static void paint_chat(VdiHdl vdi, const GRECT *area);
+static wp_chatlog g_chat;
+static wp_bool g_chat_about_new;      /* the next question shows what it is about */
+
 static void do_chat(void)
 {
-    u8 *paragraph;
-    u32 paragraph_len;
-    offload_capabilities caps;
-    offload_request req;
-    offload_response resp;
-    char msg[220];
-    u32 pos = 0;
+    wp_selection sel;
+    wp_status st = WP_OK;
 
     if (!g_ctx.doc_loaded) return;
+    if (wp_keymap_selection(&g_ctx, &sel) && wp_pos_compare(sel.anchor, sel.caret) != 0) {
+        u32 needed = 0;
+        u8 *text;
 
-    paragraph = (u8 *)mem_alloc(WP_ATARI_CHAT_MAX_PARAGRAPH_LEN);
-    if (paragraph == NULL) return;
-
-    if (!extract_current_paragraph_text(paragraph, (u32)WP_ATARI_CHAT_MAX_PARAGRAPH_LEN, &paragraph_len)) {
-        mem_free(paragraph);
-        form_alert(1, FA_INFO "[Place the cursor in a paragraph|with some text, then choose|Chat again.][ OK ]");
+        (void)wp_document_extract_text(&g_doc, sel, NULL, 0, &needed);
+        if (needed > (u32)WP_CHATLOG_ABOUT_MAX) {
+            form_alert(1, FA_INFO "[The selection is too long to|ask about: Chat takes up to|1600 characters of it.][ OK ]");
+            return;
+        }
+        text = (u8 *)mem_alloc(needed > 0 ? needed : 1);
+        if (text == NULL) return;
+        if (wp_document_extract_text(&g_doc, sel, text, needed, &needed) != WP_OK) st = WP_RANGE;
+        else st = wp_chatlog_set_about(&g_chat, text, needed);
+        mem_free(text);
+        if (st != WP_OK) {
+            form_alert(1, FA_INFO "[Select some text in one|section, then choose|Chat again.][ OK ]");
+            return;
+        }
+    } else {
+        (void)wp_chatlog_set_about(&g_chat, NULL, 0);
+    }
+    g_chat_about_new = (wp_bool)(g_chat.about != NULL);
+    if (!chat_open()) {
+        form_alert(1, FA_ERROR "[No window is left for Chat:|close one and try again.][ OK ]");
         return;
     }
-
-    if (!ensure_offload()) {
-        mem_free(paragraph);
-        form_alert(1, FA_ERROR WP_ATARI_NO_OFFLOAD);
-        return;
-    }
-
-    if (offload_query(&caps) != WP_OK || !offload_caps_supports(&caps, OFFLOAD_CHAT)) {
-        mem_free(paragraph);
-        form_alert(1, FA_INFO "[This gateway doesn't offer Chat.][ OK ]");
-        return;
-    }
-
-    req.op = OFFLOAD_CHAT;
-    req.payload = paragraph;
-    req.payload_len = paragraph_len;
-    req.timeout_ms = (u32)WP_ATARI_CHAT_TIMEOUT_MS;
-
-    if (offload_submit(&req, &resp) != WP_OK) {
-        mem_free(paragraph);
-        form_alert(1, FA_ERROR "[Chat request failed or timed out.][ OK ]");
-        return;
-    }
-    mem_free(paragraph);
-
-    if (resp.status != OFFLOAD_OK) {
-        offload_response_free(&resp);
-        form_alert(1, FA_INFO "[The connected gateway couldn't|answer that.][ OK ]");
-        return;
-    }
-
-    append_str(msg, (u32)sizeof(msg), &pos, FA_INFO "[");
-    append_str_n(msg, (u32)sizeof(msg), &pos, resp.result, resp.result_len, (u32)WP_ATARI_CHAT_DISPLAY_LEN);
-    append_str(msg, (u32)sizeof(msg), &pos, "][ OK ]");
-
-    offload_response_free(&resp);
-    form_alert(1, msg);
+    chat_set_info();
+    paint_chat(g_window_vdi, NULL);
 }
 
 /* Insert Image (M15 T15.4): pick a source file, downconvert it through
@@ -4441,6 +4449,378 @@ static void paint_help(short window_handle, VdiHdl vdi)
     ui_metrics_end(paper);
 }
 
+/* ---- The Chat window ------------------------------------------------
+   Tools > Chat's replies, kept as a transcript (chatlog.h) in a window
+   of their own beside the document: it can stay open at the side of a
+   large screen, and a reply is never cut to fit an alert. The window is
+   the help pager's text (wp_help_view_paint) in a GEM window with a
+   vertical slider, and under it a line to type the next question in:
+   while the window is in front, typing goes there and Return asks it
+   (wp_chatlog_input_feed); a key the line has no use for -- a Ctrl
+   chord, a function key -- brings the document forward and goes to it.
+   The info line says what the questions are about: the text that was
+   selected when Tools > Chat opened the window, if any. Closing it keeps
+   the transcript, which the next Chat shows again. */
+static short g_chat_win = -1;
+
+#define WP_ATARI_CHAT_ELEMS (NAME | INFO | MOVER | CLOSER | SIZER | FULLER | VSLIDE | UPARROW | DNARROW)
+#define WP_ATARI_CHAT_INDENT_PX 4
+#define WP_ATARI_CHAT_TOP_PX 3   /* the first row clear of the title bar */
+
+typedef struct {
+    GRECT work, text, input;   /* the window; the transcript; the line typed in */
+    plat_font *font;
+    i32 line_h, ascent, width_twips;
+    u32 rows, total;
+} chat_geom;
+
+static char g_chat_info[80];          /* WF_INFO keeps the pointer: static */
+
+/* The window's text metrics now, in the screen's face; the font is the
+   caller's to close (chat_geom_end). */
+static wp_bool chat_geom_begin(chat_geom *g)
+{
+    plat_font_metrics fm;
+
+    wind_get_grect(g_chat_win, WF_WORKXYWH, &g->work);
+    g->line_h = font_line_height_px(WP_ATARI_HELP_BODY_SIZE_TWIPS);
+    if (g->line_h <= 0 ||
+        plat_font_open((const u8 *)"", 0, WP_ATARI_HELP_BODY_SIZE_TWIPS, 0, &g->font) != WP_OK) return WP_FALSE;
+    g->ascent = plat_font_metrics_get(g->font, &fm) == WP_OK ? atari_twips_to_px_y(fm.ascent) : 0;
+    g->width_twips = atari_px_to_twips_x((i32)g->work.g_w - 2 * WP_ATARI_CHAT_INDENT_PX);
+    /* The input line along the foot, under a rule; the transcript above. */
+    g->input = g->work;
+    g->input.g_h = (short)(g->line_h + 2 * WP_ATARI_CHAT_TOP_PX + 1);
+    if (g->input.g_h > g->work.g_h) g->input.g_h = g->work.g_h;
+    g->input.g_y = (short)(g->work.g_y + g->work.g_h - g->input.g_h);
+    g->text = g->work;
+    g->text.g_h = (short)(g->work.g_h - g->input.g_h);
+    g->rows = g->text.g_h > WP_ATARI_CHAT_TOP_PX ? (u32)((g->text.g_h - WP_ATARI_CHAT_TOP_PX) / g->line_h) : 0;
+    if (g->rows == 0) g->rows = 1;
+    g->total = wp_help_view_row_count(g->font, g->width_twips, &g_chat.view);
+    return WP_TRUE;
+}
+
+/* Keeps the scroll within the text and the slider honest. */
+static void chat_geom_end(chat_geom *g)
+{
+    u32 max_top = g->total > g->rows ? g->total - g->rows : 0;
+    short size = 1000, pos = 1;
+
+    if (g_chat.view.scroll_row > max_top) g_chat.view.scroll_row = max_top;
+    if (g->total > g->rows) size = (short)((1000UL * g->rows) / g->total);
+    if (max_top > 0) pos = (short)(1 + (999UL * g_chat.view.scroll_row) / max_top);
+    wind_set(g_chat_win, WF_VSLSIZE, size < 1 ? 1 : size, 0, 0, 0);
+    wind_set(g_chat_win, WF_VSLIDE, pos, 0, 0, 0);
+    plat_font_close(g->font);
+}
+
+/* The input line: a rule along its top, "> " and what is typed -- its
+   end, if it is wider than the window -- and a caret. */
+static void paint_chat_input(atari_gc *gc, const chat_geom *g)
+{
+    i32 x = g->input.g_x + WP_ATARI_CHAT_INDENT_PX, avail, w = 0, caret_x;
+    i32 base = g->input.g_y + 1 + WP_ATARI_CHAT_TOP_PX + g->ascent;
+    u32 from = 0;
+
+    (void)plat_fill_rect((plat_gc *)gc, g->input.g_x, g->input.g_y, g->input.g_w, g->input.g_h, 255, 255, 255);
+    (void)plat_fill_rect((plat_gc *)gc, g->input.g_x, g->input.g_y, g->input.g_w, 1, 0, 0, 0);
+    (void)plat_draw_text((plat_gc *)gc, g->font, x, base, (const u8 *)"> ", 2, 0, 0, 0);
+    (void)plat_measure_text(g->font, (const u8 *)"> ", 2, &w);
+    x += atari_twips_to_px_x(w);
+    avail = g->input.g_x + g->input.g_w - WP_ATARI_CHAT_INDENT_PX - WP_ATARI_CARET_W_PX - x;
+    for (;;) {   /* the end of the line that fits */
+        (void)plat_measure_text(g->font, g_chat.input + from, g_chat.input_len - from, &w);
+        if (atari_twips_to_px_x(w) <= avail || from >= g_chat.input_len) break;
+        from = utf8_next(g_chat.input, g_chat.input_len, from);
+    }
+    if (g_chat.input_len > from)
+        (void)plat_draw_text((plat_gc *)gc, g->font, x, base, g_chat.input + from, g_chat.input_len - from, 0, 0, 0);
+    caret_x = x + (g_chat.input_len > from ? atari_twips_to_px_x(w) : 0);
+    (void)plat_fill_rect((plat_gc *)gc, caret_x, g->input.g_y + 1 + WP_ATARI_CHAT_TOP_PX,
+                         WP_ATARI_CARET_W_PX, g->line_h, 0, 0, 0);
+}
+
+/* The window, within area (a WM_REDRAW's rectangle) or all of it; with
+   input_only, just the line typed in, as each key changes it. */
+static void paint_chat_part(VdiHdl vdi, const GRECT *area, wp_bool input_only)
+{
+    wp_bool paper;
+    chat_geom g;
+    atari_gc gc;
+    GRECT r, in;
+    short pxy[4];
+
+    if (g_chat_win < 0) return;
+    wind_update(BEG_UPDATE);
+    graf_mouse(M_OFF, (const MFORM *)0);
+    paper = ui_metrics_begin();
+    if (chat_geom_begin(&g)) {
+        in = g.work;
+        if (area != NULL && !rc_intersect((GRECT *)area, &in)) in.g_w = 0;
+        chat_geom_end(&g);   /* the scroll clamped before it is drawn */
+        (void)chat_geom_begin(&g);
+        memset(&gc, 0, sizeof(gc));
+        gc.vdi = vdi;
+        gc.window_handle = g_chat_win;
+        wind_get_grect(g_chat_win, WF_FIRSTXYWH, &r);
+        while (in.g_w > 0 && in.g_h > 0 && r.g_w > 0 && r.g_h > 0) {
+            GRECT t = in;
+            if (!input_only && rc_intersect(&g.text, &t) && clip_to_rect(vdi, &gc, r, t, pxy)) {
+                vsf_interior(vdi, FIS_SOLID);
+                vsf_color(vdi, G_WHITE);
+                v_bar(vdi, pxy);
+                wp_help_view_paint((plat_gc *)&gc, g.font, g.text.g_x + WP_ATARI_CHAT_INDENT_PX,
+                                    g.text.g_y + WP_ATARI_CHAT_TOP_PX,
+                                    g.text.g_w - WP_ATARI_CHAT_INDENT_PX, g.text.g_h - WP_ATARI_CHAT_TOP_PX,
+                                    g.width_twips, g.line_h, g.ascent, &g_chat.view);
+            }
+            t = in;
+            if (rc_intersect(&g.input, &t) && clip_to_rect(vdi, &gc, r, t, pxy)) paint_chat_input(&gc, &g);
+            wind_get_grect(g_chat_win, WF_NEXTXYWH, &r);
+        }
+        plat_font_close(g.font);
+        vs_clip(vdi, 0, pxy);
+    }
+    ui_metrics_end(paper);
+    graf_mouse(M_ON, (const MFORM *)0);
+    wind_update(END_UPDATE);
+}
+
+static void paint_chat(VdiHdl vdi, const GRECT *area)
+{
+    paint_chat_part(vdi, area, WP_FALSE);
+}
+
+/* Scrolls to the newest reply (to_end) or by delta rows, then repaints. */
+static void chat_scroll(VdiHdl vdi, wp_bool to_end, i32 delta)
+{
+    wp_bool paper = ui_metrics_begin();
+    chat_geom g;
+
+    if (chat_geom_begin(&g)) {
+        if (to_end) g_chat.view.scroll_row = g.total > g.rows ? g.total - g.rows : 0;
+        else if (delta < 0) g_chat.view.scroll_row = (u32)-delta > g_chat.view.scroll_row ? 0 : g_chat.view.scroll_row - (u32)-delta;
+        else g_chat.view.scroll_row += (u32)delta;
+        chat_geom_end(&g);
+    }
+    ui_metrics_end(paper);
+    paint_chat(vdi, NULL);
+}
+
+/* Opens the window at the right of the desktop, or brings it to the
+   front. WP_FALSE if the AES has no window left to give. */
+static wp_bool chat_open(void)
+{
+    GRECT desk, r;
+
+    if (g_chat_win >= 0) {
+        wind_set(g_chat_win, WF_TOP, 0, 0, 0, 0);
+        return WP_TRUE;
+    }
+    wind_get_grect(0, WF_WORKXYWH, &desk);
+    g_chat_win = wind_create_grect(WP_ATARI_CHAT_ELEMS, &desk);
+    if (g_chat_win < 0) return WP_FALSE;
+    r.g_w = (short)(desk.g_w / 3 < 200 ? (desk.g_w < 200 ? desk.g_w : 200) : desk.g_w / 3);
+    r.g_h = (short)(desk.g_h * 2 / 3);
+    r.g_x = (short)(desk.g_x + desk.g_w - r.g_w);
+    r.g_y = (short)(desk.g_y + desk.g_h - r.g_h);
+    wind_set_str(g_chat_win, WF_NAME, " Chat ");
+    chat_set_info();
+    wind_open_grect(g_chat_win, &r);
+    return WP_TRUE;
+}
+
+static void chat_close(void)
+{
+    if (g_chat_win < 0) return;
+    wind_close(g_chat_win);
+    wind_delete(g_chat_win);
+    g_chat_win = -1;
+}
+
+/* A window message for the Chat window: WP_TRUE if it was one. */
+static wp_bool chat_message(VdiHdl vdi, const short msg[8])
+{
+    GRECT r;
+    chat_geom g;
+    wp_bool paper;
+
+    if (g_chat_win < 0 || msg[3] != g_chat_win || msg[0] < WM_REDRAW || msg[0] >= 40) return WP_FALSE;
+    switch (msg[0]) {
+    case WM_REDRAW:
+        r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7];
+        paint_chat(vdi, &r);
+        break;
+    case WM_TOPPED:
+        wind_set(g_chat_win, WF_TOP, 0, 0, 0, 0);
+        break;
+    case WM_CLOSED:
+        chat_close();
+        break;
+    case WM_MOVED:
+        wind_set(g_chat_win, WF_CURRXYWH, msg[4], msg[5], msg[6], msg[7]);
+        break;
+    case WM_SIZED:
+    case WM_FULLED: {
+        GRECT cur, full;
+        if (msg[0] == WM_SIZED) {
+            r.g_x = msg[4]; r.g_y = msg[5]; r.g_w = msg[6]; r.g_h = msg[7];
+        } else {
+            wind_get_grect(g_chat_win, WF_CURRXYWH, &cur);
+            wind_get_grect(g_chat_win, WF_FULLXYWH, &full);
+            if (cur.g_x == full.g_x && cur.g_y == full.g_y && cur.g_w == full.g_w && cur.g_h == full.g_h) {
+                wind_get_grect(g_chat_win, WF_PREVXYWH, &r);
+            } else {
+                r = full;
+            }
+        }
+        wind_set_grect(g_chat_win, WF_CURRXYWH, &r);
+        paint_chat(vdi, NULL);   /* the text wraps to the new width */
+        break;
+    }
+    case WM_ARROWED:
+        paper = ui_metrics_begin();
+        if (chat_geom_begin(&g)) {
+            i32 d = 0;
+            switch (msg[4]) {
+            case WA_UPPAGE: d = -(i32)g.rows; break;
+            case WA_DNPAGE: d = (i32)g.rows;  break;
+            case WA_UPLINE: d = -1; break;
+            case WA_DNLINE: d = 1;  break;
+            default: break;
+            }
+            plat_font_close(g.font);
+            ui_metrics_end(paper);
+            if (d != 0) chat_scroll(vdi, WP_FALSE, d);
+        } else {
+            ui_metrics_end(paper);
+        }
+        break;
+    case WM_VSLID:
+        paper = ui_metrics_begin();
+        if (chat_geom_begin(&g)) {
+            u32 max_top = g.total > g.rows ? g.total - g.rows : 0;
+            g_chat.view.scroll_row = (u32)((max_top * (u32)msg[4] + 500UL) / 1000UL);
+            chat_geom_end(&g);
+        }
+        ui_metrics_end(paper);
+        paint_chat(vdi, NULL);
+        break;
+    default:
+        break;
+    }
+    return WP_TRUE;
+}
+
+
+/* The info line: what the questions are about, or how to ask one. In the
+   machine's own characters, as the AES draws it. */
+static void chat_set_info(void)
+{
+    static const char hint[] = " Type a question, then press Return.";
+    u32 n = 0, i, cut;
+
+    if (g_chat_win < 0) return;
+    if (g_chat.about != NULL) {
+        u8 native[48];
+        u32 nlen = 0, unmapped;
+
+        cut = g_chat.about_len < 40 ? g_chat.about_len : 40;
+        while (cut > 0 && cut < g_chat.about_len && (g_chat.about[cut] & 0xC0u) == 0x80u) cut--;
+        if (plat_utf8_to_native(g_chat.about, cut, native, (u32)sizeof(native), &nlen, &unmapped) != WP_OK) nlen = 0;
+        memcpy(g_chat_info, " About: \"", 9);
+        n = 9;
+        for (i = 0; i < nlen && n < sizeof(g_chat_info) - 6; i++)
+            g_chat_info[n++] = (char)(native[i] < 0x20 ? ' ' : native[i]);
+        if (cut < g_chat.about_len) { memcpy(g_chat_info + n, "...", 3); n += 3; }
+        g_chat_info[n++] = '"';
+        g_chat_info[n] = '\0';
+    } else {
+        memcpy(g_chat_info, hint, sizeof(hint));
+    }
+    wind_set_str(g_chat_win, WF_INFO, g_chat_info);
+}
+
+/* Asks what is on the input line, with the conversation so far and the
+   text it is about (wp_chatlog_prompt), and shows the answer. The line
+   is kept if the question could not be asked, so nothing typed is lost. */
+static void chat_ask(VdiHdl vdi)
+{
+    offload_capabilities caps;
+    offload_request req;
+    offload_response resp;
+    u8 *prompt;
+    u8 shown[WP_CHATLOG_INPUT_MAX + 64];
+    u32 plen = 0, n;
+
+    prompt = (u8 *)mem_alloc(WP_CHATLOG_PROMPT_MAX);
+    if (prompt == NULL) {
+        form_alert(1, FA_ERROR "[Not enough memory to ask.][ OK ]");
+        return;
+    }
+    if (wp_chatlog_prompt(&g_chat, g_chat.input, g_chat.input_len, prompt, WP_CHATLOG_PROMPT_MAX, &plen) != WP_OK) {
+        mem_free(prompt);
+        form_alert(1, FA_INFO "[That question is too long|beside the selected text.][ OK ]");
+        return;
+    }
+    if (!ensure_offload()) {
+        mem_free(prompt);
+        form_alert(1, FA_ERROR WP_ATARI_NO_OFFLOAD);
+        return;
+    }
+    if (offload_query(&caps) != WP_OK || !offload_caps_supports(&caps, OFFLOAD_CHAT)) {
+        mem_free(prompt);
+        form_alert(1, FA_INFO "[This gateway doesn't offer Chat.][ OK ]");
+        return;
+    }
+    wind_set_str(g_chat_win, WF_INFO, " Asking...");
+    graf_mouse(BUSYBEE, (const MFORM *)0);
+    req.op = OFFLOAD_CHAT;
+    req.payload = prompt;
+    req.payload_len = plen;
+    req.timeout_ms = (u32)WP_ATARI_CHAT_TIMEOUT_MS;
+    if (offload_submit(&req, &resp) != WP_OK) {
+        graf_mouse(ARROW, (const MFORM *)0);
+        chat_set_info();
+        mem_free(prompt);
+        form_alert(1, FA_ERROR "[Chat request failed or timed out.][ OK ]");
+        return;
+    }
+    graf_mouse(ARROW, (const MFORM *)0);
+    chat_set_info();
+    mem_free(prompt);
+    if (resp.status != OFFLOAD_OK) {
+        offload_response_free(&resp);
+        form_alert(1, FA_INFO "[The connected gateway couldn't|answer that.][ OK ]");
+        return;
+    }
+
+    /* The question as the transcript shows it: the first about a new
+       selection says which. */
+    n = g_chat.input_len;
+    memcpy(shown, g_chat.input, n);
+    if (g_chat_about_new && g_chat.about != NULL) {
+        u32 cut = g_chat.about_len < 40 ? g_chat.about_len : 40, i;
+        while (cut > 0 && cut < g_chat.about_len && (g_chat.about[cut] & 0xC0u) == 0x80u) cut--;
+        memcpy(shown + n, " (about \"", 9);
+        n += 9;
+        for (i = 0; i < cut; i++) shown[n++] = (u8)(g_chat.about[i] == '\n' ? ' ' : g_chat.about[i]);
+        if (cut < g_chat.about_len) { memcpy(shown + n, "...", 3); n += 3; }
+        memcpy(shown + n, "\")", 2);
+        n += 2;
+    }
+    if (wp_chatlog_add(&g_chat, shown, n, resp.result, resp.result_len) != WP_OK) {
+        offload_response_free(&resp);
+        form_alert(1, FA_ERROR "[Not enough memory to show|the answer.][ OK ]");
+        return;
+    }
+    offload_response_free(&resp);
+    g_chat_about_new = WP_FALSE;
+    g_chat.input_len = 0;
+    chat_scroll(vdi, WP_TRUE, 0);
+}
+
 /* Every repaint in this backend funnels through here, so this is the one
    place that has to observe GEM's two screen-ownership rules:
 
@@ -5027,6 +5407,82 @@ wp_bool wp_atari_config_selfcheck(void)
    under single TOS and XaAES alike. No dialog is reached on any of it --
    the point of the design -- so it cannot wait on a key. Leaves no file
    and no document behind. */
+#ifdef WP_ATARI_BENCH
+/* BENCH.PRG only (host/tools/atari_bench.c; never in RETROWP.PRG): the
+   time the hot paths take, in 200 Hz ticks, for comparing builds (the
+   -O2/-Os question, docs/atari-platform.md). A 200-paragraph document in
+   the window, then: every paragraph laid out again; 20 characters typed
+   at the top through the real key path (each laid out and painted as a
+   keystroke is); 10 lines scrolled by the window's arrow; 5 repaints of
+   the whole window. */
+static long bench_hz200(void)
+{
+    return *(volatile long *)0x4BAL;   /* _hz_200 */
+}
+
+static long bench_now(void)
+{
+    return Supexec(bench_hz200);
+}
+
+wp_bool wp_atari_bench(short window_handle, VdiHdl vdi, long ticks[4], void (*note)(const char *what, long v))
+{
+    static const char para_text[] =
+        "The quick brown fox jumps over the lazy dog while the portable "
+        "word processor engine proves it can handle real documents.\n";
+    const u32 para_len = (u32)strlen(para_text), para_count = 200;
+    u8 *text;
+    u32 i, j;
+    long t;
+    short msg[8];
+    GRECT work;
+    i32 width;
+    wp_section *sec;
+
+    text = (u8 *)mem_alloc(para_len * para_count);
+    if (text == NULL) return WP_FALSE;
+    for (i = 0; i < para_count; i++) memcpy(text + i * para_len, para_text, para_len);
+    if (format_txt_import(text, para_len * para_count, &g_doc) != WP_OK) { mem_free(text); return WP_FALSE; }
+    mem_free(text);
+    wp_undo_journal_init(&g_journal);
+    wp_app_ctx_init(&g_ctx, WP_KEYMAP_WORDSTAR, &g_doc, &g_journal);
+    g_ctx.doc_loaded = WP_TRUE;
+    wind_get_grect(window_handle, WF_WORKXYWH, &work);
+    width = atari_px_to_twips_x((i32)work.g_w);
+    relayout_document(width);
+    *wp_keymap_cursor(&g_ctx) = wp_pos_doc_start(&g_doc);
+    redraw_window(window_handle, vdi);
+    note("loaded, paragraphs ", (long)g_doc.sections[0].para_count);
+
+    t = bench_now();
+    for (i = 0; i < g_doc.section_count; i++) {
+        sec = wp_document_section_get(&g_doc, i);
+        for (j = 0; j < sec->para_count; j++) sec->paras[j].layout_dirty = WP_TRUE;
+    }
+    relayout_document(width);
+    ticks[0] = bench_now() - t;
+    note("relayout_all  ", ticks[0]);
+
+    t = bench_now();
+    for (i = 0; i < 20; i++) (void)wp_dispatch_key(window_handle, vdi, (short)0x1E61, 0);   /* 'a' */
+    ticks[1] = bench_now() - t;
+    note("type_20       ", ticks[1]);
+
+    memset(msg, 0, sizeof(msg));
+    msg[0] = WM_ARROWED; msg[3] = window_handle; msg[4] = WA_DNLINE;
+    t = bench_now();
+    for (i = 0; i < 10; i++) (void)wp_dispatch_message(window_handle, vdi, msg);
+    ticks[2] = bench_now() - t;
+    note("scroll_10     ", ticks[2]);
+
+    t = bench_now();
+    for (i = 0; i < 5; i++) redraw_window(window_handle, vdi);
+    ticks[3] = bench_now() - t;
+    note("repaint_5     ", ticks[3]);
+    return WP_TRUE;
+}
+#endif
+
 wp_bool wp_atari_recovery_selfcheck(void)
 {
     static const char text[] = "Unsaved work\n";
@@ -5269,6 +5725,35 @@ static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id)
         invoke_backend_action(window_handle, vdi, id);
     }
     atari_show_document_name(); /* New, Open, Save and Save As all change it */
+}
+
+/* A key while the Chat window is in front: WP_TRUE if it was the
+   window's -- typed into its question, Return to ask, Escape to clear
+   (or, on an empty line, back to the document), the arrows to scroll. */
+static wp_bool chat_key(short window_handle, VdiHdl vdi, short key, short kstate)
+{
+    wp_key_event ev = atari_translate_key(key, kstate);
+
+    switch (wp_chatlog_input_feed(&g_chat, ev)) {
+    case WP_CHATLOG_KEY_CHANGED:
+        paint_chat_part(vdi, NULL, WP_TRUE);
+        return WP_TRUE;
+    case WP_CHATLOG_KEY_SEND:
+        chat_ask(vdi);
+        return WP_TRUE;
+    case WP_CHATLOG_KEY_LEAVE:
+        wind_set(window_handle, WF_TOP, 0, 0, 0, 0);
+        return WP_TRUE;
+    default:
+        break;
+    }
+    switch (ev.special) {
+    case WP_KEY_UP:        chat_scroll(vdi, WP_FALSE, -1); return WP_TRUE;
+    case WP_KEY_DOWN:      chat_scroll(vdi, WP_FALSE, 1);  return WP_TRUE;
+    case WP_KEY_PAGE_UP:   chat_scroll(vdi, WP_FALSE, -8); return WP_TRUE;
+    case WP_KEY_PAGE_DOWN: chat_scroll(vdi, WP_FALSE, 8);  return WP_TRUE;
+    default:               return WP_FALSE;
+    }
 }
 
 wp_bool wp_dispatch_key(short window_handle, VdiHdl vdi, short key, short kstate)
@@ -5674,6 +6159,110 @@ static void atari_ruler_drag(short window_handle, VdiHdl vdi, GRECT work,
     (void)wp_rulerbar_drag_end(&g_ctx, &d);
 }
 
+/* Inverts, on screen and nowhere else, what of `range` is visible: the
+   overlay pass (g_overlay) through the window's rectangle list, kept to
+   the document area. No relayout, no scrolling to the caret, no caret:
+   the view is exactly as last painted, which is what XOR needs. The
+   caller holds the screen (BEG_UPDATE). */
+static void atari_invert_range(short window_handle, VdiHdl vdi, GRECT doc_area, wp_selection range)
+{
+    GRECT r;
+    short dxy[4];
+
+    if (wp_pos_compare(range.anchor, range.caret) == 0) return;
+    graf_mouse(M_OFF, (const MFORM *)0);
+    wind_get_grect(window_handle, WF_FIRSTXYWH, &r);
+    while (r.g_w > 0 && r.g_h > 0) {
+        if (rc_intersect(&doc_area, &r)) {
+            dxy[0] = r.g_x;
+            dxy[1] = r.g_y;
+            dxy[2] = (short)(r.g_x + r.g_w - 1);
+            dxy[3] = (short)(r.g_y + r.g_h - 1);
+            vs_clip(vdi, 1, dxy);
+            if (g_ctx.page_view) {
+                pv_invert_ctx k;
+                k.vdi = vdi;
+                k.x = doc_area.g_x - g_ctx.canvas.scroll_x;
+                k.y = doc_area.g_y - g_ctx.canvas.scroll_y;
+                wp_pagecanvas_selection(&g_ctx.canvas, &g_doc, range, pv_invert, &k);
+            } else {
+                g_overlay = WP_TRUE;
+                g_overlay_range = range;
+                paint_document(window_handle, vdi, doc_area, dxy);
+                g_overlay = WP_FALSE;
+            }
+        }
+        wind_get_grect(window_handle, WF_NEXTXYWH, &r);
+    }
+    vs_clip(vdi, 0, dxy);
+    graf_mouse(M_ON, (const MFORM *)0);
+}
+
+/* Where in the document a point of the document area is, clamped into
+   the area first, so a drag past the top or bottom edge selects to the
+   first or last visible line rather than stopping. */
+static wp_bool atari_doc_hit(GRECT doc_area, short mx, short my, wp_pos *pos)
+{
+    if (mx < doc_area.g_x) mx = doc_area.g_x;
+    if (mx >= doc_area.g_x + doc_area.g_w) mx = (short)(doc_area.g_x + doc_area.g_w - 1);
+    if (my < doc_area.g_y) my = doc_area.g_y;
+    if (my >= doc_area.g_y + doc_area.g_h) my = (short)(doc_area.g_y + doc_area.g_h - 1);
+    if (g_ctx.page_view)
+        return wp_pagecanvas_hit(&g_ctx.canvas, &g_doc, (i32)(mx - doc_area.g_x) + g_ctx.canvas.scroll_x,
+                                 (i32)(my - doc_area.g_y) + g_ctx.canvas.scroll_y, pos);
+    return wp_viewport_hit_test(&g_ctx.view, &g_doc, g_content_width_twips,
+                                (i32)(mx - doc_area.g_x), (i32)(my - doc_area.g_y),
+                                atari_px_to_twips_x, atari_twips_to_px_x, pos);
+}
+
+/* A press in the text, held: select from where it went down to wherever
+   the mouse is, until it comes up. Each move inverts only the stretch
+   between the last position and this one (atari_invert_range), so the
+   highlight follows the mouse on a Mega STE; the caller repaints once at
+   the end, which puts the caret where the selection ends. As the ruler
+   drag does, this polls graf_mkstate and keeps the screen, not the mouse
+   (no BEG_MCTRL: the AES would miss the release). A selection already on
+   screen is inverted away first. Returns WP_TRUE if the mouse moved off
+   the press point -- a drag -- and WP_FALSE for a plain click. */
+static wp_bool atari_select_drag(short window_handle, VdiHdl vdi, GRECT doc_area, wp_pos anchor)
+{
+    wp_selection old, delta;
+    wp_pos last = anchor, now;
+    short x, y, b, k, lx = -1, ly = -1;
+    wp_bool dragged = WP_FALSE, had_old;
+
+    graf_mkstate(&x, &y, &b, &k);
+    if (!(b & 1)) return WP_FALSE;   /* already up: a click */
+    had_old = wp_keymap_selection(&g_ctx, &old);
+    wind_update(BEG_UPDATE);
+    for (;;) {
+        graf_mkstate(&x, &y, &b, &k);
+        if (!(b & 1)) break;
+        if (x == lx && y == ly) continue;
+        lx = x;
+        ly = y;
+        if (!atari_doc_hit(doc_area, x, y, &now) || wp_pos_compare(now, last) == 0) continue;
+        if (!dragged) {
+            /* The first real move: the old highlight goes, the caret
+               goes to the press point, and the drag begins there. */
+            if (had_old) atari_invert_range(window_handle, vdi, doc_area, old);
+            wp_keymap_click(&g_ctx, anchor, WP_FALSE);
+            dragged = WP_TRUE;
+        }
+        wp_keymap_set_selection(&g_ctx, anchor, now);
+        delta.anchor = last;
+        delta.caret = now;
+        atari_invert_range(window_handle, vdi, doc_area, delta);
+        last = now;
+    }
+    wind_update(END_UPDATE);
+    if (dragged && wp_pos_compare(last, anchor) == 0) {
+        /* Dragged away and back: nothing is selected, the caret is here. */
+        wp_keymap_click(&g_ctx, anchor, WP_FALSE);
+    }
+    return dragged;
+}
+
 static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, short kstate)
 {
     GRECT work;
@@ -5682,6 +6271,7 @@ static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, sho
     wp_pos pos;
 
     if (!g_ctx.doc_loaded || g_help_active) return;
+    if (wind_find(mx, my) != window_handle) return;   /* the Chat window, say, over the document */
     wind_get_grect(window_handle, WF_WORKXYWH, &work);
     bar_h_px = statusline_height_px();
     if (mx < work.g_x || mx >= work.g_x + work.g_w) return;
@@ -5710,14 +6300,19 @@ static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, sho
         /* Page view: the click on the canvas, as the pages lie. */
         if (!wp_pagecanvas_hit(&g_ctx.canvas, &g_doc, (i32)(mx - work.g_x) + g_ctx.canvas.scroll_x,
                                (i32)(my - work.g_y - ruler_h_px) + g_ctx.canvas.scroll_y, &pos)) return;
-        wp_keymap_click(&g_ctx, pos, (wp_bool)((kstate & 0x03) != 0));
-        redraw_window(window_handle, vdi);
-        return;
+    } else if (!wp_viewport_hit_test(&g_ctx.view, &g_doc, g_content_width_twips,
+                                     (i32)(mx - work.g_x), (i32)(my - work.g_y - ruler_h_px),
+                                     atari_px_to_twips_x, atari_twips_to_px_x, &pos)) return;
+    /* Shift extends to the click; otherwise a press still held is a drag
+       that selects (atari_select_drag), and one already up places the caret. */
+    if ((kstate & 0x03) != 0) {
+        wp_keymap_click(&g_ctx, pos, WP_TRUE);
+    } else {
+        GRECT doc_area = work;
+        doc_area.g_y = (short)(work.g_y + ruler_h_px);
+        doc_area.g_h = (short)(work.g_h - bar_h_px - ruler_h_px);
+        if (!atari_select_drag(window_handle, vdi, doc_area, pos)) wp_keymap_click(&g_ctx, pos, WP_FALSE);
     }
-    if (!wp_viewport_hit_test(&g_ctx.view, &g_doc, g_content_width_twips,
-                              (i32)(mx - work.g_x), (i32)(my - work.g_y - ruler_h_px),
-                              atari_px_to_twips_x, atari_twips_to_px_x, &pos)) return;
-    wp_keymap_click(&g_ctx, pos, (wp_bool)((kstate & 0x03) != 0));
     redraw_window(window_handle, vdi);
 }
 
@@ -5783,6 +6378,7 @@ static void atari_refuse_ap_term(void)
 
 wp_bool wp_dispatch_message(short window_handle, VdiHdl vdi, short msg[8])
 {
+    if (chat_message(vdi, msg)) return WP_FALSE;
     switch (msg[0]) {
     case AP_TERM: {
         /* The AES asking us to leave, with its shutdown clock running:
@@ -6184,13 +6780,16 @@ void app_shell_run(void)
     atari_home_file(g_recovery_path, (u32)sizeof(g_recovery_path), WP_ATARI_RECOVERY_NAME);
 
     /* M10: read once at startup, fixed for the process lifetime -- see
-       WP_ATARI_CONFIG_PATH's own comment and docs/keymaps.md. Missing/
-       unreadable/malformed all quietly yield the documented default
-       (WP_KEYMAP_VI), so an existing zero-config install behaves
-       exactly as it always has. */
+       WP_ATARI_CONFIG_PATH's own comment and docs/keymaps.md. With no
+       keymap= line the Atari starts modeless (WP_KEYMAP_MSWORD) since
+       2026-11-29: type to insert, Backspace and Delete delete, Shift and
+       the arrows or a drag select -- what a GEM program does. vi's
+       NORMAL mode, the old default, left a writer pressing keys that
+       did nothing they expected. keymap=vim brings it back. */
     {
         wp_config cfg;
         wp_config_load(g_config_path, &cfg);
+        if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_MSWORD;
 
         /* M8.5/M10: wires the active scheme's own .doc/.journal to
            &g_doc/&g_journal and seeds everything else to sane defaults
@@ -6323,6 +6922,7 @@ void app_shell_run(void)
                                       HSLIDE | LFARROW | RTARROW, &desk);   /* across: page view */
     g_window_handle = window_handle;
     g_window_vdi = vdi_handle;
+    wp_chatlog_init(&g_chat);
     wind_set_str(window_handle, WF_NAME, WP_APP_NAME);
     wind_open_grect(window_handle, &desk);
 
@@ -6400,7 +7000,19 @@ void app_shell_run(void)
             quit = wp_dispatch_message(window_handle, vdi_handle, msg);
         }
         if (!quit && (events & MU_KEYBD)) {
-            quit = wp_dispatch_key(window_handle, vdi_handle, mkey, mkstate);
+            /* With the Chat window in front, typing is its question
+               (chat_key); a key it has no use for brings the document
+               forward and goes there. */
+            wp_bool taken = WP_FALSE;
+            if (g_chat_win >= 0) {
+                GRECT top;
+                wind_get_grect(0, WF_TOP, &top);
+                if (top.g_x == g_chat_win) {
+                    taken = chat_key(window_handle, vdi_handle, mkey, mkstate);
+                    if (!taken) wind_set(window_handle, WF_TOP, 0, 0, 0, 0);
+                }
+            }
+            if (!taken) quit = wp_dispatch_key(window_handle, vdi_handle, mkey, mkstate);
         }
         if (!quit && (events & MU_BUTTON)) {
             atari_click(window_handle, vdi_handle, mx, my, mkstate);
@@ -6429,6 +7041,8 @@ void app_shell_run(void)
     }
 
     help_doc_release();
+    chat_close();
+    wp_chatlog_free(&g_chat);
 
     if (g_spell_dict != NULL) {
         spell_dict_close(g_spell_dict);

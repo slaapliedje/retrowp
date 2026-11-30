@@ -12,22 +12,11 @@
    desktop's 40+). */
 #define WP_HELP_PAGE_ROWS 12
 
-/* Bounds a single physical source line's word-wrap tokenization --
-   help content is short, authored plain text (see help_doc.h), not
-   arbitrary user prose, so a fixed stack buffer is the right shape here
-   (no dynamic allocation in the paint path at all), matching this
-   project's general preference for bounded, non-allocating hot paths.
-   A line with more distinct words than this simply wraps using only
-   the first WP_HELP_MAX_WRAP_TOKENS of them -- a real, generous-enough
-   cap (64 words), not silently mis-rendering realistic content. */
+/* Tokens measured at a time (words and the spaces between them). A
+   fixed stack buffer, no allocation in the paint path; a longer line is
+   wrapped a buffer at a time (help_wrap_iter), so this bounds the stack,
+   not the line. */
 #define WP_HELP_MAX_WRAP_TOKENS 64
-
-/* A single authored source line wraps into at most this many rows --
-   generous for any realistic help-content line at any of this
-   project's real target column widths (even ST Low's 40 columns).
-   Rows beyond this cap are simply not drawn -- an authoring-time
-   scope limit, not a runtime crash risk. */
-#define WP_HELP_MAX_WRAP_ROWS_PER_LINE 16
 
 /* A link line's rendered form is "> " plus its label (see paint's own
    marker handling below) -- bounded the same way link labels
@@ -231,22 +220,114 @@ static wp_bool pack_next_row(const help_wrap_token *tokens, u32 token_count, u32
     return WP_TRUE;
 }
 
+/* Rows of one source line, one at a time, however long the line: the
+   token buffer is refilled from where the text has got to, so a line of
+   more than WP_HELP_MAX_WRAP_TOKENS tokens -- a chat reply's paragraph,
+   which nobody authored to fit -- wraps to its end instead of stopping.
+   A row the buffer's end may have cut short is packed again from its own
+   start with a fresh buffer; that row began after token 0, so each pass
+   gets further along the text. */
+typedef struct {
+    plat_font *font;
+    const u8 *text;
+    u32 len;
+    i32 width;
+    u32 base;   /* text offset the buffer was tokenized from */
+    u32 count;
+    u32 pos;
+    help_wrap_token tokens[WP_HELP_MAX_WRAP_TOKENS];
+} help_wrap_iter;
+
+static void wrap_fill(help_wrap_iter *it, u32 from)
+{
+    it->base = from;
+    it->count = tokenize_line(it->font, it->text + from, it->len - from, it->tokens, WP_HELP_MAX_WRAP_TOKENS);
+    it->pos = 0;
+}
+
+/* The text the buffer did not reach, as an offset; len when it did. */
+static u32 wrap_end(const help_wrap_iter *it)
+{
+    if (it->count == 0) return it->len;
+    return it->base + it->tokens[it->count - 1].start + it->tokens[it->count - 1].len;
+}
+
+static void wrap_begin(help_wrap_iter *it, plat_font *font, const u8 *text, u32 len, i32 width)
+{
+    it->font = font;
+    it->text = text;
+    it->len = len;
+    it->width = width;
+    wrap_fill(it, 0);
+}
+
+static wp_bool wrap_next(help_wrap_iter *it, u32 *row_start, u32 *row_len)
+{
+    for (;;) {
+        u32 from = it->pos, rs, rl;
+        wp_bool capped = (wp_bool)(wrap_end(it) < it->len);
+
+        if (!pack_next_row(it->tokens, it->count, &it->pos, it->width, &rs, &rl)) {
+            if (!capped) return WP_FALSE;
+            wrap_fill(it, wrap_end(it));
+            if (it->count == 0) return WP_FALSE;
+            continue;
+        }
+        if (capped && it->pos >= it->count && from > 0) {
+            wrap_fill(it, it->base + rs);
+            continue;
+        }
+        *row_start = it->base + rs;
+        *row_len = rl;
+        return WP_TRUE;
+    }
+}
+
 u32 wp_help_wrap_line(plat_font *font, const u8 *text, u32 len, i32 max_width_twips,
                        u32 *out_starts, u32 *out_lens, u32 max_rows)
 {
-    help_wrap_token tokens[WP_HELP_MAX_WRAP_TOKENS];
-    u32 token_count = tokenize_line(font, text, len, tokens, WP_HELP_MAX_WRAP_TOKENS);
-    u32 tok_pos = 0;
+    help_wrap_iter it;
     u32 row_count = 0;
-    u32 row_start, row_len;
 
-    while (row_count < max_rows &&
-           pack_next_row(tokens, token_count, &tok_pos, max_width_twips, &row_start, &row_len)) {
-        out_starts[row_count] = row_start;
-        out_lens[row_count] = row_len;
-        row_count++;
-    }
+    wrap_begin(&it, font, text, len, max_width_twips);
+    while (row_count < max_rows && wrap_next(&it, &out_starts[row_count], &out_lens[row_count])) row_count++;
     return row_count;
+}
+
+/* A link line as it is drawn: "> " on the selected one, two spaces on
+   the others, so every label lines up -- into buf, which is returned. */
+static const u8 *line_text(const wp_help_view_state *vs, const wp_help_line *ln, wp_bool selected,
+                           u8 *buf, u32 *len)
+{
+    const u8 *text = wp_strpool_get(&vs->doc->text, ln->text);
+    u32 n = ln->text.length;
+
+    if (ln->kind != (u8)WP_HELP_LINE_LINK) { *len = n; return text; }
+    if (n > (u32)WP_HELP_MARKER_BUF_MAX - 2) n = (u32)WP_HELP_MARKER_BUF_MAX - 2;
+    buf[0] = (u8)(selected ? '>' : ' ');
+    buf[1] = ' ';
+    memcpy(buf + 2, text, n);
+    *len = n + 2;
+    return buf;
+}
+
+u32 wp_help_view_row_count(plat_font *font, i32 content_width_twips, const wp_help_view_state *vs)
+{
+    const wp_help_node *node;
+    u8 marker_buf[WP_HELP_MARKER_BUF_MAX];
+    help_wrap_iter it;
+    u32 li, rows = 0, rs, rl, n;
+
+    if (vs == NULL || vs->doc == NULL || vs->current_node >= vs->doc->node_count) return 0;
+    node = &vs->doc->nodes[vs->current_node];
+    for (li = 0; li < node->line_count; li++) {
+        const u8 *text = line_text(vs, &node->lines[li], WP_FALSE, marker_buf, &n);
+        u32 before = rows;
+        wrap_begin(&it, font, text, n, content_width_twips);
+        while (wrap_next(&it, &rs, &rl)) rows++;
+        if (rows == before) rows++;   /* a blank line is a row */
+    }
+    return rows;
 }
 
 void wp_help_view_paint(plat_gc *gc, plat_font *font,
@@ -255,7 +336,9 @@ void wp_help_view_paint(plat_gc *gc, plat_font *font,
                          i32 ascent_px, const wp_help_view_state *vs)
 {
     const wp_help_node *node;
-    u32 li, row_index, link_seen, max_rows;
+    u32 li, row_index, link_seen, max_rows, end_row;
+    u8 marker_buf[WP_HELP_MARKER_BUF_MAX];
+    help_wrap_iter it;
 
     plat_fill_rect(gc, x_px, y_px, w_px, h_px, 0xFF, 0xFF, 0xFF);
 
@@ -265,74 +348,39 @@ void wp_help_view_paint(plat_gc *gc, plat_font *font,
     }
     node = &vs->doc->nodes[vs->current_node];
     max_rows = (u32)(h_px / line_height_px);
+    end_row = vs->scroll_row + max_rows;
     row_index = 0;
     link_seen = 0;
 
-    for (li = 0; li < node->line_count && row_index < vs->scroll_row + max_rows; li++) {
+    for (li = 0; li < node->line_count && row_index < end_row; li++) {
         const wp_help_line *ln = &node->lines[li];
         wp_bool is_link = (wp_bool)(ln->kind == (u8)WP_HELP_LINE_LINK);
+        /* The marker carries SELECTION, not just link-ness (line_text).
+           It used to be "> " on every link, which left the gray highlight
+           rect below as the ONLY selection cue -- and that rect is
+           invisible on any backend whose fill seam thresholds 0xC0 gray
+           to white, as draw_atari.c's rgb_to_vdi_color does; the Mac only
+           escaped it by rendering the gray as a dither, which in turn made
+           the status line unreadable (draw_mac.c's select_fill_pattern).
+           The rect is kept: with real colour it reinforces the marker. */
         wp_bool is_selected = (wp_bool)(is_link && link_seen == vs->selected_link);
-        const u8 *text = wp_strpool_get(&vs->doc->text, ln->text);
-        u32 text_len = ln->text.length;
-        u8 marker_buf[WP_HELP_MARKER_BUF_MAX];
+        u32 text_len, rs, rl, before = row_index;
+        const u8 *text = line_text(vs, ln, is_selected, marker_buf, &text_len);
 
-        if (is_link) {
-            u32 n = text_len;
-            if (n > (u32)sizeof(marker_buf) - 2) n = (u32)sizeof(marker_buf) - 2;
-            /* The marker carries SELECTION, not just link-ness: "> " on
-               the selected link, two spaces on the others so every label
-               still lines up.
-
-               It used to be "> " on every link, which left the gray
-               highlight rect below as the ONLY selection cue -- and that
-               rect is invisible on any backend whose fill seam thresholds
-               0xC0 gray to white. draw_atari.c has always done exactly
-               that (rgb_to_vdi_color, threshold 384), so which help topic
-               was selected has never been visible on the ST at all; the
-               Mac only escaped it by rendering the gray as a dither, which
-               in turn made the status line unreadable (see
-               draw_mac.c's select_fill_pattern). Encoding selection in the
-               text fixes both, and needs nothing from the backends.
-
-               The highlight rect is kept as well: on a backend with real
-               colour it reinforces this, and it costs nothing where it
-               resolves to white. */
-            marker_buf[0] = (char)(is_selected ? '>' : ' ');
-            marker_buf[1] = ' ';
-            memcpy(marker_buf + 2, text, n);
-            text = marker_buf;
-            text_len = n + 2;
-            link_seen++;
-        }
-
-        if (!is_link && text_len == 0) {
-            /* A blank authored line -- one empty row, preserving the
-               author's intended paragraph spacing rather than
-               collapsing it away. */
-            row_index++;
-        } else {
-            u32 row_starts[WP_HELP_MAX_WRAP_ROWS_PER_LINE];
-            u32 row_lens[WP_HELP_MAX_WRAP_ROWS_PER_LINE];
-            u32 row_count = wp_help_wrap_line(font, text, text_len, content_width_twips,
-                                               row_starts, row_lens, WP_HELP_MAX_WRAP_ROWS_PER_LINE);
-            u32 ri;
-
-            for (ri = 0; ri < row_count; ri++) {
-                if (row_index >= vs->scroll_row && row_index - vs->scroll_row < max_rows) {
-                    /* py is this row's TOP (a rect-fill origin, same
-                       top-left convention x_px/y_px/w_px/h_px already
-                       use); plat_draw_text needs the BASELINE instead
-                       (py + ascent_px) -- see this function's own
-                       header comment on why the distinction matters. */
-                    i32 py = y_px + (i32)(row_index - vs->scroll_row) * line_height_px;
-                    if (is_selected) {
-                        plat_fill_rect(gc, x_px, py, w_px, line_height_px, 0xC0, 0xC0, 0xC0);
-                    }
-                    plat_draw_text(gc, font, x_px, py + ascent_px, text + row_starts[ri], row_lens[ri], 0, 0, 0);
-                }
-                row_index++;
-                if (row_index >= vs->scroll_row + max_rows) break;
+        if (is_link) link_seen++;
+        wrap_begin(&it, font, text, text_len, content_width_twips);
+        while (row_index < end_row && wrap_next(&it, &rs, &rl)) {
+            if (row_index >= vs->scroll_row) {
+                /* py is this row's TOP; plat_draw_text needs the BASELINE
+                   (py + ascent_px) -- see this function's header comment. */
+                i32 py = y_px + (i32)(row_index - vs->scroll_row) * line_height_px;
+                if (is_selected) plat_fill_rect(gc, x_px, py, w_px, line_height_px, 0xC0, 0xC0, 0xC0);
+                plat_draw_text(gc, font, x_px, py + ascent_px, text + rs, rl, 0, 0, 0);
             }
+            row_index++;
         }
+        /* A blank authored line is one empty row, keeping the author's
+           paragraph spacing. */
+        if (row_index == before) row_index++;
     }
 }

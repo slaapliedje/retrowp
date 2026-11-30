@@ -230,6 +230,7 @@ void test_wordperfect_no_leaks(void);
 
 /* test_msword.c */
 void test_msword_arrow_char_motion(void);
+void test_msword_layout_table_drives_the_keys(void);
 void test_msword_shift_arrow_extends_selection(void);
 void test_msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word(void);
 void test_msword_home_end_and_ctrl_home_end(void);
@@ -367,6 +368,7 @@ void test_statusline_paint_does_not_crash_with_various_views(void);
 
 /* test_config.c */
 void test_config_defaults_to_vi_on_empty_input(void);
+void test_config_keymap_set_only_when_named(void);
 void test_config_parses_keymap_vim(void);
 void test_config_parses_keymap_wordstar(void);
 void test_config_parses_keymap_emacs(void);
@@ -439,6 +441,18 @@ void test_help_view_enter_on_broken_link_target_is_a_noop(void);
 void test_help_view_page_scroll_clamped_at_zero(void);
 void test_help_view_paint_does_not_crash_with_various_states(void);
 void test_help_view_no_leaks(void);
+/* test_chatlog.c */
+void test_help_wrap_line_wraps_a_line_past_the_token_buffer(void);
+void test_chatlog_exchange_is_plain_text(void);
+void test_chatlog_long_question_is_cut(void);
+void test_chatlog_drops_the_oldest(void);
+void test_chatlog_huge_reply_is_cut(void);
+void test_chatlog_scroll_to_end(void);
+void test_chatlog_no_leaks(void);
+void test_chatlog_input_line_edits(void);
+void test_chatlog_input_line_is_bounded(void);
+void test_chatlog_prompt_carries_the_conversation(void);
+void test_chatlog_about_is_bounded(void);
 
 /* test_help_content.c */
 void test_help_content_retrowp_help_parses_and_all_links_resolve(void);
@@ -1131,6 +1145,7 @@ static const test_case g_cases[] = {
     { "wordperfect_no_leaks", test_wordperfect_no_leaks },
 
     { "msword_arrow_char_motion", test_msword_arrow_char_motion },
+    { "msword_layout_table_drives_the_keys", test_msword_layout_table_drives_the_keys },
     { "msword_shift_arrow_extends_selection", test_msword_shift_arrow_extends_selection },
     { "msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word", test_msword_ctrl_arrow_word_motion_and_shift_ctrl_extends_by_word },
     { "msword_home_end_and_ctrl_home_end", test_msword_home_end_and_ctrl_home_end },
@@ -1263,6 +1278,7 @@ static const test_case g_cases[] = {
     { "statusline_paint_does_not_crash_with_various_views", test_statusline_paint_does_not_crash_with_various_views },
 
     { "config_defaults_to_vi_on_empty_input", test_config_defaults_to_vi_on_empty_input },
+    { "config_keymap_set_only_when_named", test_config_keymap_set_only_when_named },
     { "config_parses_keymap_vim", test_config_parses_keymap_vim },
     { "config_parses_keymap_wordstar", test_config_parses_keymap_wordstar },
     { "config_parses_keymap_emacs", test_config_parses_keymap_emacs },
@@ -1311,6 +1327,17 @@ static const test_case g_cases[] = {
     { "help_view_page_scroll_clamped_at_zero", test_help_view_page_scroll_clamped_at_zero },
     { "help_view_paint_does_not_crash_with_various_states", test_help_view_paint_does_not_crash_with_various_states },
     { "help_view_no_leaks", test_help_view_no_leaks },
+    { "help_wrap_line_wraps_a_line_past_the_token_buffer", test_help_wrap_line_wraps_a_line_past_the_token_buffer },
+    { "chatlog_exchange_is_plain_text", test_chatlog_exchange_is_plain_text },
+    { "chatlog_long_question_is_cut", test_chatlog_long_question_is_cut },
+    { "chatlog_drops_the_oldest", test_chatlog_drops_the_oldest },
+    { "chatlog_huge_reply_is_cut", test_chatlog_huge_reply_is_cut },
+    { "chatlog_scroll_to_end", test_chatlog_scroll_to_end },
+    { "chatlog_no_leaks", test_chatlog_no_leaks },
+    { "chatlog_input_line_edits", test_chatlog_input_line_edits },
+    { "chatlog_input_line_is_bounded", test_chatlog_input_line_is_bounded },
+    { "chatlog_prompt_carries_the_conversation", test_chatlog_prompt_carries_the_conversation },
+    { "chatlog_about_is_bounded", test_chatlog_about_is_bounded },
 
     { "help_content_retrowp_help_parses_and_all_links_resolve", test_help_content_retrowp_help_parses_and_all_links_resolve },
 

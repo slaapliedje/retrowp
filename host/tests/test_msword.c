@@ -675,3 +675,60 @@ void test_msword_no_leaks(void)
 
     ASSERT_EQ_U32(mem_host_live_count(), 0);
 }
+
+/* A layout is only a table: another one, here a made-up one, drives the
+   same machinery -- Alt+Left to the document's start, Shift selecting
+   along the way, Alt+A selecting all, an unbound Ctrl chord ignored
+   rather than beeped, and Word's own keys no longer bound. */
+static const wp_ml_binding test_ml[] = {
+    { WP_KEY_LEFT, 0, (u8)WP_MOD_ALT, WP_MLOP_DOC_START, 0, WP_ML_SHIFT_SELECTS },
+    { WP_KEY_NONE, 'a', (u8)WP_MOD_ALT, WP_MLOP_SELECT_ALL, 0, 0 },
+    { WP_KEY_NONE, 's', (u8)(WP_MOD_CTRL | WP_MOD_SHIFT), WP_MLOP_ACTION, WP_MSACTION_SAVE, 0 }
+};
+static const wp_ml_layout test_layout = { "TEST", test_ml, 3, WP_MLOP_NONE };
+
+static wp_key_event ml_key(u16 special, u32 cp, u8 mods)
+{
+    wp_key_event k;
+    memset(&k, 0, sizeof(k));
+    k.special = special;
+    k.codepoint = cp;
+    k.mods = mods;
+    return k;
+}
+
+void test_msword_layout_table_drives_the_keys(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_msword_state ms;
+    char status[16];
+
+    build_doc_two_paras(&doc, "Hello", "World");
+    wp_undo_journal_init(&journal);
+    wp_msword_init_layout(&ms, &doc, &journal, &test_layout);
+    ms.cursor = wp_pos_doc_end(&doc);
+
+    wp_msword_get_status_text(&ms, status, sizeof(status));
+    ASSERT_TRUE(strcmp(status, "TEST") == 0);
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_LEFT, 0, (u8)(WP_MOD_ALT | WP_MOD_SHIFT))) == WP_MSACTION_NONE);
+    ASSERT_TRUE(ms.selecting);
+    ASSERT_TRUE(wp_pos_compare(ms.cursor, wp_pos_doc_start(&doc)) == 0);
+    ASSERT_TRUE(wp_pos_compare(ms.anchor, wp_pos_doc_end(&doc)) == 0);
+
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_NONE, 'b', (u8)WP_MOD_CTRL)) == WP_MSACTION_NONE);
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_NONE, 's', (u8)WP_MOD_CTRL)) == WP_MSACTION_NONE);
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_NONE, 'S', (u8)(WP_MOD_CTRL | WP_MOD_SHIFT))) == WP_MSACTION_SAVE);
+
+    ms.selecting = WP_FALSE;
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_NONE, 'a', (u8)WP_MOD_ALT)) == WP_MSACTION_NONE);
+    ASSERT_TRUE(ms.selecting);
+    ASSERT_TRUE(wp_pos_compare(ms.cursor, wp_pos_doc_end(&doc)) == 0);
+
+    /* Plain Left is not in this table: a no-op, the selection kept. */
+    ASSERT_TRUE(wp_msword_feed_key(&ms, ml_key(WP_KEY_LEFT, 0, 0)) == WP_MSACTION_NONE);
+    ASSERT_TRUE(ms.selecting);
+
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}

@@ -52,6 +52,16 @@ wrapper: `plat_file_exists` -> open/size/read into a small fixed stack
 buffer -> parse -> close. Missing/unreadable/malformed all quietly
 yield the default (`vim`), never an error.
 
+**The Atari is the exception (2026-11-29):** with no `keymap=` line it
+starts in `msword`, the modeless layout -- type to insert, Backspace and
+Delete delete, Shift+arrows or a mouse drag select -- because that is
+what a GEM program does, and a writer meeting vi's NORMAL mode on a TT
+found that deleting and fixing text "doesn't seem to be working".
+`wp_config.keymap_set` says whether a line chose one; the Atari shell
+uses its own default when it did not. `keymap=vim` brings vi back.
+DOS likewise starts in `wordstar` (2026-11-29). Each port's default is
+to be its own machine's word processor: [keymaps-native.md](keymaps-native.md).
+
 Per-platform path, a real, separate decision each (following the
 existing `WP_ATARI_SPELL_DICT_PATH` fixed-path convention -- no new
 `platform.h` primitive needed):
@@ -163,7 +173,9 @@ modal scheme, not a defect in either.
 ## vi (the default)
 
 Reference table for the scheme `keymap=vi` selects, which is also the
-default when the config file is absent or unreadable. The design
+default when the config file is absent or unreadable -- on the Amiga
+and Mac; the Atari starts modeless and DOS in WordStar (see "The config
+file"). The design
 rationale — why motions operate on logical paragraphs rather than wrapped
 lines, and why the caret is an insertion point rather than vim's
 on-character block — lives in [`vimode.md`](vimode.md); this is the

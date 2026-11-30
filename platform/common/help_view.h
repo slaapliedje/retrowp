@@ -107,9 +107,9 @@ void wp_help_view_paint(plat_gc *gc, plat_font *font,
    the main document body's own layout uses, CLAUDE.md rule 4), writing
    up to max_rows entries into out_starts/out_lens (each a byte offset/
    length into `text`) and returning the real row count, capped at
-   max_rows if the line has more rows than that (a line that long is
-   not realistic authored help content -- see help_view.c's own
-   WP_HELP_MAX_WRAP_TOKENS comment).
+   max_rows if the line has more rows than that. A line of any length
+   wraps to its end (help_view.c's help_wrap_iter); only max_rows stops
+   it.
 
    This is wp_help_view_paint's own internal wrap engine, exposed as a
    standalone function specifically so its correctness is directly
@@ -122,5 +122,11 @@ void wp_help_view_paint(plat_gc *gc, plat_font *font,
    respects. */
 u32 wp_help_wrap_line(plat_font *font, const u8 *text, u32 len, i32 max_width_twips,
                        u32 *out_starts, u32 *out_lens, u32 max_rows);
+
+/* How many wrapped rows the current node takes at content_width_twips,
+   blank lines included: what a scroll bar or "show the end" needs, since
+   the state itself does not know its width (chatlog.h scrolls a Chat
+   window to its newest reply with it). */
+u32 wp_help_view_row_count(plat_font *font, i32 content_width_twips, const wp_help_view_state *vs);
 
 #endif /* WP_HELP_VIEW_H */
