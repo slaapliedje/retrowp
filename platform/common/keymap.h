@@ -33,6 +33,7 @@ typedef enum {
     WP_KEYMAP_EMACS,
     WP_KEYMAP_WORDPERFECT,
     WP_KEYMAP_MSWORD,
+    WP_KEYMAP_ATARIWORKS,   /* the msword arm, with Atari Works' keys (docs/keymaps-native.md) */
     WP_KEYMAP_COUNT
     /* All five M10 schemes now exist -- see docs/keymaps.md for the
        full account of each. */

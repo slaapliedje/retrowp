@@ -28,6 +28,9 @@ void wp_keymap_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     case WP_KEYMAP_MSWORD:
         wp_msword_init(&ctx->km.mw, doc, journal);
         break;
+    case WP_KEYMAP_ATARIWORKS:
+        wp_msword_init_layout(&ctx->km.mw, doc, journal, &wp_ml_layout_atariworks);
+        break;
     case WP_KEYMAP_VI:
     default: /* an unrecognized id (should not happen -- wp_config_load
                 already clamps to a real value) falls back to vi-mode
@@ -52,6 +55,7 @@ void wp_keymap_free(wp_app_ctx *ctx)
         wp_wordperfect_free(&ctx->km.wp5);
         break;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         /* Owns no heap memory -- see msword.h's own comment on why no
            wp_msword_free exists. */
         break;
@@ -357,6 +361,24 @@ static wp_keymap_outcome feed_key_wp5(wp_app_ctx *ctx, wp_key_event ev)
    wp_action_id it wants to expose (Ctrl-B/I/U/S/O/C/X/V), and its own
    bare printable-key dispatch already claims the entire non-modified
    keyboard for typing. */
+static void set_plain(wp_app_ctx *ctx)
+{
+    const u16 all = (u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE |
+                          WP_STYLE_STRIKE | WP_STYLE_SUPER | WP_STYLE_SUB);
+    wp_selection sel;
+
+    if (ctx->doc != NULL && ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
+        wp_style_delta delta;
+
+        memset(&delta, 0, sizeof(delta));
+        delta.flags_clear = all;
+        wp_edit_style_range(ctx->doc, ctx->journal, sel.anchor, sel.caret, &delta);
+        return;
+    }
+    ctx->style_flags = (u16)(ctx->style_flags & ~all);
+    wp_action_arm_input_style(ctx);
+}
+
 static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
 {
     wp_msword_action_kind action;
@@ -420,6 +442,21 @@ static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
     case WP_MSACTION_PRINT:
         outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
         outcome.action_id = (u8)WP_ACT_FILE_PRINT;
+        break;
+    case WP_MSACTION_NEW:          outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FILE_NEW; break;
+    case WP_MSACTION_SAVE_AS:      outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FILE_SAVE_AS; break;
+    case WP_MSACTION_PAGE_SETUP:   outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_PAGE_SETUP; break;
+    case WP_MSACTION_SPELL:        outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_SPELLCHECK; break;
+    case WP_MSACTION_THESAURUS:    outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_THESAURUS; break;
+    case WP_MSACTION_FONT:         outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_FORMAT_FONT; break;
+    case WP_MSACTION_INSERT_IMAGE: outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_INSERTIMAGE; break;
+    case WP_MSACTION_DICTATE:      outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION; outcome.action_id = (u8)WP_ACT_TOOLS_DICTATE; break;
+    case WP_MSACTION_PLAIN:
+        /* Atari Works' Normal: no action of its own in the registry (a
+           menu item on every port for one layout's key would be wrong),
+           so it is done here -- the selection's character styles off, or
+           with none, the styles the next typing gets. */
+        set_plain(ctx);
         break;
     case WP_MSACTION_BEEP:
         outcome.kind = (u8)WP_KEYMAP_RESULT_BEEP;
@@ -498,6 +535,7 @@ static wp_keymap_outcome feed_one(wp_app_ctx *ctx, wp_key_event ev, u8 raw_short
     case WP_KEYMAP_WORDPERFECT:
         return feed_key_wp5(ctx, ev);
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         return feed_key_mw(ctx, ev);
     case WP_KEYMAP_VI:
     default:
@@ -563,6 +601,7 @@ wp_pos *wp_keymap_cursor(wp_app_ctx *ctx)
     case WP_KEYMAP_WORDPERFECT:
         return &ctx->km.wp5.cursor;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         return &ctx->km.mw.cursor;
     case WP_KEYMAP_VI:
     default:
@@ -635,6 +674,7 @@ wp_bool wp_keymap_selection(const wp_app_ctx *ctx, wp_selection *out)
         sel.caret = ctx->km.wp5.cursor;
         break;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         if (!ctx->km.mw.selecting) return WP_FALSE;
         sel.anchor = ctx->km.mw.anchor;
         sel.caret = ctx->km.mw.cursor;
@@ -679,6 +719,7 @@ void wp_keymap_set_selection(wp_app_ctx *ctx, wp_pos anchor, wp_pos caret)
         ctx->km.wp5.cursor = caret;
         break;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         ctx->km.mw.anchor = anchor;
         ctx->km.mw.selecting = WP_TRUE;
         ctx->km.mw.cursor = caret;
@@ -724,6 +765,7 @@ void wp_keymap_clear_selection(wp_app_ctx *ctx)
         ctx->km.wp5.block_active = WP_FALSE;
         break;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         ctx->km.mw.selecting = WP_FALSE;
         break;
     case WP_KEYMAP_VI:
@@ -780,6 +822,7 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
         wp_wordperfect_get_status_text(&ctx->km.wp5, buf, buf_cap);
         break;
     case WP_KEYMAP_MSWORD:
+    case WP_KEYMAP_ATARIWORKS:
         /* M11: real, dynamic prompt text once a Find/Replace prompt is
            active ("Find:"/"Replace with:"/"Replace (r/a/n)?"); the
            fixed "WORD" label otherwise, same reasoning WordStar's own

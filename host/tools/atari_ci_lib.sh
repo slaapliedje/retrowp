@@ -226,10 +226,24 @@ WP_ATARI_APP_SETTLE_SECS="${WP_ATARI_APP_SETTLE_SECS:-6}"
 
 # The marker's payload is "<events> <painted_fragments>". $2 selects
 # which field; empty output means "no usable marker yet".
+# The program rewrites RETROWP.ALV after every event (create, several
+# writes, close), and Hatari's GEMDOS drive leaves the host file empty
+# from the create until the close. A read that lands in that window sees
+# an empty file from a program that is perfectly well: seen on the Mega
+# STE, 2026-11-30, where a failed gate's file read "5 405" a moment later
+# and "6 486" after one more key. So an empty read is tried again, for up
+# to two seconds, before it counts; a program that has really stopped
+# leaves it empty (or unchanged) for far longer than that.
 _atari_ci_field() {
-    _acf="$(find "$1" -maxdepth 1 -iname 'RETROWP.ALV' 2>/dev/null | head -1)"
-    [ -n "$_acf" ] || { echo ""; return; }
-    awk -v n="$2" 'NF >= 2 { print $n; found = 1; exit } END { if (!found) print "" }' "$_acf"
+    _acf_try=0
+    while :; do
+        _acf="$(find "$1" -maxdepth 1 -iname 'RETROWP.ALV' 2>/dev/null | head -1)"
+        _acv=""
+        [ -n "$_acf" ] && _acv="$(awk -v n="$2" 'NF >= 2 { print $n; exit }' "$_acf" 2>/dev/null)"
+        if [ -n "$_acv" ] || [ "$_acf_try" -ge 10 ]; then echo "$_acv"; return; fi
+        _acf_try=$((_acf_try + 1))
+        sleep 0.2
+    done
 }
 
 _atari_ci_alive_count()   { _atari_ci_field "$1" 1; }

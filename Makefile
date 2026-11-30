@@ -1228,8 +1228,10 @@ $(GEM4XE_ATR): $(GEM4XE_BIN)/RETROWP.G4A $(GEM4XE_XEX)
 # there is room to grow now.  SDFS sector numbers are 16 bits, so 4096 x
 # 128 is nowhere near any limit; the DOS is the same SpartaDOS 3.2 either
 # way, and under SDX this disk is just D1:.
+# 8192 since 2026-11-30: RETROWP.G4A (343 KB, with Atari Works' keys) and
+# GEM.COM outgrew 4096 by 30 sectors, the same way.
 	python3 $(GEM4XE_TREE)/tools/mkspdisk.py "$(GEM4XE_FIX)" $(GEM4XE_XEX) $@ \
-	    --sectors 4096 --name "GEM>GEM.COM" --boot "CD >GEM|GEM" --mkdir GEM \
+	    --sectors 8192 --name "GEM>GEM.COM" --boot "CD >GEM|GEM" --mkdir GEM \
 	    --add $(GEM4XE_BIN)/RETROWP.G4A "GEM>DESKTOP.PRG" \
 	    --add $(GEM4XE_TREE)/build/deskicon.rsc "GEM>DESKICON.RSC" \
 	    --add $(GEM4XE_TREE)/build/lang.rsc "GEM>LANG.RSC" \

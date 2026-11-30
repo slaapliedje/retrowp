@@ -416,6 +416,17 @@ wp_status wp_edit_style_range(wp_document *doc, wp_undo_journal *journal,
                                wp_pos start, wp_pos end,
                                const wp_style_delta *delta);
 
+/* Changes the case of the text between *a and *b (either order), as
+   one undoable step: WP_CASE_UPPER, WP_CASE_LOWER, or WP_CASE_CAPITAL
+   (each word's first letter upper, the rest lower) -- Atari Works'
+   Shift+Control+U, L and C. ASCII, Latin-1 and Greek letters; the
+   runs keep their styles. The text's bytes do not move but the runs
+   are cut differently, so *a and *b are rewritten to name the same
+   places afterwards. Single-section, as wp_edit_delete_selection. */
+enum { WP_CASE_UPPER = 1, WP_CASE_LOWER = 2, WP_CASE_CAPITAL = 3 };
+wp_status wp_edit_change_case(wp_document *doc, wp_undo_journal *journal,
+                              wp_pos *a, wp_pos *b, u8 mode);
+
 /* WP_TRUE when EVERY run overlapping [start, end) already has all of
    `flags` set -- the question a toggle asks before deciding whether
    Ctrl+B should turn bold on or off, and the reason it is "every" is

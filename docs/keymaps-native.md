@@ -1,15 +1,16 @@
 # Native key layouts: each port starts in its own machine's word processor
 
-Status, 2026-11-29: steps 1 and 2 of "Order of work" are built (DOS starts in
-WordStar; the modeless scheme is table-driven, `msword` its first table).
-The rest is plan.
+Status, 2026-11-30: steps 1 to 3 of "Order of work" are built (DOS starts in
+WordStar; the modeless scheme is table-driven; the Atari starts in Atari
+Works' keys, with its mouse units: the table and its gaps are in
+[keymaps.md](keymaps.md)). The rest is plan.
 
 The user's direction: a port's default keys are the ones its own platform's
 word processor used, so RetroWP feels at home there.
 
 | Port | Default layout | Today |
 |---|---|---|
-| Atari (GEM) | Atari Works | `msword`, modeless (a stopgap since 2026-11-29) |
+| Atari (GEM) | Atari Works | `atariworks` (since 2026-11-30) |
 | Amiga (MUI) | Final Writer | `vim` |
 | Mac (Toolbox) | ClarisWorks, the later classic-Mac versions | `vim` |
 | IIGS (planned) | AppleWorks GS | -- |

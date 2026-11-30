@@ -53,10 +53,11 @@ buffer -> parse -> close. Missing/unreadable/malformed all quietly
 yield the default (`vim`), never an error.
 
 **The Atari is the exception (2026-11-29):** with no `keymap=` line it
-starts in `msword`, the modeless layout -- type to insert, Backspace and
-Delete delete, Shift+arrows or a mouse drag select -- because that is
-what a GEM program does, and a writer meeting vi's NORMAL mode on a TT
-found that deleting and fixing text "doesn't seem to be working".
+starts in `atariworks`, Atari Works' keys on the modeless scheme -- type
+to insert, Backspace and Delete delete, Shift+arrows or a mouse drag
+select -- because that is what a GEM program does, and a writer meeting
+vi's NORMAL mode on a TT found that deleting and fixing text "doesn't
+seem to be working". (For a day it was `msword`, as a stopgap.)
 `wp_config.keymap_set` says whether a line chose one; the Atari shell
 uses its own default when it did not. `keymap=vim` brings vi back.
 DOS likewise starts in `wordstar` (2026-11-29). Each port's default is
@@ -497,6 +498,51 @@ persistent Find-and-Replace dialog: `r` replaces and advances (real
 "Replace All"), `n` skips and advances (real "Find Next"), `Escape`
 closes. Forward-only, cursor to end of document, no G-equivalent
 restart-from-top, matching WordPerfect's/Emacs's own narrower scope.
+
+## Atari Works (the Atari's default)
+
+`keymap=atariworks` (or `works`): `WP_KEYMAP_ATARIWORKS`, the `msword`
+union arm driven by the `wp_ml_layout_atariworks` table
+(`engine/src/msword.c`). Every binding is from the *AtariWorks User's
+Manual* (Atari Corp. 1993; chapter-page in brackets) unless marked
+*convention*; the full survey and its sources are in
+[keymaps-native.md](keymaps-native.md). Tested in
+`host/tests/test_atariworks.c`.
+
+| Keys | Does | Source |
+|---|---|---|
+| ^N ^O ^S, Shift^S | New, Open, Save, Save As | 2-1 to 2-8 |
+| Shift^O | Import: Open, which reads every format | 2-1 to 2-8 |
+| ^W | Close: the close box, which asks to quit | 2-1 to 2-8 |
+| ^P, Shift^P | Print, Page Setup | 2-1 to 2-8 |
+| ^X ^C ^V ^A | Cut, Copy, Paste, Select All | 3-4 to 3-8 |
+| Undo key | Undo (the Atari shell) | 3-4 to 3-8 |
+| ^F ^R | Find, Replace | 3-9 to 3-28 |
+| ^J, Shift^J | Spelling, Thesaurus | 3-9 to 3-28 |
+| ^H | Font | 3-12, 3-13 |
+| ^L | Normal: every character style off (keymap.c's `set_plain`) | 3-12, 3-13 |
+| ^B ^I ^U | Bold, Italic, Underline | 3-12, 3-13 |
+| ^T | swap the two characters before the caret | 3-4 |
+| ^M | merge the selected paragraphs; an empty one stays as the break, a space goes in at a join that has none (RetroWP's reading) | 3-26 |
+| Shift^C ^U ^L | Capitalise, upper, lower case of the selection (`wp_edit_change_case`) | 3-26 |
+| arrows, Shift+arrows | move, select; Shift+Up/Down page | convention |
+| ^Left/Right, ^Up/Down | word, paragraph | convention |
+| Clr Home, ^Clr Home | document start, end | convention (the spreadsheet's Clr Home, 5-6) |
+| ^Q | Quit | convention (GEM) |
+| ^G, ^D | Insert Image, Dictate | RetroWP's, on free keys |
+
+Shift+Control is matched exactly here (Shift^S is not ^S), which needed
+`atari_translate_key` to carry Shift on a control code; it beeps where
+Atari Works binds nothing. Not built: ^E Outline (no such style), ^K Copy
+Format, Shift^D/Shift^T date and time (no clock in the platform seam yet),
+and the F1-F10 font macros. There is no line start/end key: the ST has no
+End key, and Alt+arrows are the AES's mouse keys.
+
+**Mouse (the Atari shell, `selunit.h`):** drag selects; double-click a
+word, Shift+double-click the display line, Control+double-click the
+paragraph, and a drag after any of them grows by that unit (3-5, 3-6).
+The main loop asks `evnt_multi` for double-clicks (clicks 2), so a single
+click waits out the double-click time first, as in every GEM program.
 
 ## Typing Greek (M24 T24.5)
 

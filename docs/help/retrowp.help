@@ -3,8 +3,9 @@
 @node Main "RetroWP Help"
 Welcome to RetroWP, the portable word processor.
 
-On the Atari, RetroWP is modeless: type to insert, Backspace and
-Delete delete, Shift with the arrows selects. On DOS it starts
+On the Atari, RetroWP starts with Atari Works' keys: type to
+insert, Backspace and Delete delete, Shift with the arrows
+selects, ^S saves (see Atari Works Keys). On DOS it starts
 with WordStar's keys (^S ^D ^E ^X move, ^KB/^KK mark a block). On
 the Amiga and Mac it starts in a vi-style modal editor: most keys
 are commands, not typed text, until you press "i" to start
@@ -12,8 +13,10 @@ typing. RETROWP.CFG's keymap= line chooses any of them, or
 WordPerfect, Emacs or Word keys.
 With a mouse, a click puts the caret where you clicked and a
 Shift+click selects from the caret to there. On the Atari,
-dragging with the button held selects too; Tools > Chat then
-asks about the selection instead of the whole paragraph.
+dragging with the button held selects too, a double-click selects
+a word, Shift+double-click a line and Control+double-click a
+paragraph; Tools > Chat then asks about the selection instead of
+the whole paragraph.
 
 On DOS the top row is the menu bar: press and let go of Alt, or
 press F10, to light it (F10 is Save under the WordPerfect keys,
@@ -28,6 +31,7 @@ Pick a topic:
 {Visual Mode|Visual}
 {Command Line|CommandLine}
 {Undo and Redo|UndoRedo}
+{Atari Works Keys|AtariWorks}
 {Format Menu and Shortcuts|Format}
 {Printing|Print}
 {Saving and Recovery|Saving}
@@ -146,6 +150,30 @@ undoes as one step -- you do not need to press "u" once per
 keystroke to get back to where you started. Page Setup (paper and
 margins), Columns, the header and footer, and Tools > Envelope
 each undo as one step too.
+
+{Back to Main|Main}
+@endnode
+
+@node AtariWorks "Atari Works Keys"
+The Atari's keys are Atari Works'. ^ is Control.
+
+  ^N new        ^O open       ^S save     Shift^S save as
+  ^P print      Shift^P page setup        ^W close (quit)
+  ^X cut        ^C copy       ^V paste    ^A select all
+  Undo key      undo          Help key    this manual
+  ^F find       ^R replace    ^J spelling Shift^J thesaurus
+  ^B bold       ^I italic     ^U underline
+  ^L normal (no bold, italic or underline)  ^H font
+  ^T swap the two letters before the caret
+  ^M merge the selected paragraphs into one
+  Shift^C Capitalise, Shift^U UPPER, Shift^L lower case
+
+The arrows move, Control+Left/Right by word, Control+Up/Down
+by paragraph, Clr Home to the start and Control+Clr Home to
+the end; with Shift they select (Shift+Up/Down page). Also
+^Q quit, ^G insert image, ^D dictate. Not here yet: ^E
+outline, ^K copy format, the date and time keys, and the
+function key macros.
 
 {Back to Main|Main}
 @endnode

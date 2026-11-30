@@ -324,6 +324,125 @@ static wp_msword_action_kind feed_prompt(wp_msword_state *vs, wp_key_event key)
 }
 
 /* ------------------------------------------------------------------ */
+/* Atari Works' keyboard-only edits (AtariWorks User's Manual 3-4, 3-26) */
+/* ------------------------------------------------------------------ */
+
+/* ^T: "Place your insertion point after the transposed characters ...
+   Press Control-T. The letters will switch places." Both must be in the
+   caret's paragraph; the pair takes the first one's style. */
+static wp_msword_action_kind transpose_chars(wp_msword_state *vs)
+{
+    wp_pos p1 = wp_pos_prev(vs->doc, vs->cursor);
+    wp_pos p0 = wp_pos_prev(vs->doc, p1);
+    u8 text[8], swapped[8];
+    u32 len = 0, c0, n0, c1, n1;
+    wp_pos out;
+
+    if (wp_pos_compare(p0, p1) == 0 || wp_pos_compare(p1, vs->cursor) == 0) return WP_MSACTION_BEEP;
+    if (p0.paragraph != vs->cursor.paragraph || p0.section != vs->cursor.section) return WP_MSACTION_BEEP;
+    if (wp_document_extract_text(vs->doc, sel_of(p0, vs->cursor), text, sizeof(text), &len) != WP_OK) {
+        return WP_MSACTION_BEEP;
+    }
+    n0 = utf8_decode(text, len, &c0);
+    if (n0 == 0 || n0 >= len) return WP_MSACTION_BEEP;
+    n1 = utf8_decode(text + n0, len - n0, &c1);
+    if (n1 == 0 || n0 + n1 != len) return WP_MSACTION_BEEP;
+    memcpy(swapped, text + n0, n1);
+    memcpy(swapped + n1, text, n0);
+
+    wp_undo_group_begin(vs->journal);
+    wp_edit_delete_selection(vs->doc, vs->journal, sel_of(p0, vs->cursor), &out);
+    wp_edit_insert_text(vs->doc, vs->journal, out, swapped, len, &out);
+    wp_undo_group_end(vs->journal);
+    vs->cursor = out;
+    vs->selecting = WP_FALSE;
+    return WP_MSACTION_NONE;
+}
+
+static wp_bool para_is_blank(const wp_paragraph *para)
+{
+    u32 r;
+
+    if (para->kind != 0 || para->trow != 0) return WP_TRUE;   /* a picture or a table: never merged */
+    for (r = 0; r < para->run_count; r++) if (para->runs[r].text.length > 0) return WP_FALSE;
+    return WP_TRUE;
+}
+
+/* The paragraph's first or last character, 0 when it has none. */
+static u32 para_edge_char(const wp_document *doc, const wp_paragraph *para, wp_bool last)
+{
+    u32 r;
+
+    for (r = 0; r < para->run_count; r++) {
+        u32 i = last ? (u32)para->run_count - 1u - r : r;
+        const wp_run *run = &para->runs[i];
+        const u8 *bytes;
+        u32 cp = 0, off;
+
+        if (run->text.length == 0) continue;
+        bytes = wp_strpool_get(&doc->strings, run->text);
+        off = 0;
+        if (last) {
+            off = run->text.length - 1u;
+            while (off > 0 && (bytes[off] & 0xC0) == 0x80) off--;
+        }
+        (void)utf8_decode(bytes + off, run->text.length - off, &cp);
+        return cp;
+    }
+    return 0;
+}
+
+/* ^M: "select the paragraphs you want to merge into one. Now press
+   Control-M. AtariWorks will remove all carriage returns from the
+   selection. If it finds two consecutive carriage returns, it will start
+   a new paragraph at that point" -- so an empty paragraph stays as the
+   break. Where neither side has a space at the join, one goes in, or an
+   imported text file's lines would run their last and first words
+   together: RetroWP's reading, since the manual does not say. */
+static wp_msword_action_kind merge_paragraphs(wp_msword_state *vs)
+{
+    wp_pos lo, hi, out;
+    wp_section *sec;
+    u32 p;
+
+    if (!vs->selecting) return WP_MSACTION_BEEP;
+    if (wp_pos_compare(vs->anchor, vs->cursor) <= 0) { lo = vs->anchor; hi = vs->cursor; }
+    else { lo = vs->cursor; hi = vs->anchor; }
+    if (lo.section != hi.section || lo.paragraph == hi.paragraph) return WP_MSACTION_BEEP;
+    sec = wp_document_section_get(vs->doc, lo.section);
+    if (sec == NULL) return WP_MSACTION_BEEP;
+
+    wp_undo_group_begin(vs->journal);
+    for (p = hi.paragraph; p-- > lo.paragraph; ) {
+        wp_paragraph *a = &sec->paras[p], *b = &sec->paras[p + 1];
+        u32 ca, cb;
+
+        if (para_is_blank(a) || para_is_blank(b)) continue;
+        ca = para_edge_char(vs->doc, a, WP_TRUE);
+        cb = para_edge_char(vs->doc, b, WP_FALSE);
+        if (wp_edit_merge_paragraph(vs->doc, vs->journal, lo.section, p, &out) != WP_OK) break;
+        if (ca != ' ' && ca != '\t' && cb != ' ' && cb != '\t') {
+            wp_edit_insert_text(vs->doc, vs->journal, out, (const u8 *)" ", 1, &out);
+        }
+    }
+    wp_undo_group_end(vs->journal);
+    vs->cursor = lo;
+    vs->cursor.run = 0;
+    vs->cursor.offset = 0;
+    vs->cursor = wp_pos_clamp_to_document(vs->doc, vs->cursor);
+    vs->selecting = WP_FALSE;
+    return WP_MSACTION_NONE;
+}
+
+/* Shift+Control+U, L, C: over the selection, which stays selected. */
+static wp_msword_action_kind change_case(wp_msword_state *vs, u8 mode)
+{
+    if (!vs->selecting || wp_pos_compare(vs->anchor, vs->cursor) == 0) return WP_MSACTION_BEEP;
+    wp_edit_change_case(vs->doc, vs->journal, &vs->anchor, &vs->cursor, mode);
+    return WP_MSACTION_NONE;
+}
+
+/* ------------------------------------------------------------------ */
 /* The layouts' tables                                                  */
 /* ------------------------------------------------------------------ */
 
@@ -411,6 +530,11 @@ static wp_msword_action_kind run_op(wp_msword_state *vs, const wp_ml_binding *b,
         vs->cursor = found;
         break;
     }
+    case WP_MLOP_TRANSPOSE:    return transpose_chars(vs);
+    case WP_MLOP_MERGE_PARAS:  return merge_paragraphs(vs);
+    case WP_MLOP_CASE_UPPER:   return change_case(vs, (u8)WP_CASE_UPPER);
+    case WP_MLOP_CASE_LOWER:   return change_case(vs, (u8)WP_CASE_LOWER);
+    case WP_MLOP_CASE_CAPITAL: return change_case(vs, (u8)WP_CASE_CAPITAL);
     case WP_MLOP_BEEP:
         return WP_MSACTION_BEEP;
     case WP_MLOP_ACTION:
@@ -466,6 +590,80 @@ static const wp_ml_binding ml_msword[] = {
 
 const wp_ml_layout wp_ml_layout_msword = {
     "WORD", ml_msword, (u32)(sizeof(ml_msword) / sizeof(ml_msword[0])), (u8)WP_MLOP_BEEP
+};
+
+/* Atari Works (AtariWorks User's Manual, Atari Corp. 1993; page numbers
+   are its chapter-page). Shift+Control is a key of its own here, so
+   these bindings match Shift exactly. */
+#define SCTRL ((u8)(WP_MOD_CTRL | WP_MOD_SHIFT))
+#define SACT(c, a) { WP_KEY_NONE, (c), SCTRL, WP_MLOP_ACTION, (a), 0 }
+#define OP(c, m, o) { WP_KEY_NONE, (c), (m), (o), 0, 0 }
+
+static const wp_ml_binding ml_atariworks[] = {
+    /* The cursor keys. The manual says only "the cursor keys"; the rest is
+       ST convention, labelled so in docs/keymaps-native.md: Shift+arrow
+       selects (Shift+Up/Down are Page Up/Down on the ST, as in every GEM
+       program), Control+Left/Right a word, Control+Up/Down a paragraph,
+       Clr Home the document's start and Control+Clr Home its end (the
+       spreadsheet's Clr Home goes to A1, 5-6). */
+    { WP_KEY_LEFT,  0, 0,    WP_MLOP_CHAR_PREV, 0, SEL },
+    { WP_KEY_LEFT,  0, CTRL, WP_MLOP_WORD_PREV, 0, SEL },
+    { WP_KEY_RIGHT, 0, 0,    WP_MLOP_CHAR_NEXT, 0, SEL },
+    { WP_KEY_RIGHT, 0, CTRL, WP_MLOP_WORD_NEXT, 0, SEL },
+    { WP_KEY_UP,    0, 0,    WP_MLOP_PARA_UP,   0, SEL },
+    { WP_KEY_UP,    0, CTRL, WP_MLOP_PARA_UP,   0, SEL },
+    { WP_KEY_DOWN,  0, 0,    WP_MLOP_PARA_DOWN, 0, SEL },
+    { WP_KEY_DOWN,  0, CTRL, WP_MLOP_PARA_DOWN, 0, SEL },
+    { WP_KEY_HOME,  0, 0,    WP_MLOP_DOC_START, 0, SEL },
+    { WP_KEY_HOME,  0, CTRL, WP_MLOP_DOC_END,   0, SEL },
+    /* Backspace left (joining a paragraph to the one above), Delete right,
+       either takes a selection (3-6, 3-7, 3-10). */
+    { WP_KEY_BACKSPACE, 0, 0, WP_MLOP_DEL_BACK, 0, ANYSHIFT },
+    { WP_KEY_DELETE,    0, 0, WP_MLOP_DEL_FWD,  0, ANYSHIFT },
+    /* File (2-1 to 2-8). Close (^W) is the window's close box, which in
+       RetroWP's one window asks to quit. Import is Open, which reads every
+       format RetroWP knows. Atari Works has no Quit key; ^Q is the GEM
+       convention. */
+    ACT('n', WP_MSACTION_NEW),
+    ACT('o', WP_MSACTION_OPEN),
+    SACT('o', WP_MSACTION_OPEN),
+    ACT('s', WP_MSACTION_SAVE),
+    SACT('s', WP_MSACTION_SAVE_AS),
+    ACT('w', WP_MSACTION_QUIT),
+    SACT('p', WP_MSACTION_PAGE_SETUP),
+    ACT('p', WP_MSACTION_PRINT),
+    ACT('q', WP_MSACTION_QUIT),
+    /* Edit (3-4 to 3-8); Undo is the Undo key, which the shell routes. */
+    ACT('x', WP_MSACTION_CUT),
+    ACT('c', WP_MSACTION_COPY),
+    ACT('v', WP_MSACTION_PASTE),
+    OP('a', CTRL, WP_MLOP_SELECT_ALL),
+    /* Search (3-9 to 3-28). */
+    OP('f', CTRL, WP_MLOP_FIND),
+    OP('r', CTRL, WP_MLOP_REPLACE),
+    ACT('j', WP_MSACTION_SPELL),
+    SACT('j', WP_MSACTION_THESAURUS),
+    /* Style (3-12, 3-13): Fonts, Normal, Bold, Italic, Underline. Outline
+       (^E) has no RetroWP style to turn on. */
+    ACT('h', WP_MSACTION_FONT),
+    ACT('l', WP_MSACTION_PLAIN),
+    ACT('b', WP_MSACTION_FORMAT_BOLD),
+    ACT('i', WP_MSACTION_FORMAT_ITALIC),
+    ACT('u', WP_MSACTION_FORMAT_UNDERLINE),
+    /* Keyboard only (3-4, 3-26). */
+    OP('t', CTRL, WP_MLOP_TRANSPOSE),
+    OP('m', CTRL, WP_MLOP_MERGE_PARAS),
+    OP('c', SCTRL, WP_MLOP_CASE_CAPITAL),
+    OP('u', SCTRL, WP_MLOP_CASE_UPPER),
+    OP('l', SCTRL, WP_MLOP_CASE_LOWER),
+    /* RetroWP's own, on keys Atari Works leaves free: Insert Image and
+       Dictate, as every other layout has them (actions.c). */
+    ACT('g', WP_MSACTION_INSERT_IMAGE),
+    ACT('d', WP_MSACTION_DICTATE)
+};
+
+const wp_ml_layout wp_ml_layout_atariworks = {
+    "ATARI WORKS", ml_atariworks, (u32)(sizeof(ml_atariworks) / sizeof(ml_atariworks[0])), (u8)WP_MLOP_BEEP
 };
 
 wp_msword_action_kind wp_msword_feed_key(wp_msword_state *vs, wp_key_event key)

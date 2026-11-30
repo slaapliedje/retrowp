@@ -115,6 +115,9 @@ typedef enum {
     WP_MLOP_SELECT_ALL,
     WP_MLOP_UNDO, WP_MLOP_REDO,
     WP_MLOP_FIND, WP_MLOP_REPLACE, WP_MLOP_FIND_AGAIN,
+    WP_MLOP_TRANSPOSE,     /* swap the two characters before the caret */
+    WP_MLOP_MERGE_PARAS,   /* the selected paragraphs made one */
+    WP_MLOP_CASE_UPPER, WP_MLOP_CASE_LOWER, WP_MLOP_CASE_CAPITAL,  /* over the selection */
     WP_MLOP_BEEP,      /* bound to nothing, on purpose: says so */
     WP_MLOP_ACTION     /* hands the binding's action to the caller */
 } wp_ml_op;
@@ -139,6 +142,9 @@ typedef struct {
 } wp_ml_layout;
 
 extern const wp_ml_layout wp_ml_layout_msword;
+/* Atari Works (docs/keymaps-native.md): the AtariWorks User's Manual's
+   own keys, and ST convention, labelled so, where it has none. */
+extern const wp_ml_layout wp_ml_layout_atariworks;
 
 typedef struct {
     wp_document     *doc;      /* borrowed */
@@ -188,7 +194,17 @@ typedef enum {
     WP_MSACTION_FORMAT_BOLD,      /* Ctrl-B */
     WP_MSACTION_FORMAT_ITALIC,    /* Ctrl-I */
     WP_MSACTION_FORMAT_UNDERLINE, /* Ctrl-U */
-    WP_MSACTION_PRINT             /* Ctrl-P */
+    WP_MSACTION_PRINT,            /* Ctrl-P */
+    /* Atari Works' own, beyond Word's. */
+    WP_MSACTION_NEW,
+    WP_MSACTION_SAVE_AS,
+    WP_MSACTION_PAGE_SETUP,
+    WP_MSACTION_SPELL,
+    WP_MSACTION_THESAURUS,
+    WP_MSACTION_FONT,
+    WP_MSACTION_PLAIN,            /* every character style off: Atari Works' Normal */
+    WP_MSACTION_INSERT_IMAGE,
+    WP_MSACTION_DICTATE
 } wp_msword_action_kind;
 
 /* doc/journal are borrowed, same convention every other scheme uses.

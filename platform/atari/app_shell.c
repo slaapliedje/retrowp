@@ -49,6 +49,7 @@
 #include "rulerbar.h"
 #include "selspan.h"
 #include "utf8.h"
+#include "selunit.h"
 #include "screenline.h"
 #include "menucheck.h"
 #include "statusline.h"
@@ -5161,8 +5162,15 @@ static wp_key_event atari_translate_key(short key, short kstate)
         goto done;
     case 0x0E: ev.special = (u16)WP_KEY_BACKSPACE; goto done;
     case 0x53: ev.special = (u16)WP_KEY_DELETE; goto done;
-    case 0x48: ev.special = (u16)(shift ? WP_KEY_PAGE_UP : WP_KEY_UP); goto done;
-    case 0x50: ev.special = (u16)(shift ? WP_KEY_PAGE_DOWN : WP_KEY_DOWN); goto done;
+    /* Control+Up/Down carry Control: a paragraph in the modeless layouts. */
+    case 0x48:
+        ev.special = (u16)(shift ? WP_KEY_PAGE_UP : WP_KEY_UP);
+        if (!shift && (kstate & 0x04)) ev.mods = (u8)WP_MOD_CTRL;
+        goto done;
+    case 0x50:
+        ev.special = (u16)(shift ? WP_KEY_PAGE_DOWN : WP_KEY_DOWN);
+        if (!shift && (kstate & 0x04)) ev.mods = (u8)WP_MOD_CTRL;
+        goto done;
     /* Left, Right and Home carry Shift, which is how every keymap's
        Shift+motion extends a selection. They did not, so on the ST no
        scheme could select from the keyboard (seen under Hatari,
@@ -5176,7 +5184,7 @@ static wp_key_event atari_translate_key(short key, short kstate)
     case 0x4D: case 0x74:
         ev.special = (u16)WP_KEY_RIGHT;
         goto arrow_mods;
-    case 0x47:
+    case 0x47: case 0x77:   /* Clr Home; Control+Clr Home arrives as 0x77 */
         ev.special = (u16)WP_KEY_HOME;
         goto arrow_mods;
     default: break;
@@ -5201,6 +5209,10 @@ static wp_key_event atari_translate_key(short key, short kstate)
     if (ascii < 0x20) {
         ev.codepoint = (u32)(ascii + ('a' - 1));
         ev.mods = (u8)WP_MOD_CTRL;
+        /* Shift+Control is a key of its own in Atari Works (Shift^S Save
+           As, Shift^U upper case: docs/keymaps-native.md); TOS gives it
+           the same control code, so Shift comes from kstate. */
+        if (shift) ev.mods |= (u8)WP_MOD_SHIFT;
         goto done;
     }
     ev.codepoint = (u32)ascii;
@@ -5208,7 +5220,7 @@ static wp_key_event atari_translate_key(short key, short kstate)
 
 arrow_mods:
     if (shift) ev.mods |= (u8)WP_MOD_SHIFT;
-    if (scan == 0x73 || scan == 0x74 || (kstate & 0x04)) ev.mods |= (u8)WP_MOD_CTRL;
+    if (scan == 0x73 || scan == 0x74 || scan == 0x77 || (kstate & 0x04)) ev.mods |= (u8)WP_MOD_CTRL;
 
 done:
     ev.mods |= alt;
@@ -5289,7 +5301,14 @@ wp_bool wp_atari_key_translate_selfcheck(void)
         { (short)((0x1E << 8) | 0x61), 0x08, 'a', (u16)WP_KEY_NONE, (u8)WP_MOD_ALT }, /* Alt+A -- kstate bit3 set */
         { (short)((0x30 << 8) | 0x02), 0x08, 'b', (u16)WP_KEY_NONE, (u8)(WP_MOD_CTRL | WP_MOD_ALT) }, /* Alt+Ctrl+B */
         { (short)((0x01 << 8) | 0x1B), 0x08, 0, (u16)WP_KEY_ESCAPE, (u8)WP_MOD_ALT }, /* Alt+Escape -- a special key can be Alt'd too */
-        { (short)((0x1E << 8) | 0x61), 0x07, 'a', (u16)WP_KEY_NONE, 0 } /* Shift+Ctrl bits (0-2) set, Alt bit clear -- must NOT set WP_MOD_ALT */
+        { (short)((0x1E << 8) | 0x61), 0x07, 'a', (u16)WP_KEY_NONE, 0 }, /* Shift+Ctrl bits (0-2) set, Alt bit clear -- must NOT set WP_MOD_ALT */
+        /* Atari Works' keys (docs/keymaps-native.md). */
+        { (short)((0x1F << 8) | 0x13), 0x06, 's', (u16)WP_KEY_NONE,
+          (u8)(WP_MOD_CTRL | WP_MOD_SHIFT) },                                         /* Shift+Ctrl+S: Save As */
+        { (short)((0x32 << 8) | 0x0D), 0x04, 'm', (u16)WP_KEY_NONE, (u8)WP_MOD_CTRL }, /* Ctrl+M -- NOT Return */
+        { (short)((0x23 << 8) | 0x08), 0x04, 'h', (u16)WP_KEY_NONE, (u8)WP_MOD_CTRL }, /* Ctrl+H -- NOT Backspace */
+        { (short)((0x77 << 8) | 0x00), 0x04, 0, (u16)WP_KEY_HOME, (u8)WP_MOD_CTRL },   /* Ctrl+Clr Home */
+        { (short)((0x48 << 8) | 0x00), 0x04, 0, (u16)WP_KEY_UP, (u8)WP_MOD_CTRL }      /* Ctrl+Up: a paragraph */
     };
     u32 i;
 
@@ -5377,7 +5396,8 @@ wp_bool wp_atari_config_selfcheck(void)
         { "keymap=wordstar\n", (u8)WP_KEYMAP_WORDSTAR },
         { "keymap=emacs\n", (u8)WP_KEYMAP_EMACS },
         { "keymap=wordperfect\n", (u8)WP_KEYMAP_WORDPERFECT },
-        { "keymap=msword\n", (u8)WP_KEYMAP_MSWORD }
+        { "keymap=msword\n", (u8)WP_KEYMAP_MSWORD },
+        { "keymap=atariworks\n", (u8)WP_KEYMAP_ATARIWORKS }
     };
     wp_bool ok = WP_TRUE;
     u32 i;
@@ -6263,7 +6283,47 @@ static wp_bool atari_select_drag(short window_handle, VdiHdl vdi, GRECT doc_area
     return dragged;
 }
 
-static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, short kstate)
+/* A double-click selects by unit (selunit.h), as Atari Works does (3-5,
+   3-6): a word; with Shift, the line; with Control, the paragraph. Held
+   after the second press, a drag grows the selection by whole units. The
+   highlight is inverted as it changes, under BEG_UPDATE as
+   atari_select_drag's is; the caller repaints on release. */
+static void atari_select_units(short window_handle, VdiHdl vdi, GRECT doc_area, wp_pos pos,
+                               wp_selunit unit)
+{
+    wp_selection old, first, cur, s;
+    wp_pos now, last = pos;
+    short x, y, b, k, lx = -1, ly = -1;
+    wp_bool had_old = wp_keymap_selection(&g_ctx, &old);
+
+    first = wp_selunit_at(&g_doc, pos, unit);
+    wind_update(BEG_UPDATE);
+    if (had_old) atari_invert_range(window_handle, vdi, doc_area, old);
+    wp_keymap_click(&g_ctx, first.caret, WP_FALSE);
+    if (wp_pos_compare(first.anchor, first.caret) != 0) {
+        wp_keymap_set_selection(&g_ctx, first.anchor, first.caret);
+        atari_invert_range(window_handle, vdi, doc_area, first);
+    }
+    cur = first;
+    for (;;) {
+        graf_mkstate(&x, &y, &b, &k);
+        if (!(b & 1)) break;
+        if (x == lx && y == ly) continue;
+        lx = x;
+        ly = y;
+        if (!atari_doc_hit(doc_area, x, y, &now) || wp_pos_compare(now, last) == 0) continue;
+        last = now;
+        s = wp_selunit_extend(first, wp_selunit_at(&g_doc, now, unit));
+        if (wp_pos_compare(s.anchor, cur.anchor) == 0 && wp_pos_compare(s.caret, cur.caret) == 0) continue;
+        atari_invert_range(window_handle, vdi, doc_area, cur);
+        atari_invert_range(window_handle, vdi, doc_area, s);
+        wp_keymap_set_selection(&g_ctx, s.anchor, s.caret);
+        cur = s;
+    }
+    wind_update(END_UPDATE);
+}
+
+static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, short kstate, short clicks)
 {
     GRECT work;
     i32 bar_h_px, ruler_h_px;
@@ -6305,7 +6365,14 @@ static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, sho
                                      atari_px_to_twips_x, atari_twips_to_px_x, &pos)) return;
     /* Shift extends to the click; otherwise a press still held is a drag
        that selects (atari_select_drag), and one already up places the caret. */
-    if ((kstate & 0x03) != 0) {
+    if (clicks >= 2) {
+        GRECT doc_area = work;
+        doc_area.g_y = (short)(work.g_y + ruler_h_px);
+        doc_area.g_h = (short)(work.g_h - bar_h_px - ruler_h_px);
+        atari_select_units(window_handle, vdi, doc_area, pos,
+                           (kstate & 0x03) ? WP_SELUNIT_LINE :
+                           (kstate & 0x04) ? WP_SELUNIT_PARA : WP_SELUNIT_WORD);
+    } else if ((kstate & 0x03) != 0) {
         wp_keymap_click(&g_ctx, pos, WP_TRUE);
     } else {
         GRECT doc_area = work;
@@ -6781,15 +6848,16 @@ void app_shell_run(void)
 
     /* M10: read once at startup, fixed for the process lifetime -- see
        WP_ATARI_CONFIG_PATH's own comment and docs/keymaps.md. With no
-       keymap= line the Atari starts modeless (WP_KEYMAP_MSWORD) since
-       2026-11-29: type to insert, Backspace and Delete delete, Shift and
-       the arrows or a drag select -- what a GEM program does. vi's
-       NORMAL mode, the old default, left a writer pressing keys that
-       did nothing they expected. keymap=vim brings it back. */
+       keymap= line the Atari starts in Atari Works' keys
+       (WP_KEYMAP_ATARIWORKS, docs/keymaps-native.md): modeless, as a GEM
+       program is, with the shortcuts of the ST's own word processor.
+       vi's NORMAL mode, the default until 2026-11-29, left a writer
+       pressing keys that did nothing they expected. keymap=vim brings it
+       back. */
     {
         wp_config cfg;
         wp_config_load(g_config_path, &cfg);
-        if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_MSWORD;
+        if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_ATARIWORKS;
 
         /* M8.5/M10: wires the active scheme's own .doc/.journal to
            &g_doc/&g_journal and seeds everything else to sane defaults
@@ -6986,10 +7054,13 @@ void app_shell_run(void)
         /* The Greek keyboard's chords are shift keys alone, which bring
            no event: a tenth of a second is soon enough to see them. */
         if (wake == 0 || wake > 100) wake = 100;
-        /* MU_BUTTON with clicks 1, mask 1, state 1: the left button
-           going down, once -- a click in the work area to place the
-           caret (atari_click). */
-        events = WP_EVNT_MULTI(MU_MESAG | MU_KEYBD | MU_BUTTON | (wake > 0 ? MU_TIMER : 0), 1, 1, 1,
+        /* MU_BUTTON with clicks 2, mask 1, state 1: the left button
+           going down, and mcount says whether it was a double-click --
+           a click places the caret, a double-click selects a word, line
+           or paragraph (atari_click). A press held past the double-click
+           time still comes back as one click with the button down, which
+           is a drag. */
+        events = WP_EVNT_MULTI(MU_MESAG | MU_KEYBD | MU_BUTTON | (wake > 0 ? MU_TIMER : 0), 2, 1, 1,
                              0, 0, 0, 0, 0,
                              0, 0, 0, 0, 0,
                              msg, (unsigned long)wake,
@@ -7015,7 +7086,7 @@ void app_shell_run(void)
             if (!taken) quit = wp_dispatch_key(window_handle, vdi_handle, mkey, mkstate);
         }
         if (!quit && (events & MU_BUTTON)) {
-            atari_click(window_handle, vdi_handle, mx, my, mkstate);
+            atari_click(window_handle, vdi_handle, mx, my, mkstate, mcount);
         }
         /* Typing flips the unsaved flag without any menu pick, so the
            '*' in the title is checked after every event (a strcmp; the
