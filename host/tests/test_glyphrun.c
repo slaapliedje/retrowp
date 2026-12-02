@@ -97,6 +97,7 @@ void test_glyphrun_cyrillic_coverage(void)
     ASSERT_TRUE(rp_gk_find('A') == NULL);
     ASSERT_TRUE(rp_gk_find(0x00E9) == NULL);
     ASSERT_TRUE(rp_gk_find(0x0460) == NULL);
+    ASSERT_TRUE(rp_gk_find(0x2116) != NULL && rp_gk_find(0x2116)->glyph != 0);   /* № is drawn */
     ASSERT_TRUE(rp_gk_find(0x0492) == NULL);
     ASSERT_TRUE(rp_gk_find(0x03B1) != NULL && rp_gk_find(0x2126) != NULL);
 

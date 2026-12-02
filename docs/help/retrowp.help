@@ -531,10 +531,9 @@ there the next time; Cancel changes nothing.
 @node Languages "Multilingual Support"
 RetroWP keeps every letter as Unicode, so a document can hold
 any script; what each machine needs as well is a keyboard to
-type it, letters to show it and a way to print it. Greek has
-all three, and Cyrillic (Russian, Ukrainian, Belarusian) has
-them on a PostScript printer. More are to come, each with its
-own page here.
+type it, letters to show it and a way to print it. Greek and
+Cyrillic (Russian, Ukrainian, Belarusian) have all three. More
+are to come, each with its own page here.
 
 {Greek|Greek}
 {Cyrillic|Cyrillic}
@@ -583,11 +582,13 @@ cannot take it, is typed on its own.
 
 @node Cyrillic "Cyrillic"
 Russian, Ukrainian and Belarusian documents open from Word, RTF
-and ODT (and from RTF in the DOS, KOI8-R and ISO code pages),
+and ODT, and from plain text in the DOS, Windows or KOI8-R set,
 show on every machine (code page 866 on DOS, RetroWP's own
-letters on the ST, Amiga and Mac), print on a PostScript
-printer, and save. Changing case knows the Cyrillic letters.
-Epson and PCL printers do not print Cyrillic yet.
+letters on the ST, Amiga and Mac), print, and save. Changing
+case knows the Cyrillic letters. An Epson printer prints them
+from its PC866 table and a PCL printer from its ISO 8859-5 set,
+where the printer has them; PostScript and GDOS print RetroWP's
+own letters.
 
 DOS shows Cyrillic on a VGA or EGA screen; CGA, MDA and
 Hercules have their letters in ROM and show "?". With Greek and

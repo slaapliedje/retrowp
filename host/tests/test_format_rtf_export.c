@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "test.h"
+#include "format_txt.h"
 #include "format_rtf.h"
 
 void test_format_rtf_export_reports_size_on_overflow(void)
@@ -50,6 +51,33 @@ void test_format_rtf_roundtrip_plain_text(void)
     ASSERT_EQ_U32(len1, len2);
     ASSERT_MEM_EQ(bytes1, bytes2, len1);
 
+    wp_document_free(&doc);
+    wp_document_free(&doc2);
+}
+
+/* Cyrillic, Ukrainian's own letters and the numero sign go out as \\u
+   and come back the same (M26 T26.5). */
+void test_format_rtf_roundtrip_cyrillic(void)
+{
+    static const char text[] = "\xd0\x9f\xd1\x80\xd0\xb8\xd0\xb2\xd0\xb5\xd1\x82, "      /* Привет, */
+                               "\xd2\x91\xd0\xb0\xd0\xbd\xd0\xbe\xd0\xba "                /* ґанок */
+                               "\xd1\x97 \xe2\x84\x96 5 \xd0\x81\xd0\xb6";                /* ї № 5 Ёж */
+    wp_document doc, doc2;
+    u8 buf[1024];
+    u32 needed, len2;
+    const wp_run *r;
+
+    ASSERT_TRUE(format_txt_import((const u8 *)text, (u32)strlen(text), &doc) == WP_OK);
+    ASSERT_TRUE(format_rtf_export(&doc, buf, sizeof(buf) - 1, &needed) == WP_OK);
+    buf[needed] = 0;
+    ASSERT_TRUE(strstr((const char *)buf, "\\u1055?") != NULL);   /* П */
+    ASSERT_TRUE(strstr((const char *)buf, "\\u1169?") != NULL);   /* ґ */
+    ASSERT_TRUE(strstr((const char *)buf, "\\u8470?") != NULL);   /* № */
+    ASSERT_TRUE(format_rtf_import(buf, needed, &doc2) == WP_OK);
+    r = wp_paragraph_run_get(wp_section_paragraph_get(wp_document_section_get(&doc2, 0), 0), 0);
+    len2 = r->text.length;
+    ASSERT_EQ_U32(len2, (u32)strlen(text));
+    ASSERT_MEM_EQ(wp_strpool_get(&doc2.strings, r->text), text, len2);
     wp_document_free(&doc);
     wp_document_free(&doc2);
 }

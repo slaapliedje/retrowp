@@ -73,6 +73,7 @@ gateway's paragraph model holds:
 | alignment, indents, spacing before/after, line spacing, tab stops, page break before | `w:jc`, `w:ind`, `w:spacing` (a multiple as `lineRule="auto"` in 240ths, Word's own unit; "at least" as `atLeast`), `w:tabs`, `w:pageBreakBefore` |
 | bold, italic, underline, strike, super/subscript, colour, size, face | `w:b`, `w:i`, `w:u`, `w:strike`, `w:vertAlign`, `w:color`, `w:sz`, `w:rFonts` |
 | a run with Greek in it | `w:lang w:val="el-GR"`, so Word checks it as Greek |
+| a run with Cyrillic in it | `w:lang` `be-BY` with ў, `uk-UA` with і ї є ґ, else `ru-RU` (M26) |
 | each section's page, orientation and margins | `w:sectPr` on the section's last paragraph (the last section's on the body) |
 | each section's header and footer | `header*.xml` / `footer*.xml`, `\|` parts on a centre and a right tab stop, `#` a `PAGE` field; every section names its own, an empty one included, since Word would otherwise give it the one before |
 

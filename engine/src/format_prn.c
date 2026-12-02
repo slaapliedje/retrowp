@@ -4,6 +4,8 @@
 #include "layout.h"
 #include "codepage.h"
 #include "ps_greek.h"
+#include "ps_script.h"
+#include "glyphrun.h"
 #include "platform.h"
 #include "utf8.h"
 #include "drawing.h"
@@ -35,6 +37,7 @@ typedef struct {
     u32     prow;            /* PostScript: the physical line on the page */
     u8      cur_attr;        /* the style the printer is in now (PRN_A_*) */
     wp_bool greek_assigned;  /* Epson: its table 3 has been made 8859-7 */
+    wp_bool cyr_assigned;    /* Epson: its table 2 has been made PC866 */
     i32     sent_w, sent_h;  /* the paper size last sent to the printer */
     u32     page_no;         /* pages begun so far, the document through */
     u32     pending;         /* blank lines owed to spacing */
@@ -70,6 +73,35 @@ typedef struct {
                                 PostScript's Symbol's (ps_greek.h) */
 #define PRN_A_ACUTE  0x10u   /* PostScript: a tonos over the cell */
 #define PRN_A_DIER   0x20u   /* PostScript: a dialytika over the cell */
+#define PRN_A_CYR    0x40u   /* the Cyrillic table's byte: PC866's (Epson),
+                                ISO 8859-5's (PCL), /WPCyr's (PostScript) */
+#define PRN_A_OVER   0x80u   /* PostScript: a /WPCyr accent over the cell,
+                                which one in bits 3-5 (the Greek bits, which
+                                such a cell does not use) */
+#define PRN_A_OVSHIFT 3
+
+/* A Cyrillic letter's accent (ps_script.h's `over`, a /WPCyr code) as
+   an index 0-7 for PRN_A_OVER's bits, and back: the distinct accents of
+   the Cyrillic characters in glyphrun's table, in its order. 0xFF and 0
+   when there is no such one. The bytes the grid prints are these codes
+   plus 128 (/WPCyrG). Worked out, not kept: a page of Cyrillic
+   is a few hundred letters, and the 1MB ST has no bytes to spare. */
+static u8 cyr_over_at(u8 code, u8 index)
+{
+    u8 seen[8];
+    u32 i, j, n = 0;
+
+    for (i = 0; i < rp_gk_char_count && n < 8; i++) {
+        const rp_gk_char *e = &rp_gk_chars[i];
+        if (e->cp < 0x0400 || e->cp > 0x052F || e->over == 0) continue;
+        for (j = 0; j < n && seen[j] != e->over; j++) { }
+        if (j < n) continue;
+        if (code != 0 && e->over == code) return (u8)n;
+        if (code == 0 && n == index) return e->over;
+        seen[n++] = e->over;
+    }
+    return (u8)(code != 0 ? 0xFFu : 0u);
+}
 
 static void put(prn_state *s, const u8 *bytes, u32 len)
 {
@@ -113,6 +145,12 @@ static void put_tenths(prn_state *s, long t)
     put_num(s, t % 10);
 }
 
+/* ps_script.h's writer: its font into the document. */
+static void put_cb(void *user, const char *str, u32 n)
+{
+    put((prn_state *)user, (const u8 *)str, n);
+}
+
 static void put_eol(prn_state *s)
 {
     static const u8 crlf[2] = { '\r', '\n' };
@@ -144,7 +182,17 @@ static void style_codes(prn_state *s, u8 from, u8 to)
         if (on & PRN_A_BOLD)    put_str(s, "\033E");
         if (on & PRN_A_ITALIC)  put_str(s, "\0334");
         if (on & PRN_A_UNDER)   put_str(s, "\033-1");
-        if (off & PRN_A_GREEK)  put_str(s, "\033t\001");
+        if (off & (PRN_A_GREEK | PRN_A_CYR)) put_str(s, "\033t\001");
+        if (on & PRN_A_CYR) {
+            /* ESC ( t: table 2 is PC866 (14, 0), once a document; Greek
+               keeps table 3 (ESC/P 2 Reference, "Assign character
+               tables": table 2 is free while no user-defined characters
+               are used). */
+            static const u8 assign[] = { 0x1B, '(', 't', 3, 0, 2, 14, 0 };
+            if (!s->cyr_assigned) put(s, assign, sizeof(assign));
+            s->cyr_assigned = WP_TRUE;
+            put_str(s, "\033t\002");
+        }
         if (on & PRN_A_GREEK) {
             /* ESC ( t: table 3 is ISO 8859-7 (29, 7), once a document;
                ESC t 3 selects it, ESC t 1 the PC437 table back. */
@@ -161,8 +209,9 @@ static void style_codes(prn_state *s, u8 from, u8 to)
         if (on & PRN_A_BOLD)    put_str(s, "\033(s3B");
         if (on & PRN_A_ITALIC)  put_str(s, "\033(s1S");
         if (on & PRN_A_UNDER)   put_str(s, "\033&d0D");
-        if (off & PRN_A_GREEK)  put_str(s, "\033(10U");       /* PC-8 again */
+        if (off & (PRN_A_GREEK | PRN_A_CYR)) put_str(s, "\033(10U");   /* PC-8 again */
         if (on & PRN_A_GREEK)   put_str(s, "\033(12N");       /* ISO 8859-7 */
+        if (on & PRN_A_CYR)     put_str(s, "\033(10N");       /* ISO 8859-5 */
         break;
     case WP_PRN_AMIGA:
         if (off & PRN_A_BOLD)   put_str(s, "\033[22m");
@@ -233,6 +282,26 @@ static void drv_begin_doc(prn_state *s)
         put_str(s, "/CW "); put_tenths(s, 720L / (long)s->cpi);
         put_str(s, " def /G { { currentpoint 3 -1 roll ( ) dup 0 4 -1 roll put dup stringwidth pop"
                    " CW exch sub 2 div 0 rmoveto show moveto CW 0 rmoveto } forall } bind def\n");
+        /* Cyrillic: /WPCyr, RetroWP's own letters (ps_script.h), and an
+           oblique of it, written only for a document that has some. Its
+           capitals are 0.72 em and Courier's 0.56, so it is set at 0.78
+           of Courier's size; each letter is centred in its cell (G). */
+        if (wp_ps_script_in(s->doc->strings.bytes, s->doc->strings.length)) {
+            long cs = size * 78L / 100L;
+            put_str(s, "/RO { findfont dup length dict begin { 1 index dup /FID ne exch /UniqueID ne and"
+                       " { def } { pop pop } ifelse } forall"
+                       " /FontMatrix [1 0 0.2 1 0 0] FontMatrix matrix concatmatrix def currentdict end"
+                       " definefont pop } bind def\n");
+            wp_ps_script_font(put_cb, s);
+            /* /WPCyrG: the same font with every code 128 higher, so no
+               Cyrillic byte in the grid is a space, a tab or a bracket. */
+            put_str(s, "/WPCyr findfont dup length dict begin { 1 index /FID ne { def } { pop pop } ifelse } forall"
+                       " /NE 256 array def 0 1 255 { NE exch /.notdef put } for"
+                       " 0 1 127 { dup Encoding exch get NE 3 1 roll exch 128 add exch put } for"
+                       " /Encoding NE def currentdict end /WPCyrG exch definefont pop /WPCyrGO /WPCyrG RO\n");
+            put_str(s, "/FC { /WPCyrG findfont "); put_tenths(s, cs); put_str(s, " scalefont setfont } bind def\n");
+            put_str(s, "/FCI { /WPCyrGO findfont "); put_tenths(s, cs); put_str(s, " scalefont setfont } bind def\n");
+        }
         put_str(s, "/M { moveto } bind def /S { show } bind def\n"
                    "/U { moveto 0 rlineto 0.6 setlinewidth stroke } bind def\n");
         if (s->opt->sides != WP_PRN_SIMPLEX) {
@@ -356,7 +425,27 @@ static void drv_line(prn_state *s, const u8 *text, const u8 *attr, u32 len)
                     put_tenths(s, x0 + (long)a * cw); put_str(s, " ");
                     put_tenths(s, y - 15); put_str(s, " U ");
                 }
-                if (attr[a] & PRN_A_GREEK) {
+                if (attr[a] & (PRN_A_CYR | PRN_A_OVER)) {
+                    /* /WPCyr, one weight: bold is shown twice, as Greek's.
+                       A letter the shape of a Latin one is Courier's, the
+                       accent over it /WPCyr's, centred in the cell. */
+                    int twice = (attr[a] & PRN_A_BOLD) ? 2 : 1, t;
+                    const char *cf = (attr[a] & PRN_A_ITALIC) ? "FCI " : "FC ";
+                    for (t = 0; t < twice; t++) {
+                        put_str(s, (attr[a] & PRN_A_CYR) ? cf : face);
+                        put_tenths(s, x0 + (long)a * cw + t * 4); put_str(s, " ");
+                        put_tenths(s, y); put_str(s, " M ");
+                        put_ps_text(s, text + a, b - a);
+                        put_str(s, " G\n");
+                    }
+                    if (attr[a] & PRN_A_OVER) {
+                        u8 ov = (u8)(cyr_over_at(0, (u8)((attr[a] >> PRN_A_OVSHIFT) & 7u)) | 0x80u);
+                        for (c = a; c < b && ov != 0x80u; c++) {
+                            put_str(s, cf); put_tenths(s, x0 + (long)c * cw); put_str(s, " ");
+                            put_tenths(s, y); put_str(s, " M "); put_ps_text(s, &ov, 1); put_str(s, " G\n");
+                        }
+                    }
+                } else if (attr[a] & PRN_A_GREEK) {
                     /* Symbol, one weight: bold is shown twice, 0.4 pt apart */
                     int twice = (attr[a] & PRN_A_BOLD) ? 2 : 1, t;
                     for (t = 0; t < twice; t++) {
@@ -435,6 +524,44 @@ static u32 encode_cp(const prn_state *s, u32 cp, u8 *out, u8 *greek)
             return 1;
         }
     }
+    /* Cyrillic. Ґ ґ, in neither PC866 nor ISO 8859-5, are Г г, as
+       those sets' own users wrote them. PostScript: /WPCyr's letter, or
+       Courier's for one the shape of a Latin letter, with /WPCyr's
+       accent over it. Epson: PC866; PCL: ISO 8859-5, which is Unicode's
+       block less 0x360 but for four places (A0 nbsp, AD soft hyphen, F0
+       numero sign, FD section sign). A letter neither has is the Latin
+       letter of its shape, or '?'. The numero sign goes the same way. */
+    if ((cp >= 0x0400u && cp <= 0x052Fu) || cp == 0x2116u) {
+        u32 c2 = cp == 0x0490u ? 0x0413u : cp == 0x0491u ? 0x0433u : cp;
+        u8 code = 0, over = 0;
+        u32 latin = 0;
+        wp_bool drawn = wp_ps_script(c2, &code, &over, &latin);
+
+        if (greek != NULL && s->opt->driver == WP_PRN_POSTSCRIPT && drawn) {
+            u8 at = 0;
+            if (over != 0 && over < 0x80u) {
+                u8 ix = cyr_over_at(over, 0);
+                if (ix != 0xFFu) at = (u8)(PRN_A_OVER | (ix << PRN_A_OVSHIFT));
+            }
+            if (latin != 0 && latin < 0x80u) { out[0] = (u8)latin; *greek = at; return 1; }
+            if (latin == 0 && code < 0x80u) { out[0] = (u8)(code | 0x80u); *greek = (u8)(PRN_A_CYR | at); return 1; }
+        }
+        if (greek != NULL && s->opt->driver == WP_PRN_EPSON && wp_codepage_encode(866, c2, &b) && b >= 0x80u) {
+            out[0] = b;
+            *greek = PRN_A_CYR;
+            return 1;
+        }
+        if (greek != NULL && s->opt->driver == WP_PRN_PCL && ((c2 >= 0x0401u && c2 <= 0x045Fu
+            && c2 != 0x040Du && c2 != 0x0450u && c2 != 0x045Du) || c2 == 0x2116u)) {
+            out[0] = (u8)(c2 == 0x2116u ? 0xF0u : c2 - 0x360u);
+            *greek = PRN_A_CYR;
+            return 1;
+        }
+        if (drawn && latin != 0 && latin < 0x80u && over == 0) { out[0] = (u8)latin; return 1; }
+        out[0] = '?';
+        return 1;
+    }
+
     /* ISO 8859-7's Greek is Unicode's block moved down: U+0384..U+03CE
        is byte cp - 0x2D0, but for the four places it holds something
        else (B7 middle dot, BB and BD Latin-1's, D2 nothing), and

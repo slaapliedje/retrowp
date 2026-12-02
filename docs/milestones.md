@@ -3544,7 +3544,9 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
 
 ## M26 — Cyrillic
 Goal: a Russian, Ukrainian, Bulgarian or Serbian document is shown, typed, printed
-and saved on every machine, as M24 did for Greek. It is the second script, so it is
+and saved on every machine (done 2026-12-02 for Russian, Ukrainian and Belarusian;
+Bulgarian and Serbian show and print, but have no keyboard layout, and DOS's 866
+lacks Serbian's letters), as M24 did for Greek. It is the second script, so it is
 also the test of docs/multilingual.md's rule: Greek's machinery is to be generalised,
 not copied. The user (2026-12-01): Cyrillic first, kana and Kanji after; asked for
 partly to exercise the MiSTer's CUPS printing (PostScript or plain text only).
@@ -3618,7 +3620,7 @@ Macedonian) and U+0490/0491 (Ґ ґ). Already there: the model is Unicode; code p
       reliably, as M24 found).
       Not done: Bulgarian and Serbian layouts; the choice is not kept in the
       settings, as Greek's on/off never was.
-- [ ] T26.4 Cyrillic on paper. PostScript (both psdev.c and the grid driver): no
+- [x] T26.4 Cyrillic on paper. PostScript (both psdev.c and the grid driver): no
       standard PostScript font has Cyrillic, so the letters go as a Type 3 bitmap
       font from the same drawings, and the Latin-shaped ones in the text face.
       Epson and PCL switch to their Cyrillic sets where the text does, as for
@@ -3634,12 +3636,41 @@ Macedonian) and U+0490/0491 (Ґ ґ). Already there: the model is Unicode; code p
       page (RWPCYRPS.ST, CYRILEN.RTF) renders in Ghostscript. On MiSTer2's
       TT030 core (TOS 5, TT high), through falcon_lpt -i and CUPS to the HP
       colour laser: the job byte for byte the Hatari one (16295 bytes), one
-      sheet printed. Not done: the
-      grid driver, Epson, PCL, GDOS; the letters print heavier than Helvetica
-      (two-pixel strokes).
-- [ ] T26.5 Files: a Russian .docx in through the gateway and back out; PDF from
+      sheet printed.
+      Note (2026-12-02), the character printers (format_prn.c): Cyrillic is a
+      style bit, PRN_A_CYR, switched where the text changes as Greek's is.
+      Epson: table 2 := PC866, ESC ( t 3 0 2 14 0, once (Epson's ESC/P 2
+      Reference: PC866 is 14 0; tables 0-3 are free to assign, 2 while no
+      user-defined characters are used; no ISO 8859-5); Greek keeps table 3.
+      PCL: ISO 8859-5, ESC (10N, worked out as Unicode less 0x360. Ґ ґ are
+      Г г in both. PostScript grid: /WPCyrG, /WPCyr re-encoded 128 up so no
+      letter's byte is a space, tab or bracket to the layout, at 0.78 of
+      Courier's size to match its capitals, each letter centred in its cell;
+      Ё Й Ў ... are the base letter with /WPCyr's accent over the cell, the
+      accent's index (eight in all) in the cell's spare style bits. № is
+      drawn now (retroplat cyrillic_glyphs.txt), so the screens, GDOS and
+      both PostScripts have it; PC866 and 8859-5 have their own. GDOS on the
+      ST needed nothing: Hatari, TOS 1.04, SpeedoGDOS 5 and FX80.SYS print
+      every letter of a Russian/Ukrainian page through the backend's glyph
+      walker. Ghostscript renders the grid page. Not done: the letters print
+      heavier than the text face (two-pixel strokes); the Epson and PCL
+      sets are by the manuals, not seen on a printer.
+- [x] T26.5 Files: a Russian .docx in through the gateway and back out; PDF from
       the Pi (Liberation has Cyrillic: check it, do not assume); RTF round trip;
       plain text in 866, 1251 and KOI8-R.
+      Note (2026-12-02): RTF writes \uN and reads it back (test_format_rtf
+      round trip with ґ ї № Ё). Word: Russian and Ukrainian out through the
+      gateway as .docx and in again, the same text (test_convert, the gateway
+      run on this host); docx_writer.py tags a run's language (be-BY by ў,
+      uk-UA by і ї є ґ, else ru-RU) as it did el-GR. PDF: Liberation Sans
+      embedded, with ToUnicode, renders in Ghostscript; the gateway Pi's
+      Liberation (2023, /usr/share/fonts/truetype/liberation) lists ru, uk,
+      be, bg and sr in fc-query. Plain text: format_txt_guess_codepage reads
+      866, 1251 and KOI8-R by their small letters and leaves UTF-8 and a
+      western Latin-1 file alone; export stays UTF-8. Not done: the language
+      tags reach the Pi only when docx_writer.py is deployed there; a .docx
+      from Word 2021 itself has not been tried; pdftotext runs one-letter
+      words together (the PDF draws them right).
 
 ---
 

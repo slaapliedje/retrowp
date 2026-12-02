@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "format_txt.h"
+#include "codepage.h"
+#include "utf8.h"
+#include "platform.h"
 
 static wp_status import_add_line(wp_document *doc, wp_section *sec,
                                   const u8 *line, u32 line_len)
@@ -112,4 +115,59 @@ wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
     }
 
     return WP_OK;
+}
+
+u16 format_txt_guess_codepage(const u8 *bytes, u32 len)
+{
+    static const u16 pages[3] = { 866, 1251, 20866 };
+    u32 small[3], high = 0, latin = 0, i, k, pos = 0;
+    wp_bool utf8_ok = WP_TRUE;
+    u32 best = 0;
+
+    while (pos < len) {
+        u32 cp, n = utf8_decode(bytes + pos, len - pos, &cp);
+        if (n == 0) { utf8_ok = WP_FALSE; break; }
+        pos += n;
+    }
+    if (utf8_ok) return 0;
+
+    for (k = 0; k < 3; k++) small[k] = 0;
+    for (i = 0; i < len; i++) {
+        if (bytes[i] < 0x80u) {
+            u8 c = (u8)(bytes[i] | 0x20u);
+            if (c >= 'a' && c <= 'z') latin++;
+            continue;
+        }
+        high++;
+        for (k = 0; k < 3; k++) {
+            u32 cp = wp_codepage_decode(pages[k], bytes[i]);
+            if ((cp >= 0x0430u && cp <= 0x045Fu) || cp == 0x0491u) small[k]++;
+        }
+    }
+    for (k = 1; k < 3; k++) if (small[k] > small[best]) best = k;
+    /* Cyrillic text is nearly all high bytes; a western file's accents
+       (é, à, ü, which 1251 would read as small Cyrillic letters) are a
+       few to a word. */
+    if (high == 0 || high < latin || small[best] * 2u < high) return 0;
+    return pages[best];
+}
+
+wp_status format_txt_import_codepage(const u8 *bytes, u32 len, u16 codepage, wp_document *doc)
+{
+    u8 *utf8;
+    u32 i, n = 0;
+    wp_status st;
+
+    if (len > 0x3FFFFFFFuL) return WP_RANGE;
+    utf8 = (u8 *)mem_alloc(len * 3u + 1u);       /* a byte is at most three in UTF-8 */
+    if (utf8 == NULL) return WP_NOMEM;
+    for (i = 0; i < len; i++) {
+        u32 cp = wp_codepage_decode(codepage, bytes[i]);
+        u32 k = utf8_encode(cp, utf8 + n);
+        if (k == 0) utf8[n++] = '?';
+        else n += k;
+    }
+    st = format_txt_import(utf8, n, doc);
+    mem_free(utf8);
+    return st;
 }

@@ -10,8 +10,10 @@
    screens draw (retroplat's glyphrun.h tables, 8x16), and /WPCyrO, its
    oblique for italic. A letter the shape of a Latin one (А, е, у ...)
    is that Latin letter in the text face, so most of a line keeps the
-   printer's own outlines. Used by page printing (platform/common/
-   psdev.c). A later script whose drawings join glyphrun's tables comes
+   printer's own outlines. The numero sign (№) is drawn too. Used by page
+   printing (platform/common/psdev.c) and the PostScript character grid
+   (engine/src/format_prn.c, which shows it as /WPCyrG, its codes 128
+   higher). A later script whose drawings join glyphrun's tables comes
    through here too: widen wp_ps_script's range. */
 
 /* WP_TRUE when cp is such a character. Then *code is its letter's byte
@@ -25,7 +27,7 @@ wp_bool wp_ps_script_in(const u8 *utf8, u32 len);
 
 /* Writes the definitions of /WPCyr and /WPCyrO (which needs the
    prolog's RO, defined before it): every letter and accent the
-   Cyrillic block uses, each an 8x16 imagemask, a pixel 0.06 em -- the
+   Cyrillic block uses, and №, each an 8x16 imagemask, a pixel 0.06 em -- the
    drawings' 12-row capitals are 0.72 em, Helvetica's and Times' own --
    spaced by its ink and a pixel, as glyphrun spaces them beside a
    proportional face. About 4 KB. */

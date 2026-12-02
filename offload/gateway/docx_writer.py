@@ -60,6 +60,19 @@ def _is_greek(text):
     return any(0x0370 <= ord(ch) <= 0x03FF or 0x1F00 <= ord(ch) <= 0x1FFF for ch in text)
 
 
+def _cyrillic_lang(text):
+    """Word's language for a run with Cyrillic in it, so it spell-checks
+    it as that: Belarusian by its short u, Ukrainian by its i, yi, ie and
+    ghe with upturn, else Russian. None for a run with none."""
+    if not any(0x0400 <= ord(ch) <= 0x052F for ch in text):
+        return None
+    if any(ch in text for ch in '\u045e\u040e'):
+        return 'be-BY'
+    if any(ch in text for ch in '\u0456\u0457\u0454\u0491\u0406\u0407\u0404\u0490'):
+        return 'uk-UA'
+    return 'ru-RU'
+
+
 def _face(run):
     name = run.get('font')
     if name:
@@ -91,6 +104,8 @@ def _run_xml(run, text):
         props.append('<w:vertAlign w:val="subscript"/>')
     if _is_greek(text):
         props.append('<w:lang w:val="el-GR"/>')
+    elif _cyrillic_lang(text):
+        props.append('<w:lang w:val="%s"/>' % _cyrillic_lang(text))
     body = []
     for k, line in enumerate(text.split('\n')):
         if k:

@@ -23,8 +23,8 @@ copy and what to generalise.
 | Words | `wp_wordclass_of`: every codepoint from 128 up is a letter | right for alphabets; a script without spaces between words needs more |
 | Screen, ST/Amiga/Mac | glyphs drawn by RetroWP (retroplat `tools/greek_glyphs.txt` into `src/script_glyphs.c`, drawn through `glyphrun.h`) | done for Cyrillic (M26 T26.1): a second drawing file and map in `tools/make_script_glyphs.py`, no code; [atari-platform.md](atari-platform.md), "Greek" |
 | Screen, DOS | code page 737, loaded while Greek is shown | Cyrillic is 866 (M26 T26.2), a second drawing file and `PAGES` entry in retroplat's `tools/make_dos_codepages.py`; [dos-platform.md](dos-platform.md), "Greek on the screen" |
-| Printing | PostScript names (`engine/src/ps_greek.c`), the printers' Greek sets | Cyrillic has no PostScript face: `engine/src/ps_script.c` makes a Type 3 font, /WPCyr, from the screen drawings (M26 T26.4); [formats/prn.md](formats/prn.md), "Greek"; [formats/pdf.md](formats/pdf.md) |
-| Files | RTF `\u`, ODT and Word (.docx, through the gateway) carry it | [formats/docx.md](formats/docx.md), "Unicode, Greek and the Symbol font" |
+| Printing | PostScript names (`engine/src/ps_greek.c`), the printers' Greek sets | Cyrillic has no PostScript face: `engine/src/ps_script.c` makes a Type 3 font, /WPCyr, from the screen drawings (M26 T26.4); Epson PC866 and PCL ISO 8859-5 as Greek's sets are switched; [formats/prn.md](formats/prn.md), "Greek"; [formats/pdf.md](formats/pdf.md) |
+| Files | RTF `\u`, ODT and Word (.docx, through the gateway) carry it; plain text in Cyrillic's three old sets is recognised (M26 T26.5) | [formats/docx.md](formats/docx.md), "Unicode, Greek and the Symbol font" |
 
 **Past U+FFFF.** UTF-8 in the model, the decoder and key events
 (`wp_key_event.codepoint` is a u32) all take the whole of Unicode, so

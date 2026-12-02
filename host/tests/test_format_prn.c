@@ -373,6 +373,75 @@ void test_format_prn_greek_postscript(void)
     wp_document_free(&doc);
 }
 
+/* Cyrillic the code page lacks goes out through the printer's Cyrillic
+   set: Epson's table 2 made PC866 (ESC ( t 3 0 2 14 0, once), PCL's
+   ISO 8859-5 (10N). With no set, a letter the shape of a Latin one is
+   that letter, and the rest '?'. */
+void test_format_prn_cyrillic(void)
+{
+    static const u8 epson[] = "\033@\0332\033P\033C\012"
+        "x\033(t\003\000\002\016\000\033t\002\214\250\033t\001y "
+        "\033t\002\206\033t\001\n\f";
+    static const char *pcl_line = "x\033(10N\274\330\033(10Uy \033(10N\266\033(10U\n";
+    wp_document doc;
+    prn_sink k;
+
+    make_doc(&doc, "x\xd0\x9c\xd0\xb8y \xd0\x96\n", 20, 10, 0, 0);   /* x Ми y Ж */
+    print_437(&doc, WP_PRN_EPSON, &k);
+    ASSERT_EQ_U32(k.len, (u32)sizeof(epson) - 1u);
+    ASSERT_MEM_EQ(k.buf, epson, sizeof(epson) - 1u);
+    print_437(&doc, WP_PRN_PCL, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, pcl_line) != NULL);
+    print_437(&doc, WP_PRN_PLAIN, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "xM?y ?") != NULL);
+    wp_document_free(&doc);
+
+    /* The numero sign is in both sets: PC866's FC, ISO 8859-5's F0. */
+    make_doc(&doc, "\xe2\x84\x96" "5\n", 20, 10, 0, 0);
+    print_437(&doc, WP_PRN_PCL, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "\033(10N\360\033(10U5") != NULL);
+    print_437(&doc, WP_PRN_EPSON, &k);                /* its table assignment has NULs: the end */
+    ASSERT_TRUE(k.len > 10 && memcmp(k.buf + k.len - 10, "\033t\002\374\033t\0015\n\f", 10) == 0);
+    wp_document_free(&doc);
+}
+
+/* PostScript's Cyrillic is /WPCyrG, RetroWP's own letters 128 up from
+   /WPCyr's codes, centred in Courier's cells; a Latin-shaped letter is
+   Courier's, and Ё is Courier's E with /WPCyr's dialytika over it. A
+   Latin document carries no Cyrillic font. */
+void test_format_prn_cyrillic_postscript(void)
+{
+    wp_document doc;
+    prn_sink k;
+    const char *t;
+    FILE *f;
+
+    make_doc(&doc, "x\xd0\x9c\xd0\xb8 \xd0\x81\xd0\xb6\n", 20, 10, 1, 1);   /* x Ми Ёж */
+    add_run(&doc, "\xd0\x96", WP_STYLE_BOLD);                                    /* bold Ж */
+    print_with(&doc, WP_PRN_POSTSCRIPT, 0, &k);
+    ASSERT_TRUE(k.len < sizeof(k.buf));
+    k.buf[k.len] = 0;
+    t = (const char *)k.buf;
+    ASSERT_TRUE(strstr(t, "/WPCyr 8 dict") != NULL);
+    ASSERT_TRUE(strstr(t, "/WPCyrG exch definefont pop /WPCyrGO /WPCyrG RO\n") != NULL);
+    ASSERT_TRUE(strstr(t, "/FC { /WPCyrG findfont 9.3 scalefont setfont } bind def\n") != NULL);
+    ASSERT_TRUE(strstr(t, "F0 7.2 99.0 M (xM) S\nFC 21.6 99.0 M (\\") != NULL);
+    ASSERT_TRUE(strstr(t, "F0 36.0 99.0 M (E) G\nFC 36.0 99.0 M (\\") != NULL);
+    ASSERT_TRUE(strstr(t, "FC 50.4 99.0 M (\\") != NULL && strstr(t, "FC 50.8 99.0 M (\\") != NULL);
+    f = fopen("build/test_format_prn_cyrillic.ps", "wb");
+    if (f != NULL) { (void)fwrite(k.buf, 1, k.len, f); (void)fclose(f); }
+    wp_document_free(&doc);
+
+    make_doc(&doc, "plain\n", 20, 10, 1, 1);
+    print_with(&doc, WP_PRN_POSTSCRIPT, 0, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "WPCyr") == NULL);
+    wp_document_free(&doc);
+}
+
 /* PCL's paper code follows the section's page: Letter is 2, A4 26, and a
    page wider than tall is landscape. */
 void test_format_prn_pcl_paper(void)

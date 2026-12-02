@@ -3790,7 +3790,11 @@ wp_status wp_action_load_file(wp_app_ctx *ctx, const char *native_path, wp_image
         } else if (wp_path_ends_with_ci(native_path, ".MD")) {
             st = format_md_import(data, read_len, &fresh);
         } else {
-            st = format_txt_import(data, read_len, &fresh);
+            /* A Russian text file in 866, 1251 or KOI8-R, by its
+               letters; anything else as it is (format_txt.h). */
+            u16 page = format_txt_guess_codepage(data, read_len);
+            st = page != 0 ? format_txt_import_codepage(data, read_len, page, &fresh)
+                           : format_txt_import(data, read_len, &fresh);
         }
     }
     mem_free(buf);

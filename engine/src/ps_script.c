@@ -4,12 +4,13 @@
 #include "glyphrun.h"
 #include "utf8.h"
 
-/* The characters taken: the Cyrillic block and its supplement. Greek is
+/* The characters taken: the Cyrillic block and its supplement, and the
+   numero sign, which Cyrillic text uses and no standard face has. Greek is
    ps_greek.h's (Symbol), so its glyphs are used here only where a
    Cyrillic letter shares one (Г is Gamma, П Pi, Ф Phi, к kappa). */
 static wp_bool in_range(u32 cp)
 {
-    return (wp_bool)(cp >= 0x0400 && cp <= 0x052F);
+    return (wp_bool)((cp >= 0x0400 && cp <= 0x052F) || cp == 0x2116);   /* and № */
 }
 
 wp_bool wp_ps_script(u32 cp, u8 *code, u8 *over, u32 *latin)

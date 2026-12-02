@@ -558,6 +558,7 @@ void test_convert_print_disc_to_its_tray(void);
 void test_convert_docx_greek_import_via_gateway(void);
 void test_convert_docx_id_takes_an_odt_and_refuses_other_zips(void);
 void test_convert_docx_export_reads_back(void);
+void test_convert_cyrillic_docx_and_pdf(void);
 void test_pagecanvas_disc_guides(void);
 void test_pagecanvas_disc_guides_tall_pixels(void);
 void test_config_view_keys(void);
@@ -763,6 +764,7 @@ void test_image_layout_paginate_mixed_text_and_image(void);
 
 /* format_txt.c */
 void test_format_txt_roundtrip_simple(void);
+void test_format_txt_guesses_cyrillic_code_pages(void);
 void test_format_txt_roundtrip_empty(void);
 void test_format_txt_roundtrip_multi_para(void);
 void test_format_txt_roundtrip_blank_lines(void);
@@ -789,6 +791,8 @@ void test_format_prn_pcl(void);
 void test_format_prn_pcl_paper(void);
 void test_format_prn_greek(void);
 void test_format_prn_greek_postscript(void);
+void test_format_prn_cyrillic(void);
+void test_format_prn_cyrillic_postscript(void);
 void test_format_prn_amiga(void);
 void test_format_prn_postscript(void);
 void test_format_prn_driver_empty(void);
@@ -852,6 +856,7 @@ void test_format_rtf_import_no_leaks(void);
 void test_format_rtf_export_reports_size_on_overflow(void);
 void test_format_rtf_export_same_format_runs_share_a_group(void);
 void test_format_rtf_roundtrip_plain_text(void);
+void test_format_rtf_roundtrip_cyrillic(void);
 void test_format_rtf_roundtrip_full_attribute_set(void);
 
 /* spell.c */
@@ -1453,6 +1458,7 @@ static const test_case g_cases[] = {
     { "convert_docx_greek_import_via_gateway", test_convert_docx_greek_import_via_gateway },
     { "convert_docx_id_takes_an_odt_and_refuses_other_zips", test_convert_docx_id_takes_an_odt_and_refuses_other_zips },
     { "convert_docx_export_reads_back", test_convert_docx_export_reads_back },
+    { "convert_cyrillic_docx_and_pdf", test_convert_cyrillic_docx_and_pdf },
     { "pagecanvas_disc_guides", test_pagecanvas_disc_guides },
     { "pagecanvas_disc_guides_tall_pixels", test_pagecanvas_disc_guides_tall_pixels },
     { "config_view_keys", test_config_view_keys },
@@ -1642,6 +1648,7 @@ static const test_case g_cases[] = {
     { "image_layout_paginate_mixed_text_and_image", test_image_layout_paginate_mixed_text_and_image },
 
     { "format_txt_roundtrip_simple", test_format_txt_roundtrip_simple },
+    { "format_txt_guesses_cyrillic_code_pages", test_format_txt_guesses_cyrillic_code_pages },
     { "format_txt_roundtrip_empty", test_format_txt_roundtrip_empty },
     { "format_txt_roundtrip_multi_para", test_format_txt_roundtrip_multi_para },
     { "format_txt_roundtrip_blank_lines", test_format_txt_roundtrip_blank_lines },
@@ -1668,6 +1675,8 @@ static const test_case g_cases[] = {
     { "format_prn_pcl_paper", test_format_prn_pcl_paper },
     { "format_prn_greek", test_format_prn_greek },
     { "format_prn_greek_postscript", test_format_prn_greek_postscript },
+    { "format_prn_cyrillic", test_format_prn_cyrillic },
+    { "format_prn_cyrillic_postscript", test_format_prn_cyrillic_postscript },
     { "format_prn_amiga", test_format_prn_amiga },
     { "format_prn_postscript", test_format_prn_postscript },
     { "format_prn_driver_empty", test_format_prn_driver_empty },
@@ -1729,6 +1738,7 @@ static const test_case g_cases[] = {
     { "format_rtf_export_reports_size_on_overflow", test_format_rtf_export_reports_size_on_overflow },
     { "format_rtf_export_same_format_runs_share_a_group", test_format_rtf_export_same_format_runs_share_a_group },
     { "format_rtf_roundtrip_plain_text", test_format_rtf_roundtrip_plain_text },
+    { "format_rtf_roundtrip_cyrillic", test_format_rtf_roundtrip_cyrillic },
     { "format_rtf_roundtrip_full_attribute_set", test_format_rtf_roundtrip_full_attribute_set },
 
     { "spell_dict_open_missing_file_fails", test_spell_dict_open_missing_file_fails },

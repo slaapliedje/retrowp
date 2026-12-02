@@ -30,6 +30,17 @@ at the platform edge (Edge A) when text reaches a display or native file
 API with a non-UTF-8 charset. This module deals in edge B: bytes in, UTF-8
 spans out.
 
+The one exception (M26 T26.5): a Russian or Ukrainian file of the time is in
+DOS 866, Windows 1251 or KOI8-R and does not say which.
+`format_txt_guess_codepage` takes bytes that are not valid UTF-8 and reads
+them each way; the set in which most high bytes are small Cyrillic letters
+wins (Russian text is mostly small letters, and the three sets put them in
+different bytes -- 1251 and KOI8-R swap their halves), provided that is at
+least half the high bytes and the high bytes outnumber the ASCII letters,
+which keeps a western file's accents (é, à, ü, small Cyrillic letters to
+1251) as they were. Open (`actions.c`) then imports through
+`format_txt_import_codepage`. Export stays UTF-8.
+
 ## Import Leniency vs. Export Canonicalization
 
 Import is lenient; export is strict and canonical:

@@ -1387,3 +1387,39 @@ void test_convert_docx_export_reads_back(void)
     wp_document_free(&a);
     wp_document_free(&b);
 }
+
+/* Russian and Ukrainian (M26 T26.5): out through the gateway as Word and
+   in again, the same text; and as a PDF, Liberation Sans embedded (no
+   standard PDF face has Cyrillic). */
+void test_convert_cyrillic_docx_and_pdf(void)
+{
+    static const char rtf[] = "{\\rtf1\\ansi{\\fonttbl{\\f0 Helvetica;}}"
+        "\\pard \\u1055?\\u1088?\\u1080?\\u1074?\\u1077?\\u1090? \\u1105?\\u1078?\\par"     /* Привет ёж */
+        "\\pard \\u1031?\\u1078?\\u1072?\\u1082? \\u1169?\\u1072?\\u1085?\\u1086?\\u1082? \\u8470? 5\\par}"; /* Їжак ґанок № 5 */
+    static char before[512], after[512];
+    u8 *out, *rtf2;
+    u32 out_len, rtf2_len;
+    wp_document a, b;
+
+    gateway_convert(OFFLOAD_CONVERT_EXPORT, OFFLOAD_FORMAT_DOCX, (const u8 *)rtf, (u32)strlen(rtf), &out, &out_len);
+    ASSERT_TRUE(out_len > 4 && out[0] == 'P' && out[1] == 'K');
+    gateway_convert(OFFLOAD_CONVERT_IMPORT, OFFLOAD_FORMAT_DOCX, out, out_len, &rtf2, &rtf2_len);
+    mem_free(out);
+    ASSERT_TRUE(format_rtf_import((const u8 *)rtf, (u32)strlen(rtf), &a) == WP_OK);
+    ASSERT_TRUE(format_rtf_import(rtf2, rtf2_len, &b) == WP_OK);
+    mem_free(rtf2);
+    doc_all_text(&a, before, sizeof(before));
+    doc_all_text(&b, after, sizeof(after));
+    ASSERT_TRUE(strncmp(before, "\xd0\x9f\xd1\x80", 4) == 0);   /* "Пр" */
+    ASSERT_EQ_STR(after, before);
+    wp_document_free(&a);
+    wp_document_free(&b);
+
+    gateway_convert(OFFLOAD_CONVERT_EXPORT, OFFLOAD_FORMAT_PDF, (const u8 *)rtf, (u32)strlen(rtf), &out, &out_len);
+    ASSERT_TRUE(out_len > 5 && memcmp(out, "%PDF-", 5) == 0);
+    if (has_bytes(out, out_len, "/LiberationSans")) {
+        ASSERT_TRUE(has_bytes(out, out_len, "/ToUnicode"));
+    }
+    mem_free(out);
+}
+

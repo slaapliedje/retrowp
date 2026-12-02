@@ -233,6 +233,31 @@ the tonos and dialytika are Courier's own, shown over the letter's cell
 cell, and bold Greek shown twice 0.4 pt apart, Symbol having one weight.
 Plain text and the Amiga's printer.device have no Greek set: `?`.
 
+### Cyrillic
+
+Since 2026-12-02 Cyrillic the code page lacks prints through the printer's
+Cyrillic set, travelling as its own style bit (`PRN_A_CYR`):
+
+| driver | into Cyrillic | out |
+|---|---|---|
+| Epson | `ESC ( t 3 0 2 14 0` once a document (table 2 := PC866), then `ESC t 2` | `ESC t 1` |
+| PCL | `ESC (10N` (ISO 8859-5) | `ESC (10U` |
+| PostScript (grid) | `/WPCyrG`, `FC`/`FCI` (oblique) | the Courier face |
+
+Epson's ESC/P 2 Reference lists PC866 (Russian) as table 14 0 and no ISO
+8859-5; tables 0-3 can each be assigned, and 2 is free while no
+user-defined characters are used, so Greek keeps 3. PCL's bytes are ISO
+8859-5's, Unicode's block less 0x360 but for four places, worked out in
+`encode_cp` as Greek's are. Ґ ґ, in neither set, print as Г г. PostScript
+has no Cyrillic face, so the grid uses `ps_script.h`'s Type 3 font,
+re-encoded 128 higher as `/WPCyrG` so no letter's byte is a space, tab or
+bracket to the layout, at 0.78 of Courier's size (its capitals are 0.72 em
+to Courier's 0.56) and centred in the cell. A letter the shape of a Latin
+one is Courier's; Ё Й Ў and the like are the base letter with `/WPCyr`'s
+accent over the cell, which accent kept in the cell's spare style bits
+(`PRN_A_OVER`). № is drawn too. Plain text and the Amiga's printer.device
+have no Cyrillic set: a Latin-shaped letter as itself, the rest `?`.
+
 The page-printing PostScript (`psdev.c`, above) does the same in
 proportional type: a word with Greek in it is an array of strings, each
 with its face (Symbol or its oblique, `FGI`, for Greek) and a kind --
