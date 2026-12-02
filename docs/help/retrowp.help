@@ -630,8 +630,18 @@ Lines break between Japanese characters, but never put a full
 stop, a comma, a closing bracket or a small kana at the start
 of a line, nor an opening bracket at its end.
 
-Typing Japanese, printing it, and showing it on DOS are still
-to come.
+Typing Japanese: choose Japanese (hiragana) or Japanese
+(katakana) in Tools > Keyboard, and type it in romaji. The
+letters wait on the status line until they make a kana: ka,
+shi or si, tsu or tu, kya, ja. Type nn (or n') for the final
+n before a vowel, and a doubled consonant (kitte) for the
+small tsu; x before a kana makes it small (xa, xtu). The
+minus key types the long-vowel bar, comma and full stop the
+Japanese ones, [ and ] the corner brackets, and the space bar
+a wide space. Backspace takes back a waiting letter.
+
+Turning kana into Kanji, printing Japanese, and showing it on
+DOS are still to come.
 
 {Back to Multilingual Support|Languages}
 @endnode

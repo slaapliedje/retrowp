@@ -240,3 +240,53 @@ void test_motion_para_block_forward_backward_finds_empty_paragraphs(void)
 
     wp_document_free(&doc);
 }
+
+/* -- Japanese (M27 T27.2) --------------------------------------------- */
+
+/* 日本語のテストです。 -- Kanji, hiragana, katakana, hiragana, a stop:
+   each a word of its own, three bytes a character. */
+void test_motion_japanese_words_are_script_runs(void)
+{
+    wp_document doc;
+    wp_paragraph *para;
+    wp_pos p;
+
+    build_single_run_doc(&doc, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe3\x81\xae"
+                               "\xe3\x83\x86\xe3\x82\xb9\xe3\x83\x88\xe3\x81\xa7\xe3\x81\x99\xe3\x80\x82", &para);
+    p = wp_pos_word_forward(&doc, pos_at(0, 0, 0, 0), WP_FALSE);
+    ASSERT_EQ_U32(p.offset, 9);                    /* の */
+    p = wp_pos_word_forward(&doc, p, WP_FALSE);
+    ASSERT_EQ_U32(p.offset, 12);                   /* テスト */
+    p = wp_pos_word_forward(&doc, p, WP_FALSE);
+    ASSERT_EQ_U32(p.offset, 21);                   /* です */
+    p = wp_pos_word_forward(&doc, p, WP_FALSE);
+    ASSERT_EQ_U32(p.offset, 27);                   /* 。 */
+    ASSERT_EQ_U32(wp_wordclass_of(0x3000), WP_WORDCLASS_BLANK);
+    ASSERT_EQ_U32(wp_wordclass_of(0x30FC), WP_WORDCLASS_KATAKANA);   /* ー */
+    ASSERT_EQ_U32(wp_wordclass_of(0x3005), WP_WORDCLASS_KANJI);      /* 々 */
+    ASSERT_EQ_U32(wp_wordclass_of(0x3001), WP_WORDCLASS_PUNCT);      /* 、 */
+    ASSERT_EQ_U32(wp_wordclass_of(0xFF21), WP_WORDCLASS_WORD);       /* Ａ */
+    ASSERT_EQ_U32(wp_wordclass_of(0x00E9), WP_WORDCLASS_WORD);       /* é, as ever */
+    wp_document_free(&doc);
+}
+
+/* 晴れ。「雨」と言った。次 -- a sentence starts after 。 with no space,
+   after a closing bracket that follows it, never at the bracket. */
+void test_motion_japanese_sentences_end_unspaced(void)
+{
+    wp_document doc;
+    wp_paragraph *para;
+    wp_pos p;
+
+    build_single_run_doc(&doc, "\xe6\x99\xb4\xe3\x82\x8c\xe3\x80\x82"          /* 晴れ。 */
+                               "\xe3\x80\x8c\xe9\x9b\xa8\xe3\x80\x8d"          /* 「雨」 */
+                               "\xe3\x81\xa8\xe3\x80\x82\xe3\x80\x8d"          /* と。」 */
+                               "\xe6\xac\xa1", &para);                         /* 次 */
+    p = wp_pos_sentence_forward(&doc, pos_at(0, 0, 0, 0));
+    ASSERT_EQ_U32(p.offset, 9);                    /* 「雨」... */
+    p = wp_pos_sentence_forward(&doc, p);
+    ASSERT_EQ_U32(p.offset, 27);                   /* 次, past 。」 */
+    p = wp_pos_sentence_backward(&doc, p);
+    ASSERT_EQ_U32(p.offset, 9);
+    wp_document_free(&doc);
+}

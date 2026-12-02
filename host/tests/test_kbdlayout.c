@@ -4,6 +4,7 @@
 #include <string.h>
 #include "test.h"
 #include "kbdlayout.h"
+#include "utf8.h"
 #include "app_ctx.h"
 #include "actions.h"
 
@@ -31,7 +32,7 @@ static u32 type_through(wp_kbdlayout *kb, const char *latin, u32 *got, u32 cap)
     u32 n = 0;
 
     while (*latin != '\0') {
-        wp_key_event out[2];
+        wp_key_event out[WP_KBD_OUT];
         u32 k, i;
 
         k = wp_kbdlayout_feed(kb, ch((u8)*latin++), out);
@@ -93,7 +94,7 @@ void test_kbdlayout_accent_keys_accent_the_next_vowel(void)
 void test_kbdlayout_an_accent_with_no_vowel_types_on_its_own(void)
 {
     wp_kbdlayout kb;
-    wp_key_event out[2];
+    wp_key_event out[WP_KBD_OUT];
     u32 got[16], n;
 
     wp_kbdlayout_init(&kb);
@@ -134,7 +135,7 @@ void test_kbdlayout_russian_is_jcuken(void)
     static const u32 punct[] = { 0x0451, 0x0401, 0x0445, 0x0425, 0x044A, 0x0436, 0x044D,
                                  0x0431, 0x044E, '.', ',', 0x2116, '"', ';', ':', '?', '1', '%' };
     wp_kbdlayout kb;
-    wp_key_event out[2];
+    wp_key_event out[WP_KBD_OUT];
     u32 got[32], n, i;
 
     wp_kbdlayout_init(&kb);
@@ -318,6 +319,111 @@ void test_kbdlayout_russian_types_in_a_modeless_scheme_and_marks_the_status(void
     feed(&ctx, "x");
     first_para_text(&doc, text, sizeof(text));
     ASSERT_EQ_STR(text, "\xD0\x9C\xD0\xB8\xD1\x80" "x" "\xD1\x87");
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}
+
+/* -- Japanese by romaji (M27 T27.3) ------------------------------------ */
+
+/* Types latin through the layout, then a cursor key to type what is
+   held; true when that typed exactly want (a UTF-8 string of kana). */
+static wp_bool types_as(wp_kbdlayout *kb, const char *latin, const char *want)
+{
+    u32 got[64], n, i, k, pos = 0, cp;
+    u32 len = (u32)strlen(want);
+    wp_key_event out[WP_KBD_OUT];
+
+    n = type_through(kb, latin, got, 60);
+    k = wp_kbdlayout_feed(kb, special((u16)WP_KEY_LEFT), out);
+    for (i = 0; i + 1 < k; i++) got[n++] = out[i].codepoint;
+    for (i = 0; i < n; i++) {
+        u32 k = utf8_decode((const u8 *)want + pos, len - pos, &cp);
+        if (k == 0 || cp != got[i]) return WP_FALSE;
+        pos += k;
+    }
+    return (wp_bool)(pos == len);
+}
+
+void test_kbdlayout_romaji_words(void)
+{
+    wp_kbdlayout kb;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_choose(&kb, WP_KBD_HIRAGANA);
+    ASSERT_TRUE(types_as(&kb, "kanji", "\xe3\x81\x8b\xe3\x82\x93\xe3\x81\x98"));                  /* かんじ */
+    ASSERT_TRUE(types_as(&kb, "kanzi", "\xe3\x81\x8b\xe3\x82\x93\xe3\x81\x98"));                  /* kunrei */
+    ASSERT_TRUE(types_as(&kb, "konnnichiha", "\xe3\x81\x93\xe3\x82\x93\xe3\x81\xab\xe3\x81\xa1\xe3\x81\xaf"));
+    ASSERT_TRUE(types_as(&kb, "kitte", "\xe3\x81\x8d\xe3\x81\xa3\xe3\x81\xa6"));                  /* きって */
+    ASSERT_TRUE(types_as(&kb, "matcha", "\xe3\x81\xbe\xe3\x81\xa3\xe3\x81\xa1\xe3\x82\x83"));     /* まっちゃ */
+    ASSERT_TRUE(types_as(&kb, "kin'en", "\xe3\x81\x8d\xe3\x82\x93\xe3\x81\x88\xe3\x82\x93"));     /* きんえん */
+    ASSERT_TRUE(types_as(&kb, "shinbun", "\xe3\x81\x97\xe3\x82\x93\xe3\x81\xb6\xe3\x82\x93")); /* しんぶん */
+    ASSERT_TRUE(types_as(&kb, "kinnnen", "\xe3\x81\x8d\xe3\x82\x93\xe3\x81\xad\xe3\x82\x93"));  /* きんねん */
+    ASSERT_TRUE(types_as(&kb, "qx", "qx"));                                                       /* making nothing: as typed */
+    ASSERT_TRUE(types_as(&kb, "xtsulyafa", "\xe3\x81\xa3\xe3\x82\x83\xe3\x81\xb5\xe3\x81\x81"));  /* っゃふぁ */
+    ASSERT_TRUE(types_as(&kb, "-,.[]/ 1", "\xe3\x83\xbc\xe3\x80\x81\xe3\x80\x82\xe3\x80\x8c\xe3\x80\x8d\xe3\x83\xbb\xe3\x80\x80" "1"));
+    ASSERT_TRUE(types_as(&kb, "KYO", "\xe3\x81\x8d\xe3\x82\x87"));                                /* capitals too */
+    wp_kbdlayout_choose(&kb, WP_KBD_KATAKANA);
+    ASSERT_TRUE(types_as(&kb, "konpyu-ta-", "\xe3\x82\xb3\xe3\x83\xb3\xe3\x83\x94\xe3\x83\xa5\xe3\x83\xbc\xe3\x82\xbf\xe3\x83\xbc"));
+}
+
+/* Letters are held until they make a kana, shown pending; Backspace takes
+   one back; a special key types them as they are first (a lone n as ん). */
+void test_kbdlayout_romaji_pending(void)
+{
+    wp_kbdlayout kb;
+    wp_key_event out[WP_KBD_OUT];
+    char held[8];
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_choose(&kb, WP_KBD_HIRAGANA);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ch('k'), out), 0);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ch('y'), out), 0);
+    wp_kbdlayout_pending(&kb, held, (u32)sizeof(held));
+    ASSERT_EQ_STR(held, "ky");
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, special((u16)WP_KEY_BACKSPACE), out), 0);
+    wp_kbdlayout_pending(&kb, held, (u32)sizeof(held));
+    ASSERT_EQ_STR(held, "k");
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, special((u16)WP_KEY_LEFT), out), 2);
+    ASSERT_EQ_U32(out[0].codepoint, 'k');
+    ASSERT_EQ_U32(out[1].special, (u16)WP_KEY_LEFT);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ch('n'), out), 0);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, special((u16)WP_KEY_ENTER), out), 2);
+    ASSERT_EQ_U32(out[0].codepoint, 0x3093);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, special((u16)WP_KEY_BACKSPACE), out), 1);   /* none held: the document's */
+    ASSERT_EQ_STR(wp_kbdlayout_name(WP_KBD_HIRAGANA), "Japanese (hiragana)");
+    ASSERT_EQ_STR(wp_kbdlayout_mark(WP_KBD_KATAKANA), "\xe3\x82\xa2");
+}
+
+/* Under WordStar with hiragana on: nihon types にほ with n held, ^K
+   types the held n as ん and is WordStar's, and its second key B is the
+   command's (mark block), not held romaji -- before, the B was held as
+   the start of a kana and the command never came. */
+void test_kbdlayout_romaji_leaves_a_commands_second_key(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_key_event ctrl_k = ch('k');
+    char text[64], held[8];
+
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_WORDSTAR, &doc, &journal);
+    wp_kbdlayout_choose(&ctx.kbd, WP_KBD_HIRAGANA);
+    feed(&ctx, "nihon");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe3\x81\xab\xe3\x81\xbb");                 /* にほ, n held */
+    ctrl_k.mods = (u8)WP_MOD_CTRL;
+    (void)wp_keymap_feed_key(&ctx, ctrl_k, 0);
+    ASSERT_TRUE(ctx.km.ws.pending_prefix != 0);
+    feed(&ctx, "b");
+    ASSERT_EQ_U32(ctx.km.ws.pending_prefix, 0);
+    wp_kbdlayout_pending(&ctx.kbd, held, (u32)sizeof(held));
+    ASSERT_EQ_STR(held, "");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe3\x81\xab\xe3\x81\xbb\xe3\x82\x93");     /* にほん */
 
     wp_keymap_free(&ctx);
     wp_undo_journal_free(&journal);

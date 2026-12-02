@@ -88,6 +88,8 @@ void test_selection_delete_no_leaks(void);
 
 /* motion.c */
 void test_motion_word_forward_skips_word_then_blank(void);
+void test_motion_japanese_words_are_script_runs(void);
+void test_motion_japanese_sentences_end_unspaced(void);
 void test_motion_word_forward_stops_at_punctuation_boundary(void);
 void test_motion_word_forward_big_word_merges_punct(void);
 void test_motion_word_backward_returns_to_word_starts(void);
@@ -403,6 +405,9 @@ void test_config_sample_inert_keys_do_not_alter_defaults(void);
 
 /* test_kbdlayout.c */
 void test_kbdlayout_letters_follow_the_greek_layout(void);
+void test_kbdlayout_romaji_words(void);
+void test_kbdlayout_romaji_pending(void);
+void test_kbdlayout_romaji_leaves_a_commands_second_key(void);
 void test_kbdlayout_accent_keys_accent_the_next_vowel(void);
 void test_kbdlayout_an_accent_with_no_vowel_types_on_its_own(void);
 void test_kbdlayout_types_greek_in_vi_insert_mode_only(void);
@@ -1042,6 +1047,8 @@ static const test_case g_cases[] = {
     { "selection_delete_no_leaks", test_selection_delete_no_leaks },
 
     { "motion_word_forward_skips_word_then_blank", test_motion_word_forward_skips_word_then_blank },
+    { "motion_japanese_words_are_script_runs", test_motion_japanese_words_are_script_runs },
+    { "motion_japanese_sentences_end_unspaced", test_motion_japanese_sentences_end_unspaced },
     { "motion_word_forward_stops_at_punctuation_boundary", test_motion_word_forward_stops_at_punctuation_boundary },
     { "motion_word_forward_big_word_merges_punct", test_motion_word_forward_big_word_merges_punct },
     { "motion_word_backward_returns_to_word_starts", test_motion_word_backward_returns_to_word_starts },
@@ -1851,6 +1858,9 @@ static const test_case g_cases[] = {
     { "grammar_realistic_paragraph_finds_every_planted_issue", test_grammar_realistic_paragraph_finds_every_planted_issue },
 
     { "kbdlayout_letters_follow_the_greek_layout", test_kbdlayout_letters_follow_the_greek_layout },
+    { "kbdlayout_romaji_words", test_kbdlayout_romaji_words },
+    { "kbdlayout_romaji_pending", test_kbdlayout_romaji_pending },
+    { "kbdlayout_romaji_leaves_a_commands_second_key", test_kbdlayout_romaji_leaves_a_commands_second_key },
     { "kbdlayout_accent_keys_accent_the_next_vowel", test_kbdlayout_accent_keys_accent_the_next_vowel },
     { "kbdlayout_an_accent_with_no_vowel_types_on_its_own", test_kbdlayout_an_accent_with_no_vowel_types_on_its_own },
     { "kbdlayout_types_greek_in_vi_insert_mode_only", test_kbdlayout_types_greek_in_vi_insert_mode_only },

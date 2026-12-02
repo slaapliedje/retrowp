@@ -4,6 +4,7 @@
 
 #include "types.h"
 #include "keyevent.h"
+#include "romaji.h"
 
 /* Typing another script (M24 T24.5 Greek, M26 T26.3 Cyrillic): a
    keyboard layout, as a filter on key events. Switched on, a typed
@@ -35,6 +36,8 @@ typedef enum {
     WP_KBD_GREEK,
     WP_KBD_RUSSIAN,
     WP_KBD_UKRAINIAN,
+    WP_KBD_HIRAGANA,      /* Japanese by romaji (romaji.h), M27 T27.3 */
+    WP_KBD_KATAKANA,
     WP_KBD_COUNT
 } wp_kbd_layout;
 
@@ -45,10 +48,21 @@ typedef struct {
     u8 on;      /* wp_bool: typing in `layout` */
     u8 layout;  /* wp_kbd_layout, never WP_KBD_LATIN: the one switched to */
     u8 dead;    /* WP_KBD_TONOS/DIALYTIKA: Greek accents waiting for a vowel */
+    wp_romaji ro; /* Japanese: romaji letters waiting to make a kana */
 } wp_kbdlayout;
+
+/* What one key may type at most (romaji's held letters and the key). */
+#define WP_KBD_OUT WP_ROMAJI_OUT
 
 /* Off, with Greek the layout a switch turns on. */
 void wp_kbdlayout_init(wp_kbdlayout *kb);
+
+/* Drops a waiting accent and any held romaji. */
+void wp_kbdlayout_drop(wp_kbdlayout *kb);
+
+/* The romaji letters held (ASCII, NUL-ended in buf of cap bytes), for
+   the status line; "" when none. */
+void wp_kbdlayout_pending(const wp_kbdlayout *kb, char *buf, u32 cap);
 
 /* Switches the chosen layout on or off; a pending accent is dropped. */
 void wp_kbdlayout_set(wp_kbdlayout *kb, wp_bool on);
@@ -67,12 +81,16 @@ const char *wp_kbdlayout_name(wp_kbd_layout layout);
 const char *wp_kbdlayout_mark(wp_kbd_layout layout);
 
 /* Feeds one key and writes what to type in its place to out[]: none
-   (an accent key, waiting for its vowel), one key, or two (an accent
-   that does not go on the letter after it is typed on its own, then the
-   letter). A key that is not typing -- a special key, or one with Ctrl
-   or Alt held -- passes through unchanged and drops a pending accent.
-   Switched off, every key passes through. Answers how many it wrote. */
-u32 wp_kbdlayout_feed(wp_kbdlayout *kb, wp_key_event in, wp_key_event out[2]);
+   (an accent key, waiting for its vowel; romaji letters not yet a
+   kana), one key, or more (an accent that does not go on the letter
+   after it is typed on its own, then the letter; held romaji that made
+   nothing, then the key). A key that is not typing -- a special key, or
+   one with Ctrl or Alt held -- passes through, dropping a pending
+   accent, or after the held romaji typed as they are (a lone n as ん);
+   Backspace with romaji held takes the last letter back and is not
+   passed on. Switched off, every key passes through. Answers how many
+   it wrote. */
+u32 wp_kbdlayout_feed(wp_kbdlayout *kb, wp_key_event in, wp_key_event out[WP_KBD_OUT]);
 
 /* The character `layout` types for the Latin character `cp`, or `cp`
    itself when that key types the same (digits, and for Greek its two

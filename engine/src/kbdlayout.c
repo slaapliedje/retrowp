@@ -117,13 +117,30 @@ void wp_kbdlayout_init(wp_kbdlayout *kb)
 {
     kb->on = 0;
     kb->layout = (u8)WP_KBD_GREEK;
+    wp_kbdlayout_drop(kb);
+}
+
+void wp_kbdlayout_drop(wp_kbdlayout *kb)
+{
     kb->dead = 0;
+    wp_romaji_init(&kb->ro);
+}
+
+void wp_kbdlayout_pending(const wp_kbdlayout *kb, char *buf, u32 cap)
+{
+    u32 i, n = 0;
+
+    if (cap == 0) return;
+    if (kb->on && (kb->layout == (u8)WP_KBD_HIRAGANA || kb->layout == (u8)WP_KBD_KATAKANA)) {
+        for (i = 0; i < kb->ro.n && n + 1 < cap; i++) buf[n++] = (char)kb->ro.pend[i];
+    }
+    buf[n] = '\0';
 }
 
 void wp_kbdlayout_set(wp_kbdlayout *kb, wp_bool on)
 {
     kb->on = (u8)(on ? 1 : 0);
-    kb->dead = 0;
+    wp_kbdlayout_drop(kb);
 }
 
 void wp_kbdlayout_choose(wp_kbdlayout *kb, wp_kbd_layout layout)
@@ -143,6 +160,8 @@ const char *wp_kbdlayout_name(wp_kbd_layout layout)
     case WP_KBD_GREEK:     return "Greek";
     case WP_KBD_RUSSIAN:   return "Russian";
     case WP_KBD_UKRAINIAN: return "Ukrainian";
+    case WP_KBD_HIRAGANA:  return "Japanese (hiragana)";
+    case WP_KBD_KATAKANA:  return "Japanese (katakana)";
     default:               return "Latin";
     }
 }
@@ -153,6 +172,8 @@ const char *wp_kbdlayout_mark(wp_kbd_layout layout)
     case WP_KBD_GREEK:     return "\xCE\x95\xCE\x9B";          /* ΕΛ */
     case WP_KBD_RUSSIAN:   return "\xD0\xA0\xD0\xA3";          /* РУ */
     case WP_KBD_UKRAINIAN: return "\xD0\xA3\xD0\x9A";          /* УК */
+    case WP_KBD_HIRAGANA:  return "\xE3\x81\x82";              /* あ */
+    case WP_KBD_KATAKANA:  return "\xE3\x82\xA2";              /* ア */
     default:               return "";
     }
 }
@@ -168,14 +189,36 @@ static wp_key_event typed(u32 cp)
     return ev;
 }
 
-u32 wp_kbdlayout_feed(wp_kbdlayout *kb, wp_key_event in, wp_key_event out[2])
+/* Japanese: romaji into kana (romaji.h). */
+static u32 feed_romaji(wp_kbdlayout *kb, wp_key_event in, wp_bool typing, wp_key_event out[WP_KBD_OUT])
+{
+    u32 cps[WP_ROMAJI_OUT], n, i;
+    wp_bool kata = (wp_bool)(kb->layout == (u8)WP_KBD_KATAKANA);
+
+    if (!typing) {
+        if (in.special == (u16)WP_KEY_BACKSPACE && in.mods == 0 && wp_romaji_backspace(&kb->ro)) return 0;
+        n = wp_romaji_flush(&kb->ro, kata, cps);
+        for (i = 0; i < n; i++) out[i] = typed(cps[i]);
+        out[n] = in;
+        return n + 1;
+    }
+    n = wp_romaji_feed(&kb->ro, in.codepoint, kata, cps);
+    for (i = 0; i < n; i++) out[i] = typed(cps[i]);
+    return n;
+}
+
+u32 wp_kbdlayout_feed(wp_kbdlayout *kb, wp_key_event in, wp_key_event out[WP_KBD_OUT])
 {
     u8 key_dead = 0;
     u32 letter, acc;
-
     /* Shift alone is typing: the character already carries it. */
-    if (!kb->on || in.special != (u16)WP_KEY_NONE ||
-        (in.mods & ~(u8)WP_MOD_SHIFT) != 0 || in.codepoint < 0x20) {
+    wp_bool typing = (wp_bool)(in.special == (u16)WP_KEY_NONE &&
+                               (in.mods & ~(u8)WP_MOD_SHIFT) == 0 && in.codepoint >= 0x20);
+
+    if (kb->on && (kb->layout == (u8)WP_KBD_HIRAGANA || kb->layout == (u8)WP_KBD_KATAKANA)) {
+        return feed_romaji(kb, in, typing, out);
+    }
+    if (!kb->on || !typing) {
         kb->dead = 0;
         out[0] = in;
         return 1;

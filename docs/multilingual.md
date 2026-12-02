@@ -19,8 +19,8 @@ copy and what to generalise.
 |---|---|---|
 | Keyboard | `engine/src/kbdlayout.c`: a filter in front of every scheme, chosen in Tools > Keyboard and switched from Latin by a chord per machine | Cyrillic's layouts are a table each (M26 T26.3); a layout with dead keys, as Greek's, needs code |
 | Case | `engine/src/editcase.c` (Atari Works' case keys) | maps must keep the UTF-8 length; a script without case needs nothing; Cyrillic's added (M26) |
-| Sentences | `wp_pos_sentence_forward` (`engine/src/motion.c`) ends on `.` `!` `?` `...` and U+037E | the Greek keyboard types `;` U+003B for the question mark, which does not end a sentence |
-| Words | `wp_wordclass_of`: every codepoint from 128 up is a letter | right for alphabets; a script without spaces between words needs more |
+| Sentences | `wp_pos_sentence_forward` (`engine/src/motion.c`) ends on `.` `!` `?` `...` and U+037E | the Greek keyboard types `;` U+003B for the question mark, which does not end a sentence; Japanese's 。！？ end one with no space after (M27) |
+| Words | `wp_wordclass_of`: every codepoint from 128 up is a letter | right for alphabets; Japanese's are runs of one script, its own classes (M27 T27.2) |
 | Lines | `linebreak.c` breaks at blanks | text without spaces breaks between wide characters by `engine/src/cjkbreak.c`'s kinsoku rules (M27) |
 | Screen, ST/Amiga/Mac | glyphs drawn by RetroWP (retroplat `tools/greek_glyphs.txt` into `src/script_glyphs.c`, drawn through `glyphrun.h`) | done for Cyrillic (M26 T26.1): a second drawing file and map in `tools/make_script_glyphs.py`, no code; a script of thousands of characters is a file read through a cache, `WPCJK.FNT` (retroplat `wideglyph.h`, M27); [atari-platform.md](atari-platform.md), "Greek", "Japanese" |
 | Screen, DOS | code page 737, loaded while Greek is shown | Cyrillic is 866 (M26 T26.2), a second drawing file and `PAGES` entry in retroplat's `tools/make_dos_codepages.py`; [dos-platform.md](dos-platform.md), "Greek on the screen" |
@@ -190,7 +190,7 @@ Latin and digits beside Latin, Greek and Cyrillic: the ST under TOS 1.04
 in High and Medium, the Amiga on Kickstart 3.1, the Mac on the Performa
 ROM.
 
-### Lines (M27 T27.2, begun)
+### Lines, words and sentences (M27 T27.2)
 
 `linebreak.c` keeps a run of wide text as one word, so a paragraph of any
 length stays within the 512 words a paragraph may have; when it does not
@@ -200,4 +200,36 @@ wide a line may break, except where `cjkbreak.c`'s kinsoku rules forbid
 it: no line starts with a closing bracket, a stop or comma, a small kana,
 ー or an iteration mark, and none ends with an opening bracket. Latin
 inside Japanese stays whole, and a space breaks as it always did.
+
+**Words** are runs of one script: `wp_wordclass_of` has KANJI (with 々),
+HIRAGANA and KATAKANA (with ー) classes, and the motions break where the
+class changes, so 日本語のテストです is 日本語 / の / テスト / です, for
+the word keys and double-click alike. The ideographic space is a blank and
+the punctuation (。、「」) punctuation. **Sentences** end at 。！？ with no
+space after them, past any closing brackets, and never start at a stop or
+a bracket.
+
+### Typing (M27 T27.3)
+
+Tools > Keyboard offers **Japanese (hiragana)** and **Japanese
+(katakana)**, typed by romaji as SKK and most Japanese input methods take
+it (`engine/src/romaji.c`; its table is `tools/make_romaji_table.py`'s).
+Hepburn and kunrei both: shi or si, chi or ti, tsu or tu, ja or zya, fu
+or hu. The letters are held, not typed, until they make a kana, and shown
+on the status line after the mark (あ, ア); Backspace takes one back, and
+a cursor key, Enter or a Ctrl chord types what is held first.
+
+| typed | gives |
+|---|---|
+| nn, n', or n before a consonant | ん (so こんにちは is konnnichiha, 新聞 shinbun) |
+| a doubled consonant, tch | っ (kitte きって, matcha まっちゃ) |
+| x or l before a kana | its small form (xa ぁ, ltu っ, xya ゃ) |
+| fa fi fe fo, va ..., thi, dhi, tsa ... | ふぁ ..., ゔぁ ..., てぃ, でぃ, つぁ ... |
+| - , . [ ] / ~ ! ? | ー 、 。 「 」 ・ 〜 ！ ？ |
+| space | the ideographic space |
+
+A letter that can start nothing (q, x on their own, then a key that
+makes nothing) is typed as it is. Katakana is the same table, each kana
+its katakana. Digits stay ASCII. A command's second key -- WordStar's
+^K S, Emacs's C-x C-s -- is never the layout's, under any script.
 

@@ -578,6 +578,13 @@ static wp_keymap_outcome feed_one(wp_app_ctx *ctx, wp_key_event ev, u8 raw_short
 static wp_bool layout_types_here(const wp_app_ctx *ctx)
 {
     if (ctx->prompt.active) return WP_TRUE;
+    /* The second key of a command (WordStar's ^K S, Emacs's C-x C-s) is
+       the command's letter, not text: under romaji it was held as the
+       start of a kana and the command never came (M27, 2026-12-02), and
+       Greek or Cyrillic turned it into a letter no command has. */
+    if ((wp_keymap_id)ctx->keymap_id == WP_KEYMAP_WORDSTAR && ctx->km.ws.pending_prefix != 0) return WP_FALSE;
+    if ((wp_keymap_id)ctx->keymap_id == WP_KEYMAP_EMACS &&
+        (ctx->km.em.pending_prefix != 0 || ctx->km.em.pending_meta)) return WP_FALSE;
     if ((wp_keymap_id)ctx->keymap_id != WP_KEYMAP_VI) return WP_TRUE;
     if (ctx->km.vi.mode == (u8)WP_VIMODE_INSERT) return WP_TRUE;
     return (wp_bool)(ctx->km.vi.mode == (u8)WP_VIMODE_COMMAND &&
@@ -586,19 +593,20 @@ static wp_bool layout_types_here(const wp_app_ctx *ctx)
 
 wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_shortcut_byte)
 {
-    wp_key_event out[2];
+    wp_key_event out[WP_KBD_OUT];
     wp_keymap_outcome outcome;
     u32 n, i;
 
     if (!ctx->kbd.on || !layout_types_here(ctx)) {
-        ctx->kbd.dead = 0;
+        wp_kbdlayout_drop(&ctx->kbd);
         return feed_one(ctx, ev, raw_shortcut_byte);
     }
     n = wp_kbdlayout_feed(&ctx->kbd, ev, out);
     if (n == 1 && out[0].codepoint == ev.codepoint && out[0].special == ev.special) {
         return feed_one(ctx, ev, raw_shortcut_byte);
     }
-    /* An accent key waiting for its vowel types nothing yet. */
+    /* An accent key waiting for its vowel, or romaji not yet a kana,
+       types nothing yet. */
     memset(&outcome, 0, sizeof(outcome));
     outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
     for (i = 0; i < n; i++) outcome = feed_one(ctx, out[i], 0);
@@ -879,14 +887,22 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
     out->where_len = 0;
 
     /* A script's layout on: the mark its keyboards show, after the mode
-       (ΕΛ, РУ, УК). */
+       (ΕΛ, РУ, УК, あ), and the romaji letters waiting to make a kana. */
     if (ctx->kbd.on) {
         const char *mark = wp_kbdlayout_mark((wp_kbd_layout)ctx->kbd.layout);
-        u32 ml = (u32)strlen(mark);
-        if (out->mode_label_len + 1 + ml < buf_cap) {
+        char held[WP_ROMAJI_PENDING + 1];
+        u32 ml = (u32)strlen(mark), hl;
+        wp_kbdlayout_pending(&ctx->kbd, held, (u32)sizeof(held));
+        hl = (u32)strlen(held);
+        if (out->mode_label_len + 1 + ml + (hl > 0 ? 1 + hl : 0) < buf_cap) {
             buf[out->mode_label_len] = ' ';
             strcpy(buf + out->mode_label_len + 1, mark);
             out->mode_label_len += 1 + ml;
+            if (hl > 0) {
+                buf[out->mode_label_len] = ' ';
+                strcpy(buf + out->mode_label_len + 1, held);
+                out->mode_label_len += 1 + hl;
+            }
         }
     }
 

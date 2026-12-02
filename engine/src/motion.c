@@ -3,9 +3,33 @@
 #include "edit_internal.h"
 #include "utf8.h"
 
+/* Japanese (M27 T27.2): a word is a run of one script, since nothing
+   else divides them. */
+static wp_wordclass japanese_class(u32 cp)
+{
+    if (cp == 0x3005 || cp == 0x3006 || cp == 0x3007 ||              /* 々 〆 〇 */
+        (cp >= 0x3400 && cp <= 0x4DBF) || (cp >= 0x4E00 && cp <= 0x9FFF) ||
+        (cp >= 0xF900 && cp <= 0xFAFF) || (cp >= 0x20000 && cp <= 0x3FFFD)) return WP_WORDCLASS_KANJI;
+    if ((cp >= 0x3041 && cp <= 0x309F)) return WP_WORDCLASS_HIRAGANA;
+    if ((cp >= 0x30A1 && cp <= 0x30FA) || (cp >= 0x30FC && cp <= 0x30FF) ||
+        (cp >= 0x31F0 && cp <= 0x31FF) || (cp >= 0xFF66 && cp <= 0xFF9F)) return WP_WORDCLASS_KATAKANA;
+    return WP_WORDCLASS_WORD;
+}
+
 wp_wordclass wp_wordclass_of(u32 codepoint)
 {
-    if (codepoint == ' ' || codepoint == '\t' || codepoint == '\r') return WP_WORDCLASS_BLANK;
+    if (codepoint == ' ' || codepoint == '\t' || codepoint == '\r' || codepoint == 0x3000) return WP_WORDCLASS_BLANK;
+    if (utf8_east_asian_wide(codepoint) || (codepoint >= 0xFF61 && codepoint <= 0xFF9F)) {
+        wp_wordclass c = japanese_class(codepoint);
+        /* The fullwidth letters and digits, and Hangul, are words; the
+           rest -- 。、「」・ and their kind -- punctuation. */
+        if (c != WP_WORDCLASS_WORD) return c;
+        if ((codepoint >= 0xFF10 && codepoint <= 0xFF19) || (codepoint >= 0xFF21 && codepoint <= 0xFF3A) ||
+            (codepoint >= 0xFF41 && codepoint <= 0xFF5A) || (codepoint >= 0xAC00 && codepoint <= 0xD7A3) ||
+            (codepoint >= 0x1100 && codepoint <= 0x11FF) || (codepoint >= 0x3131 && codepoint <= 0x318E))
+            return WP_WORDCLASS_WORD;
+        return WP_WORDCLASS_PUNCT;
+    }
     if ((codepoint >= 'a' && codepoint <= 'z') ||
         (codepoint >= 'A' && codepoint <= 'Z') ||
         (codepoint >= '0' && codepoint <= '9') ||
@@ -344,24 +368,35 @@ static wp_bool is_para_start(wp_pos pos)
 
 static wp_bool is_space(u32 cp)
 {
-    return (wp_bool)(cp == ' ' || cp == '\t' || cp == 0xA0);
+    return (wp_bool)(cp == ' ' || cp == '\t' || cp == 0xA0 || cp == 0x3000);
 }
 
 static wp_bool is_closer(u32 cp)
 {
     return (wp_bool)(cp == '"' || cp == '\'' || cp == ')' || cp == ']' ||
-                     cp == 0x2019 || cp == 0x201D || cp == 0xBB);
+                     cp == 0x2019 || cp == 0x201D || cp == 0xBB ||
+                     cp == 0x3009 || cp == 0x300B || cp == 0x300D || cp == 0x300F ||   /* 〉》」』 */
+                     cp == 0x3011 || cp == 0x3015 || cp == 0xFF09 || cp == 0xFF3D);   /* 】〕）］ */
+}
+
+/* Japanese's stops: a sentence ends at one with no space after it. */
+static wp_bool is_wide_terminator(u32 cp)
+{
+    return (wp_bool)(cp == 0x3002 || cp == 0xFF01 || cp == 0xFF1F || cp == 0xFF61);   /* 。！？｡ */
 }
 
 static wp_bool is_terminator(u32 cp)
 {
     return (wp_bool)(cp == '.' || cp == '!' || cp == '?' || cp == 0x2026 ||
-                     cp == 0x37E);   /* the Greek question mark */
+                     cp == 0x37E ||   /* the Greek question mark */
+                     is_wide_terminator(cp));
 }
 
 /* A sentence starts at a paragraph's start, or at a character that is
    not a space after one or more spaces after a terminator (with any
-   closing quotes or brackets between). */
+   closing quotes or brackets between) -- or, after Japanese's 。！？
+   (and their closing brackets), at the next character, spaced or not,
+   as long as it is not itself a stop or a closing bracket. */
 static wp_bool is_sentence_start(const wp_document *doc, wp_pos pos)
 {
     wp_pos p;
@@ -378,13 +413,16 @@ static wp_bool is_sentence_start(const wp_document *doc, wp_pos pos)
         if (!is_space(cp)) break;
         spaced = WP_TRUE;
     }
-    if (!spaced) return WP_FALSE;
+    if (!spaced) {
+        u32 here = char_in_para(doc, pos);
+        if (is_closer(here) || is_terminator(here)) return WP_FALSE;
+    }
     while (is_closer(cp)) {
         if (is_para_start(p)) return WP_FALSE;
         p = wp_pos_prev(doc, p);
         cp = char_in_para(doc, p);
     }
-    return is_terminator(cp);
+    return spaced ? is_terminator(cp) : is_wide_terminator(cp);
 }
 
 wp_pos wp_pos_sentence_forward(const wp_document *doc, wp_pos pos)

@@ -72,13 +72,20 @@ wp_status wp_document_extract_text(const wp_document *doc, wp_selection sel,
 /* ------------------------------------------------------------------ */
 
 typedef enum {
-    WP_WORDCLASS_BLANK = 0, WP_WORDCLASS_WORD = 1, WP_WORDCLASS_PUNCT = 2
+    WP_WORDCLASS_BLANK = 0, WP_WORDCLASS_WORD = 1, WP_WORDCLASS_PUNCT = 2,
+    WP_WORDCLASS_KANJI = 3, WP_WORDCLASS_HIRAGANA = 4, WP_WORDCLASS_KATAKANA = 5
 } wp_wordclass;
 
 /* ASCII alnum + underscore = WORD, whitespace = BLANK, everything else
    (punctuation) = PUNCT. Codepoints >= 128 are classified WORD (treated
    as ordinary text characters) -- a deliberate simplification, not a
-   claim of correct locale-aware word-breaking; see docs/vimode.md. */
+   claim of correct locale-aware word-breaking; see docs/vimode.md --
+   except Japanese, which has no spaces between words (M27 T27.2): a run
+   of Kanji (with 々), of hiragana, or of katakana (with ー) is a word,
+   the ideographic space U+3000 is BLANK, and its punctuation (。、「」)
+   PUNCT; the fullwidth letters and digits, and Hangul, are WORD. The
+   motions break wherever the class changes, so each script's run is a
+   word of its own. */
 wp_wordclass wp_wordclass_of(u32 codepoint);
 
 /* vim's w/b/e (big=WP_FALSE, three-way WORD/PUNCT/BLANK classes) or
