@@ -847,10 +847,20 @@ static wp_bool same_text(const wp_document *doc, wp_span a, wp_span b)
 
 /* A page change: `setup` (a copy of sec, changed) made sec's, journaled
    -- Undo takes it back -- and every paragraph of the section wraps
-   afresh. */
+   afresh. A setup the same as sec's (Page Setup answered with the paper
+   the page already has) is no change: nothing journaled, and the
+   document is not marked modified. */
 static void section_changed(wp_app_ctx *ctx, wp_section *sec, const wp_section *setup)
 {
     u32 si = (u32)(sec - ctx->doc->sections);
+    if (setup->page_width == sec->page_width && setup->page_height == sec->page_height &&
+        setup->margin_left == sec->margin_left && setup->margin_right == sec->margin_right &&
+        setup->margin_top == sec->margin_top && setup->margin_bottom == sec->margin_bottom &&
+        setup->header.offset == sec->header.offset && setup->header.length == sec->header.length &&
+        setup->footer.offset == sec->footer.offset && setup->footer.length == sec->footer.length &&
+        setup->columns == sec->columns && setup->col_gap == sec->col_gap) {
+        return;
+    }
     if (wp_edit_set_section(ctx->doc, ctx->journal, si, setup) != WP_OK) {
         wp_action_tell(ctx, "Not enough memory for that");
     }

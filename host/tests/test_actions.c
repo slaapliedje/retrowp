@@ -1980,6 +1980,16 @@ void test_actions_page_setup_paper_and_margins(void)
     ctx_setup_imported(&doc, &journal, &ctx, "Body\n");
     sec = &doc.sections[0];
 
+    /* The paper the page already has, chosen again, is no change: the
+       document stays unmodified (seen on a TT, 2026-12-01). */
+    ASSERT_EQ_U32((u32)sec->page_width, 12240);         /* Letter */
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+    window_host_next_choice(0);                         /* Letter, */
+    window_host_next_choice(0);                         /* portrait */
+    ASSERT_TRUE(wp_action_find(WP_ACT_PAGE_SETUP)->handler(&ctx) == WP_OK);
+    ASSERT_EQ_U32((u32)sec->page_height, 15840);
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+
     window_host_next_choice(1);                         /* A4, */
     window_host_next_choice(1);                         /* landscape */
     ASSERT_TRUE(wp_action_find(WP_ACT_PAGE_SETUP)->handler(&ctx) == WP_OK);
