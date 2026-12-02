@@ -8,7 +8,7 @@
 #include "keymap.h"
 #include "viewport.h"
 #include "prompt.h"
-#include "greekkbd.h"
+#include "kbdlayout.h"
 #include "pagecanvas.h"
 #include "platform.h"
 #include "settings.h"
@@ -192,10 +192,11 @@ typedef struct wp_app_ctx {
     wp_bool page_view;
     wp_pagecanvas canvas;
 
-    /* Typing Greek (greekkbd.h, M24 T24.5): switched by Tools > Greek
-       Keyboard or the machine's own chord; keymap.c filters text keys
-       through it. Starts Latin, as every machine's Greek keyboard does. */
-    wp_greekkbd greek;
+    /* Typing another script (kbdlayout.h; M24 T24.5 Greek, M26 T26.3
+       Cyrillic): chosen by Tools > Keyboard, switched to and from Latin
+       by the machine's own chord; keymap.c filters text keys through it.
+       Starts Latin, as every machine's Greek or Russian keyboard does. */
+    wp_kbdlayout kbd;
 
     wp_bool doc_loaded;
     wp_bool quit_requested; /* WP_ACT_FILE_QUIT sets this; the backend's own event

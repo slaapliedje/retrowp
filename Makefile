@@ -803,6 +803,10 @@ endef
 # each overflowed it); with it only small data and the stack's statics
 # compete for it.
 #
+# The stack is 16 KB (-k16384 on the links below), measured: 2.6 KB at
+# most (docs/dos-platform.md, "The stack is 16 KB"). It was 32 KB while
+# linebreak.c's token buffer lived on it; the 16 KB given back is heap.
+#
 # -os: optimise for size. RETROWP.EXE and its heap share the 640 KB of
 # conventional memory, and every byte of code is a byte the document
 # cannot have: the character sheet ran out of room for its layout when
@@ -897,7 +901,7 @@ $(DOS_BUILD)/smoke/conformance.o: $(RETROPLAT)/tests/conformance.c | $(DOS_BUILD
 	env $(DOS_ENV) $(DOSCC) $(DOS_RELAXED_CFLAGS) $(DOS_INCLUDES) -i=$(RETROPLAT)/tests -fo=$@ $<
 
 $(DOS_BIN)/SMOKE.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/smoke/dos_smoke.o $(DOS_BUILD)/smoke/conformance.o $(DOS_ENGINE_OBJ) $(DOS_COMMON_OBJ) $(DOS_TRANSPORT_OBJ) $(DOS_SERVICES_OBJ) | $(DOS_BIN)
-	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k32768 $^ -fe=$@
+	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k16384 $^ -fe=$@
 
 .PHONY: dos-smoke
 dos-smoke: $(DOS_BIN)/SMOKE.EXE
@@ -927,7 +931,7 @@ $(DOS_BUILD)/app/%.o: $(RETROPLAT)/backends/dos/%.c | $(DOS_BUILD)/app
 	@$(call dos_depfix,$(@:.o=.d))
 
 $(DOS_BIN)/RETROWP.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/app/main.o $(DOS_ENGINE_OBJ) $(DOS_COMMON_OBJ) $(DOS_TRANSPORT_OBJ) $(DOS_SERVICES_OBJ) | $(DOS_BIN)
-	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k32768 $^ -fe=$@
+	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k16384 $^ -fe=$@
 
 $(DOS_BUILD)/engine $(DOS_BUILD)/transport $(DOS_BUILD)/services $(DOS_BUILD)/common $(DOS_BUILD)/smoke $(DOS_BUILD)/app $(DOS_BIN):
 	mkdir -p $@

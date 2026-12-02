@@ -569,13 +569,13 @@ static wp_keymap_outcome feed_one(wp_app_ctx *ctx, wp_key_event ev, u8 raw_short
     }
 }
 
-/* Whether a key typed now is text, which Greek typing turns Greek
-   (greekkbd.h): the status line's prompt, vi's Insert mode and its
+/* Whether a key typed now is text, which a script's layout turns into
+   that script (kbdlayout.h): the status line's prompt, vi's Insert mode and its
    search line, and every other scheme. vi's Normal and Visual keys are
    commands, and its ':' line is mostly file names, so those stay Latin
-   -- the way a Greek writer would want vi to behave, if not how a Greek
-   keyboard on its own would. */
-static wp_bool greek_types_here(const wp_app_ctx *ctx)
+   -- the way a Greek or Russian writer would want vi to behave, if not
+   how their keyboard on its own would. */
+static wp_bool layout_types_here(const wp_app_ctx *ctx)
 {
     if (ctx->prompt.active) return WP_TRUE;
     if ((wp_keymap_id)ctx->keymap_id != WP_KEYMAP_VI) return WP_TRUE;
@@ -590,11 +590,11 @@ wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_sh
     wp_keymap_outcome outcome;
     u32 n, i;
 
-    if (!ctx->greek.on || !greek_types_here(ctx)) {
-        ctx->greek.dead = 0;
+    if (!ctx->kbd.on || !layout_types_here(ctx)) {
+        ctx->kbd.dead = 0;
         return feed_one(ctx, ev, raw_shortcut_byte);
     }
-    n = wp_greekkbd_feed(&ctx->greek, ev, out);
+    n = wp_kbdlayout_feed(&ctx->kbd, ev, out);
     if (n == 1 && out[0].codepoint == ev.codepoint && out[0].special == ev.special) {
         return feed_one(ctx, ev, raw_shortcut_byte);
     }
@@ -605,14 +605,14 @@ wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_sh
     return outcome;
 }
 
-int wp_keymap_greek_chord(u8 *last, u8 now)
+int wp_keymap_kbd_chord(u8 *last, u8 now)
 {
     u8 was = *last;
 
     now = (u8)(now & (WP_CHORD_ALT | WP_CHORD_LSHIFT | WP_CHORD_RSHIFT));
     *last = now;
     if (now == was) return 0;
-    if (now == (WP_CHORD_ALT | WP_CHORD_RSHIFT)) return WP_CHORD_TO_GREEK;
+    if (now == (WP_CHORD_ALT | WP_CHORD_RSHIFT)) return WP_CHORD_TO_SCRIPT;
     if (now == (WP_CHORD_ALT | WP_CHORD_LSHIFT)) return WP_CHORD_TO_LATIN;
     return 0;
 }
@@ -878,10 +878,16 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
     out->where_utf8 = NULL;
     out->where_len = 0;
 
-    /* Greek typing on: the mark Greek keyboards show, after the mode. */
-    if (ctx->greek.on && out->mode_label_len + 4 < buf_cap) {
-        strcpy(buf + out->mode_label_len, " \xCE\x95\xCE\x9B");   /* " ΕΛ" */
-        out->mode_label_len += 5;
+    /* A script's layout on: the mark its keyboards show, after the mode
+       (ΕΛ, РУ, УК). */
+    if (ctx->kbd.on) {
+        const char *mark = wp_kbdlayout_mark((wp_kbd_layout)ctx->kbd.layout);
+        u32 ml = (u32)strlen(mark);
+        if (out->mode_label_len + 1 + ml < buf_cap) {
+            buf[out->mode_label_len] = ' ';
+            strcpy(buf + out->mode_label_len + 1, mark);
+            out->mode_label_len += 1 + ml;
+        }
     }
 
     /* An open prompt is the whole status line. */

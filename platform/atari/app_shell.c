@@ -179,7 +179,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_EDIT_COPY,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  1, 8,  1 },
     { WP_MENU_OBJ_EDIT_PASTE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 8,  1 },
     { WP_MENU_OBJ_EDIT_BOX,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  3, 8,  1 },
-    { WP_MENU_OBJ_FORMAT_BOX,    WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_GREEK, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 8 },
+    { WP_MENU_OBJ_FORMAT_BOX,    WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_KEYBOARD, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 8 },
     { WP_MENU_OBJ_TOOLS_THESAURUS, -1,                    -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 0, 18, 1 },
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_TOOLS_CHAT,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 2, 18, 1 },
@@ -251,7 +251,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_FORMAT_BOX,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 10, 18, 1 },
     /* Tools > Envelope... (M19), appended: after Insert Footnote (y 6;
        the box to seven rows). OF_LASTOB here. */
-    { WP_MENU_OBJ_TOOLS_GREEK,   -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  6, 18, 1 },
+    { WP_MENU_OBJ_TOOLS_KEYBOARD,   -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  6, 18, 1 },
     /* File > Settings... (M21 T21.4), appended: after Mail Merge in the
        File chain, last before Quit (y 8). */
     { WP_MENU_OBJ_FILE_QUIT,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  8, 18, 1 },
@@ -262,7 +262,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        columns for "Open from Pi..."). OF_LASTOB on the last. */
     { WP_MENU_OBJ_FILE_PRINT,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 18, 1 },
     { WP_MENU_OBJ_FILE_SAVE,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 18, 1 },
-    /* Tools > Greek Keyboard (M24 T24.5), appended: after Envelope, last
+    /* Tools > Keyboard (M24 T24.5 as Greek Keyboard), appended: after Envelope, last
        in the Tools chain (y 7; the box to eight rows). OF_LASTOB here. */
     { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0,  7, 18, 1 }
 };
@@ -299,7 +299,7 @@ static WP_AES_NEAR char g_text_style[] = "  Style...";
 static WP_AES_NEAR char g_text_define_style[] = "  Define Style...";
 static WP_AES_NEAR char g_text_columns[] = "  Columns...";
 static WP_AES_NEAR char g_text_envelope[] = "  Envelope...";
-static WP_AES_NEAR char g_text_greek[] = "  Greek Keyboard";
+static WP_AES_NEAR char g_text_keyboard[] = "  Keyboard...";
 static WP_AES_NEAR char g_text_undo[]  = "  Undo";
 static WP_AES_NEAR char g_text_cut[]   = "  Cut";
 static WP_AES_NEAR char g_text_copy[]  = "  Copy";
@@ -494,7 +494,7 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_DEFINESTYLE], g_text_define_style);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_COLUMNS], g_text_columns);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_ENVELOPE], g_text_envelope);
-    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_GREEK], g_text_greek);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD], g_text_keyboard);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO],  g_text_undo);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_CUT],  g_text_cut);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_COPY],  g_text_copy);
@@ -976,7 +976,7 @@ wp_bool wp_menu_tree_selfcheck(void)
 
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_next != WP_MENU_OBJ_FORMAT_BOX) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_head != WP_MENU_OBJ_TOOLS_SPELLCHECK) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_tail != WP_MENU_OBJ_TOOLS_GREEK) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_tail != WP_MENU_OBJ_TOOLS_KEYBOARD) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_type != G_BOX) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_flags & OF_HIDETREE) != 0) TREE_FAIL();
     if (!menu_box_placed_ok(WP_MENU_OBJ_TOOLS_TITLE, WP_MENU_OBJ_TOOLS_BOX)) TREE_FAIL();
@@ -996,10 +996,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CHAT].ob_next != WP_MENU_OBJ_TOOLS_INSERTFIELD) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFIELD].ob_next != WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE].ob_next != WP_MENU_OBJ_TOOLS_ENVELOPE) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_ENVELOPE].ob_next != WP_MENU_OBJ_TOOLS_GREEK) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_GREEK].ob_next != WP_MENU_OBJ_TOOLS_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_ENVELOPE].ob_next != WP_MENU_OBJ_TOOLS_KEYBOARD) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD].ob_next != WP_MENU_OBJ_TOOLS_BOX) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_ENVELOPE], g_text_envelope)) TREE_FAIL();
-    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_GREEK], g_text_greek)) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD], g_text_keyboard)) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE], g_text_insert_footnote)) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFIELD], g_text_insert_field)) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_CHAT], g_text_chat)) TREE_FAIL();
@@ -1082,10 +1082,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_ENVELOPE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Settings was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_SETTINGS].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Save to Pi was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_SAVE_TO_PI].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
-    if ((wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Greek Keyboard was appended */
-    if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_GREEK].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_TOOLS_GREEK != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_GREEK].ob_type != G_STRING) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Keyboard (then Greek Keyboard) was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_TOOLS_KEYBOARD != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FILE_SETTINGS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FILE_SAVE_TO_PI].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_type != G_STRING) TREE_FAIL();
@@ -5692,8 +5692,8 @@ static void open_help_node(short window_handle, VdiHdl vdi,
    VI arm) and any other scheme's WP_KEYMAP_RESULT_ACTION outcome. */
 static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id);
 
-/* Alt+Right Shift for Greek, Alt+Left Shift for Latin (keymap.h's
-   wp_keymap_greek_chord), from the BIOS's own shift state, Kbshift(-1)
+/* Alt+Right Shift for the chosen script, Alt+Left Shift for Latin
+   (keymap.h's wp_keymap_kbd_chord), from the BIOS's own shift state, Kbshift(-1)
    (BIOS 11: bit 0 Right Shift, 1 Left Shift, 3 Alt -- atari-st-tech
    corpus, V19). Not evnt_multi's kstate: on a timer-only return TOS
    1.04's is not the keys held then (seen under Hatari, 2026-11-27: the
@@ -5702,25 +5702,25 @@ static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id);
 #ifdef GEM4XE_APP_GEM_H
 /* gem4xe: the Atari 8-bit has no Alt key, and POKEY reports Shift only
    while no other key is down (gem.h, graf_mkstate), so there is no
-   chord to read; Tools > Greek Keyboard switches it. */
-static void atari_greek_chord(short window_handle, VdiHdl vdi)
+   chord to read; Tools > Keyboard switches it. */
+static void atari_kbd_chord(short window_handle, VdiHdl vdi)
 {
     (void)window_handle;
     (void)vdi;
 }
 #else
-static void atari_greek_chord(short window_handle, VdiHdl vdi)
+static void atari_kbd_chord(short window_handle, VdiHdl vdi)
 {
     static u8 last = 0;
     short kstate = (short)Kbshift(-1);
     u8 now = (u8)(((kstate & 0x08) ? WP_CHORD_ALT : 0) |
                   ((kstate & 0x02) ? WP_CHORD_LSHIFT : 0) |
                   ((kstate & 0x01) ? WP_CHORD_RSHIFT : 0));
-    int to = wp_keymap_greek_chord(&last, now);
+    int to = wp_keymap_kbd_chord(&last, now);
 
-    if ((to == WP_CHORD_TO_GREEK && !g_ctx.greek.on) ||
-        (to == WP_CHORD_TO_LATIN && g_ctx.greek.on)) {
-        invoke_action(window_handle, vdi, WP_ACT_TOOLS_GREEK);
+    if ((to == WP_CHORD_TO_SCRIPT && !g_ctx.kbd.on) ||
+        (to == WP_CHORD_TO_LATIN && g_ctx.kbd.on)) {
+        invoke_action(window_handle, vdi, WP_ACT_TOOLS_KBD_SWITCH);
     }
 }
 #endif
@@ -5909,7 +5909,7 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_FILE_SETTINGS,      WP_ACT_FILE_SETTINGS },
     { WP_MENU_OBJ_FILE_SAVE_TO_PI,    WP_ACT_FILE_SAVE_TO_PI },
     { WP_MENU_OBJ_FILE_OPEN_FROM_PI,  WP_ACT_FILE_OPEN_FROM_PI },
-    { WP_MENU_OBJ_TOOLS_GREEK,        WP_ACT_TOOLS_GREEK },
+    { WP_MENU_OBJ_TOOLS_KEYBOARD,        WP_ACT_TOOLS_KEYBOARD },
     { WP_MENU_OBJ_FORMAT_BOLD,        WP_ACT_FORMAT_BOLD },
     { WP_MENU_OBJ_FORMAT_ITALIC,      WP_ACT_FORMAT_ITALIC },
     { WP_MENU_OBJ_FORMAT_UNDERLINE,   WP_ACT_FORMAT_UNDERLINE },
@@ -7051,7 +7051,7 @@ void app_shell_run(void)
         img_src.read = atari_read_image_row;
         img_src.user = NULL;
         wake = wp_autosave_poll(&g_ctx, &img_src);
-        /* The Greek keyboard's chords are shift keys alone, which bring
+        /* The script keyboard's chords are shift keys alone, which bring
            no event: a tenth of a second is soon enough to see them. */
         if (wake == 0 || wake > 100) wake = 100;
         /* MU_BUTTON with clicks 2, mask 1, state 1: the left button
@@ -7065,7 +7065,7 @@ void app_shell_run(void)
                              0, 0, 0, 0, 0,
                              msg, (unsigned long)wake,
                              &mx, &my, &mbtn, &mkstate, &mkey, &mcount);
-        atari_greek_chord(window_handle, vdi_handle);
+        atari_kbd_chord(window_handle, vdi_handle);
         if (events == MU_TIMER) continue;   /* only the timer: look again */
         if (events & MU_MESAG) {
             quit = wp_dispatch_message(window_handle, vdi_handle, msg);

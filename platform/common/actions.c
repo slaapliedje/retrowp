@@ -2212,14 +2212,28 @@ static wp_status act_view_page(wp_app_ctx *ctx)
     return WP_OK;
 }
 
-/* Tools > Greek Keyboard (M24 T24.5): Greek typing on or off. Each
-   shell also switches it with its machine's own chord and calls this.
-   It says nothing: the status line's ΕΛ shows it, and a message would be
-   an alert to dismiss on the ST at every switch, which a writer moving
-   between Greek and Latin mid-sentence makes often. */
-static wp_status act_tools_greek(wp_app_ctx *ctx)
+/* Tools > Keyboard (M24 T24.5, M26 T26.3): the layout typed in. The
+   one chosen is also what the machine's chord switches to from Latin. */
+static wp_status act_tools_keyboard(wp_app_ctx *ctx)
 {
-    wp_greekkbd_set(&ctx->greek, (wp_bool)!ctx->greek.on);
+    const char *labels[WP_KBD_COUNT];
+    u32 i, picked = 0;
+
+    for (i = 0; i < (u32)WP_KBD_COUNT; i++) labels[i] = wp_kbdlayout_name((wp_kbd_layout)i);
+    if (!choose_one(ctx, "Keyboard", labels, (u32)WP_KBD_COUNT,
+                    (u32)wp_kbdlayout_current(&ctx->kbd), &picked)) return WP_OK;
+    wp_kbdlayout_choose(&ctx->kbd, (wp_kbd_layout)picked);
+    return WP_OK;
+}
+
+/* The chord (each shell's own, which calls this): the chosen layout on
+   or off. It says nothing: the status line's mark (ΕΛ, РУ, УК) shows
+   it, and a message would be an alert to dismiss on the ST at every
+   switch, which a writer moving between scripts mid-sentence makes
+   often. */
+static wp_status act_tools_kbd_switch(wp_app_ctx *ctx)
+{
+    wp_kbdlayout_set(&ctx->kbd, (wp_bool)!ctx->kbd.on);
     return WP_OK;
 }
 
@@ -2861,7 +2875,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FILE_SETTINGS,      WP_MENU_FILE,   "Settings...",     0,      0,    act_file_settings, NULL },
     { WP_ACT_FILE_SAVE_TO_PI,    WP_MENU_FILE,   "Save to Pi",      0,      0,    NULL, NULL },
     { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL },
-    { WP_ACT_TOOLS_GREEK,        WP_MENU_TOOLS,  "Greek Keyboard",  0,      0,    act_tools_greek, NULL }
+    { WP_ACT_TOOLS_KEYBOARD,     WP_MENU_TOOLS,  "Keyboard...",     0,      0,    act_tools_keyboard, NULL },
+    { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -3573,7 +3588,7 @@ static wp_status print_here(wp_app_ctx *ctx)
            draws the page as the screen lays it out); a character
            printer's output a copy at a time, each ending its page. */
         u32 copy, total = 0;
-        st = opt.driver == WP_PRN_POSTSCRIPT ? wp_ps_begin(write_printer, prn, opt.sides) : WP_OK;
+        st = opt.driver == WP_PRN_POSTSCRIPT ? wp_ps_begin(write_printer, prn, opt.sides, ctx->doc) : WP_OK;
         for (copy = 0; copy < print_copies() && st == WP_OK; copy++) {
             st = print_copy_begin(ctx, copy);
             if (st == WP_OK) {

@@ -11,7 +11,9 @@
    pixels (devout.h). Borders, shading, tables, frames and drawings are
    paths; pictures are dithered bands (imagemask); each word is set in
    the standard PostScript face its style asks for (Times, Helvetica or
-   Courier, bold and italic), stretched or narrowed to the width this
+   Courier, bold and italic; Greek in Symbol, ps_greek.h, and Cyrillic in
+   a bitmap font of RetroWP's own, ps_script.h), stretched or narrowed to
+   the width this
    machine measured, so the line breaks are the screen's. Coordinates
    are tenths of a point. Language level 1; the paper size and
    duplex are asked of setpagedevice where there is one.
@@ -25,8 +27,11 @@ wp_status wp_ps_print(wp_document *doc, wp_ps_write_fn write, void *user, u8 sid
 
 /* The same in parts, for several documents in one job -- a mail merge
    printed a record at a time: begin (the prolog), a document's pages
-   for each, end (the trailer, *pages_out the job's pages). */
-wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides);
+   for each, end (the trailer, *pages_out the job's pages). begin's doc,
+   when given, is looked through for Cyrillic, whose font (ps_script.h)
+   then goes in the prolog; text with it that begin did not see gets the
+   font where it first appears. */
+wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides, const wp_document *doc);
 wp_status wp_ps_document(wp_document *doc, u32 *pages_out);
 wp_status wp_ps_end(u32 *pages_out);
 

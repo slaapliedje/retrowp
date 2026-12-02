@@ -3542,6 +3542,105 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
       headers are on the Pi), not hailo-ollama. Given the LLM result, it
       must beat whisper.cpp on the CPU to be worth it.
 
+## M26 — Cyrillic
+Goal: a Russian, Ukrainian, Bulgarian or Serbian document is shown, typed, printed
+and saved on every machine, as M24 did for Greek. It is the second script, so it is
+also the test of docs/multilingual.md's rule: Greek's machinery is to be generalised,
+not copied. The user (2026-12-01): Cyrillic first, kana and Kanji after; asked for
+partly to exercise the MiSTer's CUPS printing (PostScript or plain text only).
+
+Coverage: U+0400-045F (Russian, Ukrainian, Belarusian, Bulgarian, Serbian,
+Macedonian) and U+0490/0491 (Ґ ґ). Already there: the model is Unicode; code page
+1251 decodes, and RTF's \fcharset204 reads as it; RTF writes `\u`.
+
+- [ ] T26.1 Cyrillic on the bitmap screens (ST, Amiga, Mac).
+      retroplat `tools/cyrillic_glyphs.txt`, drawn in the ST system font's style
+      as Greek's are, and one generator for every script's table (glyphrun's
+      tables become the scripts', Greek's and Cyrillic's together). Letters the
+      shape of Latin ones (А В Е К М Н О Р С Т Х, а е о р с у х, Ѕ І Ј ѕ і ј) are
+      the face's own.
+      AC: a Russian and Ukrainian fixture shows every letter, not "?", on TOS 1.04
+      at 1MB in ST High and Medium, on the Amiga and on the Mac; the 1MB Mega STE
+      smoke still has headroom (measure the tables' cost).
+      Note (2026-12-01): retroplat tools/cyrillic_glyphs.txt, 55 letters and 5
+      accents; tools/make_greek_glyphs.py became make_script_glyphs.py, every
+      script's drawings and map into one set of tables (src/script_glyphs.c:
+      100 glyphs, 172 characters), and rp_gk_find's range check is the table's
+      own ends. Г П Ф к are Greek's Gamma, Pi, Phi and kappa; Ё Ї ё are E, I, e
+      with Greek's dialytika. No backend code changed for the letters: the ST,
+      Amiga and Mac show them (build/charsheet, a Russian/Ukrainian/Serbian
+      page). The ST's program grew 2.4 KB. Found on the way: an Amiga disk
+      face's capitals were guessed at three quarters of its ascent, 8 pixels
+      for a Helvetica whose capitals are 11, so the 7-row glyphs stood beside
+      it (Greek too); it is now measured from the face's own 'H'. Not done:
+      the TOS 1.04 1MB run; the Mac's italic runs its words together (Greek's
+      too, older); a Mac capital's dialytika (Ё) does not show.
+- [x] T26.2 Cyrillic on DOS: code page 866 loaded into the VGA or EGA font, a
+      second entry in retroplat's `make_dos_codepages.py` `PAGES`, switched as
+      737 is. Code pages 866, KOI8-R (20866) and ISO 8859-5 (28595) decode and
+      encode.
+      Note (2026-12-01): retroplat tools/dos_cyrillic_glyphs.txt, 46 drawings in
+      the ROM font's style; the generator's glyph names are one namespace across
+      the files, so 866 uses 737's Pi, kappa and dialytika. From the ROM: the
+      Latin-shaped letters, Г (its Greek Gamma), ё and ї (its ë and ï); its Phi
+      is lowercase high, so Ф is drawn. A frame now counts what each page would
+      show and loads the page with the most, so Greek and Cyrillic on one screen
+      show the larger part. І і Ѕ ѕ Ј ј (not in 866) show as the ROM's I i S s J
+      j, and ґ as г, as 866 wrote it; Serbian's Ђ Ћ Љ Њ Џ show "?". The 8x16 to
+      8x14 conversion used to drop the row most like the one above it, which cut
+      є's crossbar; it now drops a row its neighbours cover, which also keeps the
+      hooks of Greek's ξ and ς at EGA. Seen in DOSBox: VGA and, at 640x350
+      unscaled, EGA (DOSBox's stretched window hides rows: judge EGA unscaled);
+      CGA "?". The codecs are tested through RTF's \ansicpg.
+      Two DOS limits met on the way. Each code page table is exactly 256
+      bytes, one short of the size -zt256 moves to a far segment, so all of
+      them sat in the 64 KB near data group, and three more overflowed it
+      by 272 bytes: they are now one array (codepage.c), 2.3 KB given back.
+      And the program, 10.8 KB bigger since the last commit, left the
+      character sheet's layout 8.5 KB short; the stack, 32 KB since the
+      token buffer lived on it, was measured at 2.6 KB at most and is now
+      16 KB (docs/dos-platform.md, "The stack is 16 KB").
+- [x] T26.3 Typing Cyrillic: the Russian ЙЦУКЕН layout (and Ukrainian's
+      differences: і ї є ґ), from greekkbd.c generalised into one keyboard filter
+      with a table per layout. The machine's chord switches between Latin and the
+      chosen national layout; Tools picks which. Status line РУ / УК.
+      Note (2026-12-01): greekkbd became engine/src/kbdlayout.c: Greek keeps its
+      dead keys; Russian and Ukrainian are a 94-entry table each, printable ASCII
+      to what that key types, from X11's ru(winkeys) and ua(winkeys) (Shift+3 is
+      №, '/' a full stop, '`' ё or the Ukrainian apostrophe). Tools > Greek
+      Keyboard became Tools > Keyboard..., a choice of Latin, Greek, Russian and
+      Ukrainian; the chord (WP_ACT_TOOLS_KBD_SWITCH, in no menu) switches
+      between Latin and the last chosen, Greek until one is chosen. Change Case
+      learned Cyrillic (U+0400-052F, checked against Python's own mapping).
+      Seen on DOS (DOSBox): Tools > Keyboard..., 3 on the prompt bar, then
+      "Ghbdtn #'[" typed "Привет №эх". The chords are the Greek ones renamed
+      and were not driven on a target (xdotool's Alt/Shift do not arrive
+      reliably, as M24 found).
+      Not done: Bulgarian and Serbian layouts; the choice is not kept in the
+      settings, as Greek's on/off never was.
+- [ ] T26.4 Cyrillic on paper. PostScript (both psdev.c and the grid driver): no
+      standard PostScript font has Cyrillic, so the letters go as a Type 3 bitmap
+      font from the same drawings, and the Latin-shaped ones in the text face.
+      Epson and PCL switch to their Cyrillic sets where the text does, as for
+      Greek (sets to be checked against the printers' manuals). The ST's GDOS as
+      Greek's. Gate: the MiSTer's TT030 through falcon_lpt and CUPS, one sheet.
+      Note (2026-12-01), PostScript page printing: engine/src/ps_script.c, a
+      Type 3 font /WPCyr (and /WPCyrO, oblique) from the 8x16 drawings, a pixel
+      0.06 em so the 12-row capitals are 0.72 em as Helvetica's are, spaced by
+      ink; in the prolog when the document's text has Cyrillic, else where it
+      first appears (a merged record's). psdev.c's Greek run became one run for
+      both scripts; a Latin-shaped letter stays in the text face; bold is the
+      bitmap shown twice (SH kind 5). Host 849/849; Hatari TT, TOS 3.06: the
+      page (RWPCYRPS.ST, CYRILEN.RTF) renders in Ghostscript. On MiSTer2's
+      TT030 core (TOS 5, TT high), through falcon_lpt -i and CUPS to the HP
+      colour laser: the job byte for byte the Hatari one (16295 bytes), one
+      sheet printed. Not done: the
+      grid driver, Epson, PCL, GDOS; the letters print heavier than Helvetica
+      (two-pixel strokes).
+- [ ] T26.5 Files: a Russian .docx in through the gateway and back out; PDF from
+      the Pi (Liberation has Cyrillic: check it, do not assume); RTF round trip;
+      plain text in 866, 1251 and KOI8-R.
+
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)

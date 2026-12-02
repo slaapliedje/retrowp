@@ -63,6 +63,23 @@ void test_format_rtf_import_decodes_other_code_pages(void)
     ASSERT_TRUE(len == 2 && memcmp(b, "\xce\x91", 2) == 0);             /* capital Alpha */
     wp_document_free(&doc);
 
+    /* The Cyrillic sets a Russian file of the time came in: DOS 866,
+       KOI8-R and ISO 8859-5 -- each its own byte for the same letter. */
+    {
+        static const char *cyr[3] = {
+            "{\\rtf1\\ansi\\ansicpg866 \\'9f\\'ef\\'f1\\par}",
+            "{\\rtf1\\ansi\\ansicpg20866 \\'f1\\'d1\\'a3\\par}",
+            "{\\rtf1\\ansi\\ansicpg28595 \\'cf\\'ef\\'f1\\par}"
+        };
+        u32 k;
+        for (k = 0; k < 3; k++) {
+            ASSERT_TRUE(format_rtf_import((const u8 *)cyr[k], (u32)strlen(cyr[k]), &doc) == WP_OK);
+            b = para_text(&doc, 0, 0, 0, &len);
+            ASSERT_TRUE(len == 6 && memcmp(b, "\xd0\xaf\xd1\x8f\xd1\x91", 6) == 0);   /* Я я ё */
+            wp_document_free(&doc);
+        }
+    }
+
     ASSERT_TRUE(format_rtf_import((const u8 *)cp874, (u32)strlen(cp874), &doc) == WP_OK);
     b = para_text(&doc, 0, 0, 0, &len);
     ASSERT_TRUE(len == 3 && memcmp(b, "\xe2\x82\xac", 3) == 0);         /* euro, as 1252 */

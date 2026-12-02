@@ -150,6 +150,9 @@ libc `clock()` use exactly.
    engine's own token buffer -- this is exactly the kind of host-only
    assumption (a modern `ulimit -s` most systems set generously) this
    project's cross-compile discipline exists to catch.
+   The token buffer has since moved to the heap (for the Amiga's 4 KB
+   stack), and the stack is 16 KB from 2026-12-01: see "The stack is
+   16 KB" below.
 3. **`plat_window_create` clearing the screen it was called on top of**:
    found during Phase 2's own visual verification (a title bar drawn at
    startup disappeared once `render_fixture_paragraph`'s own
@@ -573,6 +576,19 @@ file is refused with "Not enough memory to open that file". A file is
 read whole to be opened, so DOS opens files of up to about 64 KB, as in
 practice it always could.
 
+## Growing a block needs both blocks at once (2026-12-01)
+
+The help self-check failed on all three machines once the help text passed
+25 KB (the Multilingual Support page). The help document's string pool grew
+by `realloc`, 24,907 bytes to 37,360, and the far heap refused it, though 93
+KB were free with a 64 KB block among them: a realloc that cannot grow in
+place needs the old block and the new one at the same time, and between the
+pool and the help nodes' line arrays no hole was big enough. The pool is now
+reserved once at the source's length (`wp_strpool_reserve`), which the text
+can never pass, and the realloc never happens. Anything built to a size known
+in advance should be reserved the same way on DOS; doubling growth is what
+fragments a 16-bit heap.
+
 For the same reason DOS keeps no picture sink: a file's pictures are
 dropped on opening (a picture's bytes are held while it is read), and
 Insert Image sends bitmaps to the gateway rather than reading them here.
@@ -603,7 +619,43 @@ and EGA (8x14) can load a font; CGA, MDA and Hercules have theirs in ROM,
 and show `?` for the Greek letters 437 lacks. `plat_utf8_to_native` and
 `plat_native_to_utf8` stay 437: they are what files and the printer get.
 
+Cyrillic is code page 866 the same way (M26 T26.2): retroplat's
+`tools/dos_cyrillic_glyphs.txt`, a second `PAGES` entry. Only one page is
+loaded at a time, so a frame counts what each page would show and loads
+the one with the most; with Greek and Cyrillic both on the screen the
+smaller part draws as plain letters or `?`. EGA's 8x14 cells are made from
+the 8x16 drawings by dropping a row in the lowercase and descender zones;
+the row dropped is one the rows either side still cover, never a crossbar
+(є's was lost until 2026-12-01). DOSBox stretches EGA's 350 lines to its
+window, which makes rows vanish on the screenshot that are there on the
+screen: judge EGA lettering from a 640x350 capture
+(`-set "render aspect=false" -set "sdl output=surface"`).
+
 The document painter used to move one cell for every byte of a word,
 which was right while every character was one byte; an accented Latin
 letter is two bytes of UTF-8, and every word after one stood a cell too
 far right ("cafe  uber"). It now moves a cell a character.
+
+## The stack is 16 KB (2026-12-01)
+
+The character sheet stopped opening on DOS ("Out of memory: part of the
+document can't be shown") when Cyrillic made the program 10.8 KB bigger:
+the line breaker's 15,360-byte token buffer was refused with DOS's
+largest free block at 6.9 KB. RETROWP.EXE is about 550 KB of a 640 KB
+machine, and every byte of program or data is a byte the document cannot
+have.
+
+The stack had been 32 KB (`wcl -k32768`) since the token buffer lived on
+it. It moved to the heap long ago, so the stack was measured: painted
+with a pattern at start-up and the high-water mark read back. Opening and
+laying out a two-column Cyrillic document, paging Help, the choice box
+and typing used 2,600 bytes; opening the character sheet 1,606. The
+Amiga runs the same engine in a 4 KB stack. So the link is now
+`-k16384` for RETROWP.EXE and SMOKE.EXE alike (the matrix should test
+the stack that ships): six times the most measured, and 16 KB back for
+the heap, which opens the character sheet again.
+
+Not measured: printing, saving, spell checking and the file dialogs.
+They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
+symptom is a crash with no message, as in 2 above.
+

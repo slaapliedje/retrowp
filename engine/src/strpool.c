@@ -37,6 +37,18 @@ static wp_status strpool_grow(wp_strpool *pool, u32 needed_len)
     return WP_OK;
 }
 
+wp_status wp_strpool_reserve(wp_strpool *pool, u32 capacity)
+{
+    void *new_mem;
+
+    if (capacity <= pool->capacity) return WP_OK;
+    new_mem = mem_realloc(pool->bytes, pool->capacity, capacity);
+    if (new_mem == NULL) return WP_NOMEM;
+    pool->bytes = (u8 *)new_mem;
+    pool->capacity = capacity;
+    return WP_OK;
+}
+
 void wp_strpool_truncate(wp_strpool *pool, u32 length)
 {
     if (pool != NULL && length < pool->length) pool->length = length;

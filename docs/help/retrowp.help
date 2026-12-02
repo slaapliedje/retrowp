@@ -531,11 +531,26 @@ there the next time; Cancel changes nothing.
 @node Languages "Multilingual Support"
 RetroWP keeps every letter as Unicode, so a document can hold
 any script; what each machine needs as well is a keyboard to
-type it, letters to show it and a way to print it. Greek is the
-first script with all three. More are to come, each with its
+type it, letters to show it and a way to print it. Greek has
+all three, and Cyrillic (Russian, Ukrainian, Belarusian) has
+them on a PostScript printer. More are to come, each with its
 own page here.
 
 {Greek|Greek}
+{Cyrillic|Cyrillic}
+
+Tools > Keyboard chooses the keyboard to type with: Latin (the
+machine's own), Greek, Russian or Ukrainian. The status line
+shows the chosen one's mark while it is on: EL, RU or UK, in
+its own letters. Each machine has a key to switch between
+Latin and the keyboard last chosen:
+
+  DOS, ST, Amiga  Alt+Right Shift for it, Alt+Left Shift
+                  for Latin (as MS-DOS's own keyboards)
+  Mac             Command-Space, either way
+
+Under the vi keys a keyboard types only in Insert mode and on
+the search line; commands and the ":" line stay Latin.
 
 Every machine shows, prints and saves the accented Latin
 letters of the western European languages as they are.
@@ -549,15 +564,8 @@ machine (code page 737 on DOS, RetroWP's own letters on the
 ST), print, and save. Changing case knows the Greek letters,
 accents and final sigma.
 
-Typing Greek:
-
-Tools > Greek Keyboard switches typing to Greek and back; the
-status line shows EL (in Greek letters) while it is on. Each
-machine has a key for it too:
-
-  DOS, ST, Amiga  Alt+Right Shift for Greek, Alt+Left Shift
-                  for Latin (as MS-DOS's Greek keyboard)
-  Mac             Command-Space, either way
+Typing Greek: choose Greek in Tools > Keyboard (see
+{Multilingual Support|Languages} for the keys that switch).
 
 The letters are the Greek keyboard's: a alpha, b beta, c psi,
 d delta, e epsilon, f phi, g gamma, h eta, i iota, j xi,
@@ -570,8 +578,35 @@ the vowel. ";" then ":" (or ":" then ";") puts both on an iota
 or upsilon. An accent before a space, or before a letter that
 cannot take it, is typed on its own.
 
-Under the vi keys Greek types only in Insert mode and on the
-search line; commands and the ":" line stay Latin.
+{Back to Multilingual Support|Languages}
+@endnode
+
+@node Cyrillic "Cyrillic"
+Russian, Ukrainian and Belarusian documents open from Word, RTF
+and ODT (and from RTF in the DOS, KOI8-R and ISO code pages),
+show on every machine (code page 866 on DOS, RetroWP's own
+letters on the ST, Amiga and Mac), print on a PostScript
+printer, and save. Changing case knows the Cyrillic letters.
+Epson and PCL printers do not print Cyrillic yet.
+
+DOS shows Cyrillic on a VGA or EGA screen; CGA, MDA and
+Hercules have their letters in ROM and show "?". With Greek and
+Cyrillic both on the screen, DOS shows the one there is more
+of.
+
+Typing Cyrillic: choose Russian or Ukrainian in Tools >
+Keyboard. The letters are where Russian and Ukrainian keyboards
+put them (the Windows layouts): q types the short i, w tse,
+e u, r ka, and so on along the rows; the keys past the letters
+type kha, the hard sign, zhe, e, be and yu, "`" types yo, and
+"/" a full stop. Shifted, 2 types a double quote, 3 the numero
+sign, 4 ";", 6 ":" and 7 "?".
+
+Ukrainian has its own letters on the same keys: s types i,
+"]" yi, "'" ie, "\" ghe with upturn, and "`" the apostrophe.
+
+The letters follow the machine's own keyboard by what each key
+types, so on a German keyboard Y and Z trade places.
 
 {Back to Multilingual Support|Languages}
 @endnode

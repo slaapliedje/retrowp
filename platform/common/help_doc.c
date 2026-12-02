@@ -159,6 +159,10 @@ wp_status wp_help_doc_parse(const u8 *source_utf8, u32 source_len, wp_help_doc *
     out->node_capacity = 0;
     st = wp_strpool_init(&out->text);
     if (st != WP_OK) return st;
+    /* The text kept is the source less its markup, and a title or two
+       copied from a name: reserved at once (wp_strpool_reserve says why). */
+    st = wp_strpool_reserve(&out->text, source_len + 256u);
+    if (st != WP_OK) return st;
 
     while (pos < source_len) {
         u32 line_start = pos;

@@ -1,0 +1,325 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Typing another script (M24 T24.5 Greek, M26 T26.3 Cyrillic): the
+   layouts (kbdlayout.c) and where keymap.c lets them type. */
+#include <string.h>
+#include "test.h"
+#include "kbdlayout.h"
+#include "app_ctx.h"
+#include "actions.h"
+
+static wp_key_event ch(u32 cp)
+{
+    wp_key_event k;
+    k.codepoint = cp;
+    k.special = (u16)WP_KEY_NONE;
+    k.mods = 0;
+    k._pad = 0;
+    return k;
+}
+
+static wp_key_event special(u16 s)
+{
+    wp_key_event k = ch(0);
+    k.special = s;
+    return k;
+}
+
+/* Feeds a Latin string through the layout and answers the code points
+   it typed, in order. */
+static u32 type_through(wp_kbdlayout *kb, const char *latin, u32 *got, u32 cap)
+{
+    u32 n = 0;
+
+    while (*latin != '\0') {
+        wp_key_event out[2];
+        u32 k, i;
+
+        k = wp_kbdlayout_feed(kb, ch((u8)*latin++), out);
+        for (i = 0; i < k && n < cap; i++) got[n++] = out[i].codepoint;
+    }
+    return n;
+}
+
+void test_kbdlayout_letters_follow_the_greek_layout(void)
+{
+    static const u32 want[] = {
+        0x03B1, 0x03B2, 0x03C8, 0x03B4, 0x03B5, 0x03C6, 0x03B3, 0x03B7,
+        0x03B9, 0x03BE, 0x03BA, 0x03BB, 0x03BC, 0x03BD, 0x03BF, 0x03C0,
+        ';',    0x03C1, 0x03C3, 0x03C4, 0x03B8, 0x03C9, 0x03C2, 0x03C7,
+        0x03C5, 0x03B6
+    };
+    wp_kbdlayout kb;
+    u32 got[32], n, i;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_set(&kb, WP_TRUE);
+    n = type_through(&kb, "abcdefghijklmnopqrstuvwxyz", got, 32);
+    ASSERT_EQ_U32(n, 26);
+    for (i = 0; i < 26; i++) ASSERT_EQ_U32(got[i], want[i]);
+
+    /* Capitals: Q is ':' and W, final sigma's key, is Sigma. */
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, 'A'), 0x0391);
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, 'U'), 0x0398);
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, 'C'), 0x03A8);
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, 'W'), 0x03A3);
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, 'Q'), ':');
+    ASSERT_EQ_U32(wp_kbdlayout_letter(WP_KBD_GREEK, '7'), '7');
+}
+
+void test_kbdlayout_accent_keys_accent_the_next_vowel(void)
+{
+    wp_kbdlayout kb;
+    u32 got[16], n;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_set(&kb, WP_TRUE);
+
+    /* "Καλημέρα": the tonos key, then the vowel. */
+    n = type_through(&kb, "Kalhm;era", got, 16);
+    ASSERT_EQ_U32(n, 8);
+    ASSERT_EQ_U32(got[0], 0x039A);
+    ASSERT_EQ_U32(got[5], 0x03AD);
+    ASSERT_EQ_U32(got[7], 0x03B1);
+
+    /* Capital with tonos, dialytika, and the two together. */
+    n = type_through(&kb, ";A:i:;y;:i", got, 16);
+    ASSERT_EQ_U32(n, 4);
+    ASSERT_EQ_U32(got[0], 0x0386);
+    ASSERT_EQ_U32(got[1], 0x03CA);
+    ASSERT_EQ_U32(got[2], 0x03B0);
+    ASSERT_EQ_U32(got[3], 0x0390);
+}
+
+void test_kbdlayout_an_accent_with_no_vowel_types_on_its_own(void)
+{
+    wp_kbdlayout kb;
+    wp_key_event out[2];
+    u32 got[16], n;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_set(&kb, WP_TRUE);
+
+    n = type_through(&kb, "; ;;;k", got, 16);
+    ASSERT_EQ_U32(n, 4);
+    ASSERT_EQ_U32(got[0], 0x0384);   /* then space: the tonos itself */
+    ASSERT_EQ_U32(got[1], 0x0384);   /* twice: once */
+    ASSERT_EQ_U32(got[2], 0x0384);   /* on a consonant: accent, letter */
+    ASSERT_EQ_U32(got[3], 0x03BA);
+
+    /* A key that is not typing drops the accent and passes. */
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ch(';'), out), 0);
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, special((u16)WP_KEY_LEFT), out), 1);
+    ASSERT_EQ_U32(out[0].special, (u32)WP_KEY_LEFT);
+    ASSERT_EQ_U32(kb.dead, 0);
+    {
+        wp_key_event ctrl_s = ch('s');
+        ctrl_s.mods = (u8)WP_MOD_CTRL;
+        ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ctrl_s, out), 1);
+        ASSERT_EQ_U32(out[0].codepoint, 's');
+        ASSERT_EQ_U32(out[0].mods, (u32)WP_MOD_CTRL);
+    }
+
+    /* Switched off, everything passes. */
+    wp_kbdlayout_set(&kb, WP_FALSE);
+    n = type_through(&kb, "a;e", got, 16);
+    ASSERT_EQ_U32(n, 3);
+    ASSERT_EQ_U32(got[0], 'a');
+    ASSERT_EQ_U32(got[1], ';');
+}
+
+/* ЙЦУКЕН: "ghbdtn" is привет, as on a Russian keyboard. */
+void test_kbdlayout_russian_is_jcuken(void)
+{
+    static const u32 privet[] = { 0x041F, 0x0440, 0x0438, 0x0432, 0x0435, 0x0442 };
+    static const u32 punct[] = { 0x0451, 0x0401, 0x0445, 0x0425, 0x044A, 0x0436, 0x044D,
+                                 0x0431, 0x044E, '.', ',', 0x2116, '"', ';', ':', '?', '1', '%' };
+    wp_kbdlayout kb;
+    wp_key_event out[2];
+    u32 got[32], n, i;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_choose(&kb, WP_KBD_RUSSIAN);
+    ASSERT_EQ_U32((u32)wp_kbdlayout_current(&kb), (u32)WP_KBD_RUSSIAN);
+    n = type_through(&kb, "Ghbdtn", got, 32);
+    ASSERT_EQ_U32(n, 6);
+    for (i = 0; i < 6; i++) ASSERT_EQ_U32(got[i], privet[i]);
+
+    /* The keys past the letters, and Shift on the digits, as Windows has them. */
+    n = type_through(&kb, "`~[{];',./?#@$^&1%", got, 32);
+    ASSERT_EQ_U32(n, 18);
+    for (i = 0; i < 18; i++) ASSERT_EQ_U32(got[i], punct[i]);
+
+    /* No dead keys: ';' is zhe at once. Ctrl+key is still the command. */
+    ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ch(';'), out), 1);
+    {
+        wp_key_event ctrl_s = ch('s');
+        ctrl_s.mods = (u8)WP_MOD_CTRL;
+        ASSERT_EQ_U32(wp_kbdlayout_feed(&kb, ctrl_s, out), 1);
+        ASSERT_EQ_U32(out[0].codepoint, 's');
+    }
+}
+
+/* Ukrainian: Russian's keys with і ї є ґ and the apostrophe. */
+void test_kbdlayout_ukrainian_has_its_own_letters(void)
+{
+    static const u32 ukraina[] = { 0x0423, 0x043A, 0x0440, 0x0430, 0x0457, 0x043D, 0x0430 };
+    static const u32 own[] = { 0x0456, 0x0406, 0x0454, 0x0404, 0x0491, 0x0490, '\'', 0x0457, 0x0407 };
+    wp_kbdlayout kb;
+    u32 got[32], n, i;
+
+    wp_kbdlayout_init(&kb);
+    wp_kbdlayout_choose(&kb, WP_KBD_UKRAINIAN);
+    n = type_through(&kb, "Erhf]yf", got, 32);
+    ASSERT_EQ_U32(n, 7);
+    for (i = 0; i < 7; i++) ASSERT_EQ_U32(got[i], ukraina[i]);
+    n = type_through(&kb, "sS'\"\\|`]}", got, 32);
+    ASSERT_EQ_U32(n, 9);
+    for (i = 0; i < 9; i++) ASSERT_EQ_U32(got[i], own[i]);
+}
+
+/* Latin chosen switches off and keeps the layout the chord goes back
+   to; the marks are the keyboards' own. */
+void test_kbdlayout_choosing_latin_keeps_the_layout_for_the_chord(void)
+{
+    wp_kbdlayout kb;
+
+    wp_kbdlayout_init(&kb);
+    ASSERT_EQ_U32((u32)wp_kbdlayout_current(&kb), (u32)WP_KBD_LATIN);
+    wp_kbdlayout_choose(&kb, WP_KBD_RUSSIAN);
+    wp_kbdlayout_choose(&kb, WP_KBD_LATIN);
+    ASSERT_EQ_U32((u32)wp_kbdlayout_current(&kb), (u32)WP_KBD_LATIN);
+    wp_kbdlayout_set(&kb, WP_TRUE);
+    ASSERT_EQ_U32((u32)wp_kbdlayout_current(&kb), (u32)WP_KBD_RUSSIAN);
+    ASSERT_EQ_STR(wp_kbdlayout_mark(WP_KBD_GREEK), "\xCE\x95\xCE\x9B");
+    ASSERT_EQ_STR(wp_kbdlayout_mark(WP_KBD_RUSSIAN), "\xD0\xA0\xD0\xA3");
+    ASSERT_EQ_STR(wp_kbdlayout_mark(WP_KBD_UKRAINIAN), "\xD0\xA3\xD0\x9A");
+    ASSERT_EQ_STR(wp_kbdlayout_name(WP_KBD_UKRAINIAN), "Ukrainian");
+}
+
+/* --- keymap.c: where a layout types ------------------------------ */
+
+static void one_empty_paragraph(wp_document *doc)
+{
+    u32 s, p;
+
+    ASSERT_TRUE(wp_document_init(doc) == WP_OK);
+    ASSERT_TRUE(wp_document_section_add(doc, &s) == WP_OK);
+    ASSERT_TRUE(wp_section_paragraph_add(wp_document_section_get(doc, s), &p) == WP_OK);
+}
+
+static void first_para_text(wp_document *doc, char *out, u32 cap)
+{
+    wp_paragraph *para = &doc->sections[0].paras[0];
+    u32 pos = 0;
+    u16 i;
+
+    for (i = 0; i < para->run_count; i++) {
+        const u8 *b = wp_strpool_get(&doc->strings, para->runs[i].text);
+        u32 len = para->runs[i].text.length;
+        if (pos + len >= cap) len = cap - 1 - pos;
+        memcpy(out + pos, b, len);
+        pos += len;
+    }
+    out[pos] = '\0';
+}
+
+static void feed(wp_app_ctx *ctx, const char *keys)
+{
+    while (*keys != '\0') (void)wp_keymap_feed_key(ctx, ch((u8)*keys++), 0);
+}
+
+void test_kbdlayout_types_greek_in_vi_insert_mode_only(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    char text[64];
+
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_VI, &doc, &journal);
+    ASSERT_TRUE(g_wp_actions[WP_ACT_TOOLS_KBD_SWITCH].handler(&ctx) == WP_OK);
+    ASSERT_TRUE(ctx.kbd.on);
+
+    /* 'i' in Normal mode is still the command: Insert, then Greek. */
+    feed(&ctx, "ia;yi");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xCE\xB1\xCF\x8D\xCE\xB9");   /* αύι */
+
+    /* Escape: Normal again, where h and x move and delete rather than type eta and chi. */
+    (void)wp_keymap_feed_key(&ctx, special((u16)WP_KEY_ESCAPE), 0);
+    feed(&ctx, "hx");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xCE\xB1\xCF\x8D");
+
+    /* Switched off: Latin again. */
+    ASSERT_TRUE(g_wp_actions[WP_ACT_TOOLS_KBD_SWITCH].handler(&ctx) == WP_OK);
+    feed(&ctx, "ab");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xCE\xB1\xCF\x8D" "b");
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}
+
+void test_kbdlayout_types_greek_in_a_modeless_scheme_and_marks_the_status(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_vi_status_view view;
+    char text[64], status[96];
+
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_MSWORD, &doc, &journal);
+
+    wp_keymap_get_status_view(&ctx, status, sizeof(status), &view);
+    ASSERT_TRUE(strstr(status, "\xCE\x95\xCE\x9B") == NULL);
+
+    ASSERT_TRUE(g_wp_actions[WP_ACT_TOOLS_KBD_SWITCH].handler(&ctx) == WP_OK);
+    feed(&ctx, "Ellhnik;a");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xCE\x95\xCE\xBB\xCE\xBB\xCE\xB7\xCE\xBD\xCE\xB9\xCE\xBA\xCE\xAC");
+
+    wp_keymap_get_status_view(&ctx, status, sizeof(status), &view);
+    ASSERT_TRUE(view.mode_label_len >= 5);
+    ASSERT_MEM_EQ(view.mode_label_utf8 + view.mode_label_len - 5, " \xCE\x95\xCE\x9B", 5);
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}
+
+void test_kbdlayout_russian_types_in_a_modeless_scheme_and_marks_the_status(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_vi_status_view view;
+    char text[64], status[96];
+
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_MSWORD, &doc, &journal);
+    wp_kbdlayout_choose(&ctx.kbd, WP_KBD_RUSSIAN);
+    feed(&ctx, "Vbh");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xD0\x9C\xD0\xB8\xD1\x80");   /* Мир */
+    wp_keymap_get_status_view(&ctx, status, sizeof(status), &view);
+    ASSERT_TRUE(view.mode_label_len >= 5);
+    ASSERT_MEM_EQ(view.mode_label_utf8 + view.mode_label_len - 5, " \xD0\xA0\xD0\xA3", 5);
+
+    /* The chord: Latin, then Russian again. */
+    ASSERT_TRUE(g_wp_actions[WP_ACT_TOOLS_KBD_SWITCH].handler(&ctx) == WP_OK);
+    feed(&ctx, "x");
+    ASSERT_TRUE(g_wp_actions[WP_ACT_TOOLS_KBD_SWITCH].handler(&ctx) == WP_OK);
+    feed(&ctx, "x");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xD0\x9C\xD0\xB8\xD1\x80" "x" "\xD1\x87");
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}

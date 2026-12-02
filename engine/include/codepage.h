@@ -8,9 +8,10 @@
    in one: RTF's \ansicpgN, \'hh escapes and \mac/\pc/\pca, and
    anything vintage that stored text natively. Numbers are the Windows
    code page numbers RTF uses: 437 (IBM PC, RTF \pc), 850 (DOS Western,
-   RTF \pca), 737 (DOS Greek), 1250 (Central European), 1251 (Cyrillic),
-   1252 (Western, RTF's default), 1253 (Greek) and
-   10000 (Mac Roman, RTF \mac). Tables are generated
+   RTF \pca), 737 (DOS Greek), 866 (DOS Cyrillic), 1250 (Central
+   European), 1251 (Cyrillic), 1252 (Western, RTF's default), 1253
+   (Greek), 10000 (Mac Roman, RTF \mac), 20866 (KOI8-R) and 28595
+   (ISO 8859-5). Tables are generated
    from Python's codecs (engine/src/codepage.c) -- 768 bytes a code page,
    constant data. */
 

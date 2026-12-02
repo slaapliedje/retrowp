@@ -127,13 +127,17 @@ void test_actions_table_row_order_matches_enum(void)
 
 /* Every action must be reachable by a human: it sits in a real native
    menu group, or has a keyboard shortcut, or is a ruler-bar button. An entry
-   with neither is dead weight that no backend can ever invoke. */
+   with neither is dead weight that no backend can ever invoke. The one
+   exception is the keyboard switch, which every shell reaches by its own
+   modifier chord (Alt+Shift; Command-Space on the Mac), a key no
+   shortcut byte can name. */
 void test_actions_every_action_is_reachable(void)
 {
     u32 i;
 
     for (i = 0; i < WP_ACT_COUNT; i++) {
-        ASSERT_TRUE(g_wp_actions[i].group != WP_MENU_NONE ||
+        ASSERT_TRUE(i == (u32)WP_ACT_TOOLS_KBD_SWITCH ||
+                    g_wp_actions[i].group != WP_MENU_NONE ||
                     g_wp_actions[i].shortcut_ascii != 0 ||
                     wp_rulerbar_has_action((wp_action_id)i));
     }

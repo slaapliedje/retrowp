@@ -40,6 +40,14 @@ void      wp_strpool_free(wp_strpool *pool);
 wp_status wp_strpool_append(wp_strpool *pool, const u8 *bytes, u32 len,
                              wp_span *out_span);
 
+/* Makes room for `capacity` bytes in one allocation, so appends up to
+   that many never move the pool. For text whose size is known before it
+   is built (the help document, at most its source's length): on a 16-bit
+   DOS heap, growing a pool by realloc needs the old block and the new
+   at once, and a fragmented heap can refuse that with far more than
+   either free (the help text at 25 KB, 2026-12-01). Never shrinks. */
+wp_status wp_strpool_reserve(wp_strpool *pool, u32 capacity);
+
 /* Returns a direct pointer to the bytes at span (not NUL-terminated;
    length-bounded only via span.length). The pointer is invalidated by any
    subsequent wp_strpool_append that grows the pool -- callers must not

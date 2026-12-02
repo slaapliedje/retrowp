@@ -2410,10 +2410,11 @@ void app_shell_run(void)
                 if ((e.modifiers & cmdKey) && e.what == keyDown &&
                     (e.message & charCodeMask) == ' ') {
                     /* Command-Space: the Mac's own key for the next
-                       keyboard (the Script Manager's), so the Greek
-                       keyboard's here (M24 T24.5). Where a Greek script
-                       system is installed it takes the key first. */
-                    invoke_action(wp_action_find(WP_ACT_TOOLS_GREEK));
+                       keyboard (the Script Manager's), so the chosen
+                       script keyboard's here (M24 T24.5, M26 T26.3).
+                       Where a Greek or Cyrillic script system is
+                       installed it takes the key first. */
+                    invoke_action(wp_action_find(WP_ACT_TOOLS_KBD_SWITCH));
                     InvalRect(&g_win->portRect);
                 } else if (e.modifiers & cmdKey) {
                     do_menu_command(MenuKey((CharParameter)(e.message & charCodeMask)));

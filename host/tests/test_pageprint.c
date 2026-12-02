@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "test.h"
+#include "glyphrun.h"
 #include "pageprint.h"
 #include "format_txt.h"
 #include "strpool.h"
@@ -266,6 +267,67 @@ void test_pageprint_greek_postscript(void)
     ASSERT_TRUE(strstr(g_sink.buf, "[ (i) /Symbol 0 (\\250) /F4 1 (\\264) /F4 2 ] 133 TM\n") != NULL);
     f = fopen("build/test_pageprint_greek.ps", "wb");
     if (f != NULL) { (void)fwrite(g_sink.buf, 1, g_sink.n, f); (void)fclose(f); }
+    wp_document_free(&doc);
+}
+
+/* A /WPCyr byte as psdev writes it into a string literal. */
+static void cyr_esc(char *out, u8 c)
+{
+    if (c == '(' || c == ')' || c == '\\') { out[0] = '\\'; out[1] = (char)c; out[2] = '\0'; }
+    else if (c < 0x20 || c >= 0x7F) sprintf(out, "\\%03o", (unsigned)c);
+    else { out[0] = (char)c; out[1] = '\0'; }
+}
+
+/* Cyrillic (M26 T26.4) prints in /WPCyr, RetroWP's bitmap Type 3 font,
+   defined in the prolog when the document has Cyrillic and not when it
+   has none; a Latin-shaped letter is the text face's (о, а; м is not
+   Latin m, so it is /WPCyr's), and ё is
+   the face's e alone with /WPCyr's dieresis centred over it. The
+   PostScript is left in build/ for Ghostscript. */
+void test_pageprint_cyrillic_postscript(void)
+{
+    static const char text[] = "Hi \xd0\x94\xd0\xbe\xd0\xbc \xd1\x91\xd0\xbb\xd0\xba\xd0\xb0\n"
+                               "Latin only\n";
+    wp_document doc;
+    wp_section *sec;
+    u32 pages = 0;
+    char want[160], d[6], m[6], ov[6], l[6], k[6];
+    const char *prolog_end;
+    FILE *f;
+
+    ASSERT_TRUE(format_txt_import((const u8 *)text, (u32)strlen(text), &doc) == WP_OK);
+    sec = wp_document_section_get(&doc, 0);
+    sec->page_width = 4000;
+    sec->page_height = 3000;
+    sec->margin_left = sec->margin_right = sec->margin_top = sec->margin_bottom = 500;
+    g_sink.n = 0;
+    ASSERT_TRUE(wp_ps_print(&doc, sink_put, &g_sink, 0, &pages) == WP_OK);
+    g_sink.buf[g_sink.n] = '\0';
+    f = fopen("build/test_pageprint_cyrillic.ps", "wb");
+    if (f != NULL) { (void)fwrite(g_sink.buf, 1, g_sink.n, f); (void)fclose(f); }
+    ASSERT_EQ_U32(pages, 1);
+    prolog_end = strstr(g_sink.buf, "%%EndProlog");
+    ASSERT_TRUE(prolog_end != NULL);
+    ASSERT_TRUE(strstr(g_sink.buf, "/WPCyr 8 dict") != NULL && strstr(g_sink.buf, "/WPCyr 8 dict") < prolog_end);
+    ASSERT_TRUE(strstr(g_sink.buf, "/WPCyrO /WPCyr RO") != NULL);
+    ASSERT_TRUE(strstr(strstr(g_sink.buf, "/WPCyr 8 dict") + 1, "/WPCyr 8 dict") == NULL);   /* once */
+    cyr_esc(d, rp_gk_find(0x0414)->glyph);
+    cyr_esc(m, rp_gk_find(0x043C)->glyph);
+    cyr_esc(ov, rp_gk_find(0x0451)->over);
+    cyr_esc(l, rp_gk_find(0x043B)->glyph);
+    cyr_esc(k, rp_gk_find(0x043A)->glyph);
+    sprintf(want, "[ (%s) /WPCyr 0 (o) /F4 0 (%s) /WPCyr 0 ] 133 TM\n", d, m);   /* Д о м */
+    ASSERT_TRUE(strstr(g_sink.buf, want) != NULL);
+    sprintf(want, "[ (e) /F4 0 (%s) /WPCyr 1 (%s%s) /WPCyr 0 (a) /F4 0 ] 133 TM\n", ov, l, k);
+    ASSERT_TRUE(strstr(g_sink.buf, want) != NULL);
+    wp_document_free(&doc);
+
+    /* No Cyrillic, no font. */
+    ASSERT_TRUE(format_txt_import((const u8 *)"Latin only\n", 11, &doc) == WP_OK);
+    g_sink.n = 0;
+    ASSERT_TRUE(wp_ps_print(&doc, sink_put, &g_sink, 0, &pages) == WP_OK);
+    g_sink.buf[g_sink.n] = '\0';
+    ASSERT_TRUE(strstr(g_sink.buf, "WPCyr") == NULL);
     wp_document_free(&doc);
 }
 

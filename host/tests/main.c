@@ -353,6 +353,7 @@ void test_pageprint_printable_area(void);
 void test_pageprint_picture(void);
 void test_pageprint_picture_postscript(void);
 void test_pageprint_greek_postscript(void);
+void test_pageprint_cyrillic_postscript(void);
 void test_config_save_printer(void);
 void test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name(void);
 void test_actions_paragraph_buttons_change_the_caret_paragraph(void);
@@ -400,12 +401,16 @@ void test_config_load_missing_file_yields_default(void);
 void test_config_shipped_sample_parses(void);
 void test_config_sample_inert_keys_do_not_alter_defaults(void);
 
-/* test_greekkbd.c */
-void test_greekkbd_letters_follow_the_greek_layout(void);
-void test_greekkbd_accent_keys_accent_the_next_vowel(void);
-void test_greekkbd_an_accent_with_no_vowel_types_on_its_own(void);
-void test_greekkbd_types_greek_in_vi_insert_mode_only(void);
-void test_greekkbd_types_greek_in_a_modeless_scheme_and_marks_the_status(void);
+/* test_kbdlayout.c */
+void test_kbdlayout_letters_follow_the_greek_layout(void);
+void test_kbdlayout_accent_keys_accent_the_next_vowel(void);
+void test_kbdlayout_an_accent_with_no_vowel_types_on_its_own(void);
+void test_kbdlayout_types_greek_in_vi_insert_mode_only(void);
+void test_kbdlayout_types_greek_in_a_modeless_scheme_and_marks_the_status(void);
+void test_kbdlayout_russian_is_jcuken(void);
+void test_kbdlayout_ukrainian_has_its_own_letters(void);
+void test_kbdlayout_choosing_latin_keeps_the_layout_for_the_chord(void);
+void test_kbdlayout_russian_types_in_a_modeless_scheme_and_marks_the_status(void);
 
 /* test_keymap.c */
 void test_keymap_app_ctx_size_stays_under_ceiling(void);
@@ -544,6 +549,7 @@ void test_llm_gateway_grammar_rewrite_style(void);
 /* glyphrun.c (retroplat) */
 void test_glyphrun_prop_advance_is_ink(void);
 void test_glyphrun_prop_run_width(void);
+void test_glyphrun_cyrillic_coverage(void);
 
 void test_papermetrics_widths(void);
 void test_papermetrics_layout_and_config(void);
@@ -1279,6 +1285,7 @@ static const test_case g_cases[] = {
     { "pageprint_picture", test_pageprint_picture },
     { "pageprint_picture_postscript", test_pageprint_picture_postscript },
     { "pageprint_greek_postscript", test_pageprint_greek_postscript },
+    { "pageprint_cyrillic_postscript", test_pageprint_cyrillic_postscript },
     { "config_save_printer", test_config_save_printer },
     { "actions_file_open_asks_picks_and_a_new_document_forgets_the_name", test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name },
     { "actions_paragraph_buttons_change_the_caret_paragraph", test_actions_paragraph_buttons_change_the_caret_paragraph },
@@ -1438,6 +1445,7 @@ static const test_case g_cases[] = {
     { "llm_gateway_grammar_rewrite_style", test_llm_gateway_grammar_rewrite_style },
     { "glyphrun_prop_advance_is_ink", test_glyphrun_prop_advance_is_ink },
     { "glyphrun_prop_run_width", test_glyphrun_prop_run_width },
+    { "glyphrun_cyrillic_coverage", test_glyphrun_cyrillic_coverage },
     { "papermetrics_widths", test_papermetrics_widths },
     { "papermetrics_layout_and_config", test_papermetrics_layout_and_config },
     { "actions_envelope", test_actions_envelope },
@@ -1814,11 +1822,15 @@ static const test_case g_cases[] = {
     { "grammar_max_issues_cap_is_respected", test_grammar_max_issues_cap_is_respected },
     { "grammar_realistic_paragraph_finds_every_planted_issue", test_grammar_realistic_paragraph_finds_every_planted_issue },
 
-    { "greekkbd_letters_follow_the_greek_layout", test_greekkbd_letters_follow_the_greek_layout },
-    { "greekkbd_accent_keys_accent_the_next_vowel", test_greekkbd_accent_keys_accent_the_next_vowel },
-    { "greekkbd_an_accent_with_no_vowel_types_on_its_own", test_greekkbd_an_accent_with_no_vowel_types_on_its_own },
-    { "greekkbd_types_greek_in_vi_insert_mode_only", test_greekkbd_types_greek_in_vi_insert_mode_only },
-    { "greekkbd_types_greek_in_a_modeless_scheme_and_marks_the_status", test_greekkbd_types_greek_in_a_modeless_scheme_and_marks_the_status },
+    { "kbdlayout_letters_follow_the_greek_layout", test_kbdlayout_letters_follow_the_greek_layout },
+    { "kbdlayout_accent_keys_accent_the_next_vowel", test_kbdlayout_accent_keys_accent_the_next_vowel },
+    { "kbdlayout_an_accent_with_no_vowel_types_on_its_own", test_kbdlayout_an_accent_with_no_vowel_types_on_its_own },
+    { "kbdlayout_types_greek_in_vi_insert_mode_only", test_kbdlayout_types_greek_in_vi_insert_mode_only },
+    { "kbdlayout_types_greek_in_a_modeless_scheme_and_marks_the_status", test_kbdlayout_types_greek_in_a_modeless_scheme_and_marks_the_status },
+    { "kbdlayout_russian_is_jcuken", test_kbdlayout_russian_is_jcuken },
+    { "kbdlayout_ukrainian_has_its_own_letters", test_kbdlayout_ukrainian_has_its_own_letters },
+    { "kbdlayout_choosing_latin_keeps_the_layout_for_the_chord", test_kbdlayout_choosing_latin_keeps_the_layout_for_the_chord },
+    { "kbdlayout_russian_types_in_a_modeless_scheme_and_marks_the_status", test_kbdlayout_russian_types_in_a_modeless_scheme_and_marks_the_status },
 
     { "search_find_forward_basic", test_search_find_forward_basic },
     { "search_find_forward_not_found", test_search_find_forward_not_found },

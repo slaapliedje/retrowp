@@ -6,10 +6,18 @@
 /* Case changes over a range (wp_edit_change_case, editing.h).
 
    Every mapping here keeps a character's UTF-8 length -- ASCII to ASCII,
-   Latin-1 and Greek letters two bytes to two bytes -- so a run's text can
+   Latin-1, Greek and Cyrillic letters two bytes to two bytes -- so a run's text can
    be replaced segment by segment without any byte position moving. That
    is what keeps the runs' styles: each segment is re-inserted just after
    itself (so it takes its own run's style) and the original deleted. */
+
+/* Cyrillic's letters past the 66 of Russian come in pairs, capital
+   first, except U+04C1-U+04CE (small first after U+04C0, palochka). */
+static wp_bool cyr_paired(u32 c)
+{
+    return (wp_bool)((c >= 0x460 && c <= 0x481) || (c >= 0x48A && c <= 0x4BF) ||
+                     (c >= 0x4D0 && c <= 0x52F));
+}
 
 static u32 to_upper(u32 c)
 {
@@ -21,6 +29,11 @@ static u32 to_upper(u32 c)
     if (c >= 0x3AD && c <= 0x3AF) return c - 37;                  /* epsilon, eta, iota tonos */
     if (c == 0x3CC) return 0x38C;
     if (c == 0x3CD || c == 0x3CE) return c - 63;                  /* upsilon, omega tonos */
+    if (c >= 0x430 && c <= 0x44F) return c - 32;                  /* а .. я */
+    if (c >= 0x450 && c <= 0x45F) return c - 80;                  /* ѐ .. џ */
+    if (cyr_paired(c) && (c & 1u)) return c - 1;
+    if (c >= 0x4C2 && c <= 0x4CE && !(c & 1u)) return c - 1;
+    if (c == 0x4CF) return 0x4C0;
     return c;
 }
 
@@ -33,6 +46,11 @@ static u32 to_lower(u32 c)
     if (c >= 0x388 && c <= 0x38A) return c + 37;
     if (c == 0x38C) return 0x3CC;
     if (c == 0x38E || c == 0x38F) return c + 63;
+    if (c >= 0x410 && c <= 0x42F) return c + 32;
+    if (c >= 0x400 && c <= 0x40F) return c + 80;
+    if (cyr_paired(c) && !(c & 1u)) return c + 1;
+    if (c >= 0x4C1 && c <= 0x4CD && (c & 1u)) return c + 1;
+    if (c == 0x4C0) return 0x4CF;
     return c;
 }
 

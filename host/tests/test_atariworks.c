@@ -189,13 +189,14 @@ void test_atariworks_control_t_transposes(void)
 /* Shift+Control+U, L and C over a selection, 3-26. */
 void test_atariworks_case_keys(void)
 {
-    static const char *const text[] = { "hELLO wORLD, don't 4th", "\xCE\xB1\xCE\xB2\xCF\x82 x" };
+    static const char *const text[] = { "hELLO wORLD, don't 4th", "\xCE\xB1\xCE\xB2\xCF\x82 x",
+                                        "\xD0\xBC\xD0\xB8\xD1\x80 \xD1\x91\xD0\xB6 \xD2\x91" };
     wp_document doc;
     wp_undo_journal journal;
     wp_msword_state ms;
     char out[64];
 
-    start(&doc, &journal, &ms, text, 2);
+    start(&doc, &journal, &ms, text, 3);
     ms.anchor = pos_at(0, 0);
     ms.cursor = pos_at(0, 22);
     ms.selecting = WP_TRUE;
@@ -220,6 +221,16 @@ void test_atariworks_case_keys(void)
     ASSERT_TRUE(ctl(&ms, 'U', SCTRL) == WP_MSACTION_NONE);
     para_text(&doc, 1, out);
     ASSERT_TRUE(strcmp(out, "\xCE\x91\xCE\x92\xCE\xA3 x") == 0);
+
+    /* Cyrillic: "мир ёж ґ" capitalised, then upper case. */
+    ms.anchor = pos_at(2, 0);
+    ms.cursor = pos_at(2, 14);
+    ASSERT_TRUE(ctl(&ms, 'C', SCTRL) == WP_MSACTION_NONE);
+    para_text(&doc, 2, out);
+    ASSERT_TRUE(strcmp(out, "\xD0\x9C\xD0\xB8\xD1\x80 \xD0\x81\xD0\xB6 \xD2\x90") == 0);
+    ASSERT_TRUE(ctl(&ms, 'U', SCTRL) == WP_MSACTION_NONE);
+    para_text(&doc, 2, out);
+    ASSERT_TRUE(strcmp(out, "\xD0\x9C\xD0\x98\xD0\xA0 \xD0\x81\xD0\x96 \xD2\x90") == 0);
 
     /* Nothing selected: nothing to change. */
     ms.selecting = WP_FALSE;

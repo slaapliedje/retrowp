@@ -9,6 +9,7 @@
 #include "utf8.h"
 #include "drawing.h"
 #include "ps_greek.h"
+#include "ps_script.h"
 
 typedef struct {
     wp_ps_write_fn write;
@@ -17,6 +18,7 @@ typedef struct {
     wp_bool page_open;
     i32 sent_w, sent_h;     /* the paper last asked for, twips */
     u32 rgb;                /* the colour set last, 0xRRGGBB; past 24 bits for none yet */
+    wp_bool cyr_defined;    /* /WPCyr written (ps_script.h) */
 } ps_out;
 
 static void put(ps_out *o, const char *s, u32 n)
@@ -113,7 +115,9 @@ static const char *const g_prolog[] = {
     /* Greek (ps_greek.h): Symbol, and FGI its oblique for italic. A run
        with Greek in it is an array of (string) /Face kind: kind 0 is
        shown, 3 shown bold (filled and stroked: Symbol has one weight),
-       4 shown raised (a capital's tonos, before it); 1 and 2 are an
+       4 shown raised (a capital's tonos, before it), 5 shown bold by
+       showing it twice, a little apart (/WPCyr, ps_script.h: a bitmap
+       has no outline to stroke); 1 and 2 are an
        accent centred over the letter before, raised for 2, the pen left
        where it was. a size SW: the array's width; a size SH: shows it. */
     "/RO { findfont dup length dict begin { 1 index dup /FID ne exch /UniqueID ne and"
@@ -128,7 +132,9 @@ static const char *const g_prolog[] = {
     " k 0 eq { s stringwidth pop /pw exch def s show } if\n",
     " k 3 eq { s stringwidth pop /pw exch def s false charpath currentpoint /cy exch def"
     " /cx exch def gsave fill grestore fs 0.03 mul setlinewidth stroke cx cy moveto } if"
-    " k 4 eq { 0 fs 0.18 mul rmoveto s show 0 fs -0.18 mul rmoveto } if"
+    " k 4 eq { 0 fs 0.18 mul rmoveto s show 0 fs -0.18 mul rmoveto } if\n",
+    " k 5 eq { s stringwidth pop /pw exch def currentpoint /cy exch def /cx exch def s show"
+    " cx fs 0.04 mul add cy moveto s show cx pw add cy moveto } if"
     " k 1 eq k 2 eq or { currentpoint /cy exch def /cx exch def s stringwidth pop pw add"
     " 2 div neg k 1 sub fs mul 0.18 mul rmoveto s show cx cy moveto } if } for end } bind def\n",
     /* x y w [run] size TM and x y angle ha va [run] size DTM: T and DT
@@ -139,7 +145,6 @@ static const char *const g_prolog[] = {
     "/DTM { 8 dict begin /fs exch def /a exch def /va exch def /ha exch def /an exch def"
     " /y exch def /x exch def gsave x y translate 1 -1 scale an rotate"
     " a fs SW ha mul neg va fs mul neg moveto a fs SH grestore end } bind def\n",
-    "%%EndProlog\n",
     NULL
 };
 
@@ -192,6 +197,20 @@ static void put_pchar(ps_out *o, u8 c)
     }
 }
 
+/* A character in WPEnc, else its nearest plain one, else '?'. */
+static u8 wpenc_byte(u32 cp)
+{
+    u8 c;
+    if (cp > 0xFF || (cp >= 0x80 && cp < 0xA0)) {
+        u32 k;
+        for (k = 0; k < 16 && g_extra[k] != cp; k++) {}
+        if (k < 16) return (u8)(0x80 + k);
+        c = utf8_ascii_fallback(cp);
+        return c != 0 ? c : (u8)'?';
+    }
+    return (u8)cp;
+}
+
 /* A string literal: the text's characters in WPEnc (others their
    nearest plain one), escaped. */
 static void put_pstring(ps_out *o, const u8 *utf8, u32 len)
@@ -201,18 +220,9 @@ static void put_pstring(ps_out *o, const u8 *utf8, u32 len)
     while (pos < len) {
         u32 cp = '?';
         u32 n = utf8_decode(utf8 + pos, len - pos, &cp);
-        u8 c;
         if (n == 0) { n = 1; cp = '?'; }
         pos += n;
-        if (cp > 0xFF || (cp >= 0x80 && cp < 0xA0)) {
-            u32 k;
-            for (k = 0; k < 16 && g_extra[k] != cp; k++) {}
-            if (k < 16) c = (u8)(0x80 + k);
-            else { c = utf8_ascii_fallback(cp); if (c == 0) c = '?'; }
-        } else {
-            c = (u8)cp;
-        }
-        put_pchar(o, c);
+        put_pchar(o, wpenc_byte(cp));
     }
     put(o, ")", 1);
 }
@@ -227,7 +237,9 @@ static void put_face(ps_out *o, u32 face)
     puts_(o, fname);
 }
 
-static wp_bool has_greek(const u8 *utf8, u32 len)
+/* Whether the text needs a run (the prolog's SH): Greek (Symbol) or
+   Cyrillic (/WPCyr) in it. */
+static wp_bool has_script(const u8 *utf8, u32 len)
 {
     u32 pos = 0;
     u8 sym, acc;
@@ -239,61 +251,104 @@ static wp_bool has_greek(const u8 *utf8, u32 len)
         else if (wp_ps_greek(cp, &sym, &acc)) return WP_TRUE;
         pos += n;
     }
-    return WP_FALSE;
+    return wp_ps_script_in(utf8, len);
 }
 
-/* One element of a Greek run (the prolog's SH): `n` bytes, a face, a kind. */
-static void put_elem(ps_out *o, const u8 *bytes, u32 n, wp_bool symbol, u32 face, u32 kind)
+/* /WPCyr, if this text needs it and the prolog did not have it (a mail
+   merge's record brought Cyrillic the document did not have): written
+   here, before the text, once. */
+static void put_ps(void *user, const char *s, u32 n) { put((ps_out *)user, s, n); }
+
+static void ensure_cyr(ps_out *o, const u8 *utf8, u32 len)
+{
+    if (!o->cyr_defined && wp_ps_script_in(utf8, len)) {
+        wp_ps_script_font(put_ps, o);
+        o->cyr_defined = WP_TRUE;
+    }
+}
+
+/* Which font an element of a run is in. */
+#define EL_TEXT   0u   /* the text face, `face` */
+#define EL_SYMBOL 1u   /* Symbol, or FGI for italic: Greek */
+#define EL_CYR    2u   /* /WPCyr, or /WPCyrO for italic: Cyrillic */
+
+/* One element of a run (the prolog's SH): `n` bytes, a font, a kind. */
+static void put_elem(ps_out *o, const u8 *bytes, u32 n, u32 font, u32 face, u32 kind)
 {
     char k[3];
     u32 i;
     put(o, "(", 1);
     for (i = 0; i < n; i++) put_pchar(o, bytes[i]);
     put(o, ") ", 2);
-    if (symbol) puts_(o, (face & 2u) ? "/FGI " : "/Symbol ");
+    if (font == EL_SYMBOL) puts_(o, (face & 2u) ? "/FGI " : "/Symbol ");
+    else if (font == EL_CYR) puts_(o, (face & 2u) ? "/WPCyrO " : "/WPCyr ");
     else put_face(o, face);
     k[0] = (char)('0' + kind); k[1] = ' '; k[2] = '\0';
     puts_(o, k);
 }
 
-/* The text as a Greek run's array: Latin stretches in `face`, Greek
-   letters in Symbol, each accented letter alone with its accents after
-   (before, for a capital's tonos). */
-static void put_greek_run(ps_out *o, const u8 *utf8, u32 len, u32 face)
+/* The element being gathered: bytes of one font and kind. */
+typedef struct { u8 b[32]; u32 n, font, kind; } run_elem;
+
+static void flush_elem(ps_out *o, run_elem *e, u32 face)
+{
+    if (e->n > 0) put_elem(o, e->b, e->n, e->font, face, e->kind);
+    e->n = 0;
+}
+
+static void add_byte(ps_out *o, run_elem *e, u8 c, u32 font, u32 kind, u32 face)
+{
+    if (e->n > 0 && (e->font != font || e->kind != kind || e->n == sizeof(e->b))) flush_elem(o, e, face);
+    e->font = font;
+    e->kind = kind;
+    e->b[e->n++] = c;
+}
+
+/* The text as a run's array: Latin stretches in `face`; Greek letters
+   in Symbol, each accented letter alone with its accents after (before,
+   for a capital's tonos); Cyrillic letters in /WPCyr, a Latin-shaped one
+   in `face`, an accented one alone with its accent centred over it. */
+static void put_script_run(ps_out *o, const u8 *utf8, u32 len, u32 face)
 {
     static const u8 acute = 0xB4, dieresis = 0xA8;   /* WPEnc's */
-    u8 sb[32];
-    u32 ns = 0, pos = 0, lat = 0;
-    u32 bold = (face & 1u) ? 3u : 0u;
+    run_elem e;
+    u32 pos = 0;
+    u32 bold_sym = (face & 1u) ? 3u : 0u;   /* Symbol: filled and stroked */
+    u32 bold_cyr = (face & 1u) ? 5u : 0u;   /* /WPCyr: shown twice */
 
+    e.n = 0;
+    e.font = EL_TEXT;
+    e.kind = 0;
     puts_(o, "[ ");
     while (pos < len) {
-        u32 cp = '?';
+        u32 cp = '?', latin;
         u32 n = utf8_decode(utf8 + pos, len - pos, &cp);
-        u8 sym, acc;
-        if (n == 0) n = 1;
-        if (n == 1 || !wp_ps_greek(cp, &sym, &acc)) {
-            if (ns > 0) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; lat = pos; }
-            pos += n;
-            continue;
-        }
-        if (pos > lat) { put_pstring(o, utf8 + lat, pos - lat); put(o, " ", 1); put_face(o, face); puts_(o, "0 "); }
+        u8 sym, acc, code, over;
+        if (n == 0) { n = 1; cp = '?'; }
         pos += n;
-        lat = pos;
-        if (acc == 0) {
-            if (ns == sizeof(sb)) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; }
-            sb[ns++] = sym;
+        if (n > 1 && wp_ps_greek(cp, &sym, &acc)) {
+            if (acc == 0) { add_byte(o, &e, sym, EL_SYMBOL, bold_sym, face); continue; }
+            flush_elem(o, &e, face);
+            if ((acc & WP_PSGK_CAPITAL) && (acc & WP_PSGK_ACUTE)) put_elem(o, &acute, 1, EL_TEXT, face, 4);
+            put_elem(o, &sym, 1, EL_SYMBOL, face, bold_sym);
+            if (acc & WP_PSGK_DIERESIS) put_elem(o, &dieresis, 1, EL_TEXT, face, (acc & WP_PSGK_CAPITAL) ? 2u : 1u);
+            if ((acc & WP_PSGK_ACUTE) && !(acc & WP_PSGK_CAPITAL))
+                put_elem(o, &acute, 1, EL_TEXT, face, (acc & WP_PSGK_DIERESIS) ? 2u : 1u);
             continue;
         }
-        if (ns > 0) { put_elem(o, sb, ns, WP_TRUE, face, bold); ns = 0; }
-        if ((acc & WP_PSGK_CAPITAL) && (acc & WP_PSGK_ACUTE)) put_elem(o, &acute, 1, WP_FALSE, face, 4);
-        put_elem(o, &sym, 1, WP_TRUE, face, bold);
-        if (acc & WP_PSGK_DIERESIS) put_elem(o, &dieresis, 1, WP_FALSE, face, (acc & WP_PSGK_CAPITAL) ? 2u : 1u);
-        if ((acc & WP_PSGK_ACUTE) && !(acc & WP_PSGK_CAPITAL))
-            put_elem(o, &acute, 1, WP_FALSE, face, (acc & WP_PSGK_DIERESIS) ? 2u : 1u);
+        if (n > 1 && wp_ps_script(cp, &code, &over, &latin)) {
+            if (over != 0) flush_elem(o, &e, face);   /* the accent centres over this letter alone */
+            if (code != 0) add_byte(o, &e, code, EL_CYR, bold_cyr, face);
+            else add_byte(o, &e, wpenc_byte(latin), EL_TEXT, 0, face);
+            if (over != 0) {
+                flush_elem(o, &e, face);
+                put_elem(o, &over, 1, EL_CYR, face, 1);
+            }
+            continue;
+        }
+        add_byte(o, &e, wpenc_byte(cp), EL_TEXT, 0, face);
     }
-    if (ns > 0) put_elem(o, sb, ns, WP_TRUE, face, bold);
-    else if (pos > lat) { put_pstring(o, utf8 + lat, pos - lat); put(o, " ", 1); put_face(o, face); puts_(o, "0 "); }
+    flush_elem(o, &e, face);
     puts_(o, "] ");
 }
 
@@ -309,10 +364,11 @@ static void ps_text(void *user, const wp_document *doc, const wp_char_style *cs,
     u32 face = face_of(doc, cs);
 
     if (w <= 0 || len == 0) return;   /* nothing to show; a zero scale would be singular */
+    ensure_cyr(o, utf8, len);
     put_rgb(o, cs != NULL ? cs->color_r : 0, cs != NULL ? cs->color_g : 0, cs != NULL ? cs->color_b : 0);
     putn(o, x); putn(o, y); putn(o, w);
-    if (has_greek(utf8, len)) {
-        put_greek_run(o, utf8, len, face);
+    if (has_script(utf8, len)) {
+        put_script_run(o, utf8, len, face);
         putn(o, size);
         puts_(o, "TM\n");
     } else {
@@ -415,12 +471,13 @@ static void ps_dtext(void *user, i32 x, i32 y, i32 height, u16 angle, u8 align, 
     if (height <= 0 || len == 0) return;
     if (style & WP_STYLE_BOLD) face += 1;
     if (style & WP_STYLE_ITALIC) face += 2;
+    ensure_cyr(o, utf8, len);
     put_rgb(o, r, g, b);
     putn(o, x); putn(o, y); putn(o, (i32)deg);
     puts_(o, (align & WP_DRAW_TEXT_CENTER) ? "0.5 " : (align & WP_DRAW_TEXT_RIGHT) ? "1 " : "0 ");
     puts_(o, (align & WP_DRAW_TEXT_TOP) ? "-0.75 " : (align & WP_DRAW_TEXT_BOTTOM) ? "0.22 " : "0 ");
-    if (has_greek(utf8, len)) {
-        put_greek_run(o, utf8, len, face);
+    if (has_script(utf8, len)) {
+        put_script_run(o, utf8, len, face);
         putn(o, height);
         puts_(o, "DTM\n");
     } else {
@@ -472,7 +529,7 @@ static wp_status ps_end_page(void *user)
 
 static i32 tenths(i32 twips) { return twips / 2; }
 
-wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides)
+wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides, const wp_document *doc)
 {
     u32 k;
 
@@ -483,6 +540,15 @@ wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides)
     g_ps.rgb = 0x1000000L;
     g_ps_pages = 0;
     for (k = 0; g_prolog[k] != NULL; k++) puts_(&g_ps, g_prolog[k]);
+    /* /WPCyr in the prolog when the document has Cyrillic anywhere in
+       its text (its string pool, headers and all), so a spooler that
+       prints pages apart (CUPS) finds it; ensure_cyr writes it later
+       for text it did not see. */
+    if (doc != NULL && wp_ps_script_in(doc->strings.bytes, doc->strings.length)) {
+        wp_ps_script_font(put_ps, &g_ps);
+        g_ps.cyr_defined = WP_TRUE;
+    }
+    puts_(&g_ps, "%%EndProlog\n");
     if (sides == 1) puts_(&g_ps, "false DPX\n");
     else if (sides == 2) puts_(&g_ps, "true DPX\n");
     return g_ps.st;
@@ -525,7 +591,7 @@ wp_status wp_ps_print(wp_document *doc, wp_ps_write_fn write, void *user, u8 sid
     wp_status st, end;
 
     if (pages_out != NULL) *pages_out = 0;
-    st = wp_ps_begin(write, user, sides);
+    st = wp_ps_begin(write, user, sides, doc);
     if (st == WP_OK) st = wp_ps_document(doc, NULL);
     end = wp_ps_end(pages_out);
     return st == WP_OK ? end : st;

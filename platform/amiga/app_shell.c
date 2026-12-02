@@ -2017,13 +2017,14 @@ static wp_bool amiga_drag_select(Object *obj, i32 x, i32 y)
 
 static void amiga_update_bars(void);
 
-/* The Greek keyboard's chords (keymap.h): Alt+Right Shift for Greek,
-   Alt+Left Shift for Latin, MS-DOS's KEYB GK chords -- the Amiga has no
-   Greek keymap of its own to borrow them from. The shift and Alt keys
+/* The script keyboard's chords (keymap.h): Alt+Right Shift for the
+   chosen script, Alt+Left Shift for Latin, MS-DOS's KEYB GK and RU
+   chords -- the Amiga has no Greek or Russian keymap of its own to
+   borrow them from. The shift and Alt keys
    arrive as raw keys of their own (0x60 Left Shift, 0x61 Right Shift,
    0x64/0x65 Alt; IECODE_UP_PREFIX on release), so the state is the
    qualifier with the key itself applied. WP_TRUE when it switched. */
-static wp_bool amiga_greek_chord(const struct IntuiMessage *imsg)
+static wp_bool amiga_kbd_chord(const struct IntuiMessage *imsg)
 {
     static u8 last = 0;
     UWORD q = imsg->Qualifier;
@@ -2043,10 +2044,10 @@ static wp_bool amiga_greek_chord(const struct IntuiMessage *imsg)
         return WP_FALSE;
     }
     now = up ? (u8)(now & ~bit) : (u8)(now | bit);
-    to = wp_keymap_greek_chord(&last, now);
-    if ((to == WP_CHORD_TO_GREEK && !g_ctx.greek.on) ||
-        (to == WP_CHORD_TO_LATIN && g_ctx.greek.on)) {
-        invoke_action(WP_ACT_TOOLS_GREEK);
+    to = wp_keymap_kbd_chord(&last, now);
+    if ((to == WP_CHORD_TO_SCRIPT && !g_ctx.kbd.on) ||
+        (to == WP_CHORD_TO_LATIN && g_ctx.kbd.on)) {
+        invoke_action(WP_ACT_TOOLS_KBD_SWITCH);
         return WP_TRUE;
     }
     return WP_FALSE;
@@ -2101,7 +2102,7 @@ static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_Hand
     }
     if (msg->imsg->Class != IDCMP_RAWKEY) return 0;
 
-    if (amiga_greek_chord(msg->imsg)) {
+    if (amiga_kbd_chord(msg->imsg)) {
         MUI_Redraw(obj, MADF_DRAWOBJECT);
         return MUI_EventHandlerRC_Eat;
     }

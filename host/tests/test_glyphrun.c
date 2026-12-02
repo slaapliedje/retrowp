@@ -66,3 +66,51 @@ void test_glyphrun_prop_run_width(void)
     face.prop = WP_TRUE;
     ASSERT_EQ_U32((u32)rp_glyphrun_text(NULL, &face, 0, 0, text, sizeof(text), 0, 0, 0), 17);
 }
+
+/* Cyrillic (M26 T26.1): every letter of U+0400-045F and Ґ ґ is drawn,
+   a Latin lookalike by the face (А as 'A', у as 'y'), the rest by a
+   glyph, an accented one by its letter and an overlay (Й, ё, ї); Latin
+   and the letters past the block stay the face's; Greek is unchanged. */
+void test_glyphrun_cyrillic_coverage(void)
+{
+    static const u8 text[] = { 0xD0, 0x90, 0xD1, 0x8F };   /* "Ая" */
+    rp_glyphrun_face face;
+    const rp_gk_char *e;
+    u32 cp;
+
+    for (cp = 0x0400; cp <= 0x045F; cp++) {
+        e = rp_gk_find(cp);
+        ASSERT_TRUE(e != NULL);
+        ASSERT_TRUE(e->glyph != 0 || e->base != 0);
+    }
+    ASSERT_TRUE(rp_gk_find(0x0490) != NULL && rp_gk_find(0x0491) != NULL);
+    e = rp_gk_find(0x0410);
+    ASSERT_EQ_U32(e->base, 'A');
+    ASSERT_EQ_U32((u32)e->glyph, 0);
+    ASSERT_EQ_U32(rp_gk_find(0x0443)->base, 'y');
+    ASSERT_TRUE(rp_gk_find(0x0411)->glyph != 0);                 /* Б */
+    ASSERT_TRUE(rp_gk_find(0x0419)->glyph == rp_gk_find(0x0418)->glyph &&
+                rp_gk_find(0x0419)->over != 0);                  /* Й is И, a breve over it */
+    ASSERT_EQ_U32(rp_gk_find(0x0451)->base, 'e');
+    ASSERT_TRUE(rp_gk_find(0x0451)->over != 0);                  /* ё */
+    ASSERT_TRUE(rp_gk_find(0x0413)->glyph == rp_gk_find(0x0393)->glyph);   /* Г is Gamma */
+    ASSERT_TRUE(rp_gk_find('A') == NULL);
+    ASSERT_TRUE(rp_gk_find(0x00E9) == NULL);
+    ASSERT_TRUE(rp_gk_find(0x0460) == NULL);
+    ASSERT_TRUE(rp_gk_find(0x0492) == NULL);
+    ASSERT_TRUE(rp_gk_find(0x03B1) != NULL && rp_gk_find(0x2126) != NULL);
+
+    face.text = fixed_text;
+    face.native = ascii_native;
+    face.ctx = NULL;
+    face.cellh = 16;
+    face.cap = 0;
+    face.glyph_dy = 0;
+    face.thin = WP_FALSE;
+    face.prop = WP_FALSE;
+    face.style = 0;
+    ASSERT_TRUE(rp_glyphrun_needed(text, sizeof(text)));
+    ASSERT_TRUE(rp_glyphrun_needed(text, 2));                    /* even А: glyphrun makes it 'A' */
+    ASSERT_TRUE(!rp_glyphrun_needed((const u8 *)"Ab", 2));
+    ASSERT_EQ_U32((u32)rp_glyphrun_text(NULL, &face, 0, 0, text, sizeof(text), 0, 0, 0), 13);
+}
