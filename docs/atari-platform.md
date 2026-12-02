@@ -429,6 +429,23 @@ rest. Seen on TOS 1.04 in ST High and Medium (host/tests/fixtures/
 sample_greek.docx through the gateway), at 10, 20 and 36 point, bold,
 italic and underlined.
 
+**Japanese** (M27 T27.1, 2026-12-02). Kana, Kanji and the CJK
+punctuation are two cells wide and drawn from `WPCJK.FNT` (retroplat
+`include/wideglyph.h`), JIS X 0208 at 16x16 from the public-domain
+Shinonome font: 216 KB, too much to keep, so a glyph is read when drawn
+and kept in a cache of 512 (about 19 KB; 256 or 128 when memory is
+short), allocated the first time Japanese is drawn. `atari_text_run`
+gathers a run of them into one bitmap and one `plat_draw_mono`: a raster
+copy each made a screen of Japanese slow to repaint. Which characters
+are wide is Unicode's East Asian Width, compiled in (`utf8_east_asian_wide`),
+so a document lays out the same with or without the file; without it each
+is an empty box. In ST High the glyphs are the font's 16 rows; in Medium,
+whose pixels are twice as tall as wide, their rows are taken in pairs, 16
+columns by 8, which keeps them square: kana read well there, dense Kanji
+less so, and High is the mode for Japanese. Seen on TOS 1.04 in both
+(JAPAN.TXT: kana, Kanji, 。「」, fullwidth Latin and digits beside Latin,
+Greek and Cyrillic). The file is found as the dictionary is, below.
+
 **Greek on GDOS's printer** (M24 T24.3, 2026-11-27). File > Print on
 GDOS draws through the same `atari_text_run`, so the same glyphs go to
 paper, with two differences. They are sized to the printer's face, not
@@ -2798,7 +2815,10 @@ failed, and every file selector opened on a drive that is not there.
   picture cache (`WPIMG###.TMP`) live there. For an install from
   before, the configuration and dictionary are still read from `C:\`
   when there is a C: (`Drvmap`) and none beside the program; anything
-  written goes beside the program.
+  written goes beside the program. `WPCJK.FNT`, the Japanese drawings
+  (216 KB), is looked for the same way, or in Settings' dictionary
+  folder (`datadir=`): beside a 485 KB RETROWP.PRG it all but fills a
+  720 KB floppy, so on a floppy machine it may live on a second disk.
 - **The clipboard** follows the Compendium's protocol: the AES's
   directory from `scrp_read` (a trailing backslash added if a program
   left it off); if there is none, or it is not there, `\CLIPBRD\` is

@@ -550,6 +550,11 @@ void test_llm_gateway_grammar_rewrite_style(void);
 void test_glyphrun_prop_advance_is_ink(void);
 void test_glyphrun_prop_run_width(void);
 void test_glyphrun_cyrillic_coverage(void);
+void test_wide_is_east_asian_width(void);
+void test_wide_rows_from_file(void);
+void test_wide_cache_evicts_correctly(void);
+void test_wide_run_width(void);
+void test_wide_draws_the_glyph(void);
 
 void test_papermetrics_widths(void);
 void test_papermetrics_layout_and_config(void);
@@ -666,6 +671,10 @@ void test_layout_geometry_fragments_caret_and_clicks_agree_on_tabs(void);
 void test_layout_geometry_styles_with_different_tabs_stay_apart(void);
 void test_layout_geometry_page_break_before_starts_a_page(void);
 void test_layout_single_word_wider_than_column_overflows(void);
+void test_layout_japanese_breaks_between_characters(void);
+void test_layout_japanese_kinsoku(void);
+void test_layout_japanese_with_latin_and_spaces(void);
+void test_layout_japanese_long_paragraph_whole(void);
 void test_layout_failed_relayout_stays_dirty(void);
 void test_pageview_short_news_once_per_shortage(void);
 void test_layout_empty_paragraph_gets_one_zero_width_line(void);
@@ -1451,6 +1460,11 @@ static const test_case g_cases[] = {
     { "glyphrun_prop_advance_is_ink", test_glyphrun_prop_advance_is_ink },
     { "glyphrun_prop_run_width", test_glyphrun_prop_run_width },
     { "glyphrun_cyrillic_coverage", test_glyphrun_cyrillic_coverage },
+    { "wide_is_east_asian_width", test_wide_is_east_asian_width },
+    { "wide_rows_from_file", test_wide_rows_from_file },
+    { "wide_cache_evicts_correctly", test_wide_cache_evicts_correctly },
+    { "wide_run_width", test_wide_run_width },
+    { "wide_draws_the_glyph", test_wide_draws_the_glyph },
     { "papermetrics_widths", test_papermetrics_widths },
     { "papermetrics_layout_and_config", test_papermetrics_layout_and_config },
     { "actions_envelope", test_actions_envelope },
@@ -1560,6 +1574,10 @@ static const test_case g_cases[] = {
     { "layout_geometry_styles_with_different_tabs_stay_apart", test_layout_geometry_styles_with_different_tabs_stay_apart },
     { "layout_geometry_page_break_before_starts_a_page", test_layout_geometry_page_break_before_starts_a_page },
     { "layout_single_word_wider_than_column_overflows", test_layout_single_word_wider_than_column_overflows },
+    { "layout_japanese_breaks_between_characters", test_layout_japanese_breaks_between_characters },
+    { "layout_japanese_kinsoku", test_layout_japanese_kinsoku },
+    { "layout_japanese_with_latin_and_spaces", test_layout_japanese_with_latin_and_spaces },
+    { "layout_japanese_long_paragraph_whole", test_layout_japanese_long_paragraph_whole },
     { "layout_failed_relayout_stays_dirty", test_layout_failed_relayout_stays_dirty },
     { "pageview_short_news_once_per_shortage", test_pageview_short_news_once_per_shortage },
     { "layout_empty_paragraph_gets_one_zero_width_line", test_layout_empty_paragraph_gets_one_zero_width_line },

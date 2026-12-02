@@ -60,6 +60,13 @@ for t in $want; do
         cp clipart/*.WMF clipart/CLIPART.TXT "$stage/CLIPART/"
         cp clipart/README.txt "$stage/CLIPART/README.TXT"
     fi
+    # The Japanese characters' drawings (retroplat include/wideglyph.h),
+    # beside the program where the bitmap screens look for them; DOS
+    # draws Japanese another way (M27 T27.5), gem4xe not at all.
+    case "$t" in
+    atari|amiga|mac)
+        python3 "${RETROPLAT:-$ROOT/../retroplat}/tools/make_wide_font.py" "$stage/WPCJK.FNT" >/dev/null ;;
+    esac
     if [ -f "dist/$t/README.txt" ]; then
         cp "dist/$t/README.txt" "$stage/README.txt"
     else

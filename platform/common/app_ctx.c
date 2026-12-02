@@ -41,6 +41,7 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->recovery_default = NULL;
     ctx->offload_default = NULL;
     ctx->clipart_default = NULL;
+    ctx->cjk_font_default = NULL;
     ctx->machine_default = NULL;
     ctx->settings_changed = NULL;
     ctx->path_sep = '\\';

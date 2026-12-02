@@ -4,6 +4,7 @@
 #include "layout.h"
 #include "platform.h"
 #include "utf8.h"
+#include "cjkbreak.h"
 #include "growth_internal.h"
 
 #define FONT_CACHE_SIZE 8
@@ -137,6 +138,8 @@ typedef struct {
     i32 width;
     i32 ascent;   /* above the baseline */
     i32 below;    /* below it: descent and leading */
+    u8  breakable; /* a word with a wide character: a line may break inside
+                      it (cjkbreak.h), so it is split where it does not fit */
 } token_t;
 
 #define MAX_TOKENS 512
@@ -146,6 +149,20 @@ static u8 byte_class(u8 c)
     if (c == ' ') return TOK_SPACE;
     if (c == '\t') return TOK_TAB;
     return TOK_WORD;
+}
+
+/* Whether bytes hold a wide character (utf8.h): kana, Kanji ... */
+static u8 has_wide(const u8 *bytes, u32 len)
+{
+    u32 pos = 0;
+
+    while (pos < len) {
+        u32 cp, n = utf8_decode(bytes + pos, len - pos, &cp);
+        if (n == 0) { pos++; continue; }
+        if (utf8_east_asian_wide(cp)) return 1;
+        pos += n;
+    }
+    return 0;
 }
 
 /* Tokenizes para's concatenated text into word/space/tab tokens (see
@@ -205,6 +222,7 @@ static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
                continuing the same class the previous run ended with --
                exactly the cross-run merge case. Tabs never merge. */
             if (count > 0 && seg_kind != TOK_TAB && tokens[count - 1].kind == seg_kind) {
+                if (seg_kind == TOK_WORD) tokens[count - 1].breakable |= has_wide(bytes + seg_start, offset - seg_start);
                 tokens[count - 1].end_run = r_idx;
                 tokens[count - 1].end_offset = offset;
                 tokens[count - 1].width += width;
@@ -219,6 +237,7 @@ static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
                 tokens[count].width = width;
                 tokens[count].ascent = asc;
                 tokens[count].below = below;
+                tokens[count].breakable = (u8)(seg_kind == TOK_WORD ? has_wide(bytes + seg_start, offset - seg_start) : 0);
                 count++;
             }
         }
@@ -419,6 +438,50 @@ void wp_paragraph_layout_free(wp_paragraph *para)
     para->layout = NULL;
 }
 
+/* Where a breakable word t (a run of Japanese, say) splits: the last
+   place inside it a line may break (cjkbreak.h) with the part before it
+   no wider than room, at *run_out and *off_out, that part's width in *w_out.
+   With force, when nothing fits, the first place it may break at all,
+   so an empty line takes at least that much rather than nothing. WP_FALSE
+   when there is no such place: it is one unbreakable piece. Widths are
+   the characters' own, summed. */
+static wp_bool split_word(wp_document *doc, const wp_paragraph *para, font_cache *cache,
+                          const token_t *t, i32 room, wp_bool force,
+                          u32 *run_out, u32 *off_out, i32 *w_out)
+{
+    u32 r, prev = 0;
+    i32 sum = 0;
+    wp_bool have_prev = WP_FALSE, found = WP_FALSE;
+
+    for (r = t->start_run; r <= t->end_run && r < para->run_count; r++) {
+        const wp_run *run = &para->runs[r];
+        const u8 *bytes = run->text.length > 0 ? wp_strpool_get(&doc->strings, run->text) : NULL;
+        u32 o = r == t->start_run ? t->start_offset : 0;
+        u32 end = r == t->end_run ? t->end_offset : run->text.length;
+
+        while (bytes != NULL && o < end) {
+            u32 cp, n = utf8_decode(bytes + o, end - o, &cp);
+            i32 cw = 0, a, b;
+            if (n == 0) { n = 1; cp = bytes[o]; }
+            if (have_prev && wp_cjk_break_between(prev, cp)) {
+                if (sum <= room || (force && !found)) {
+                    *run_out = r;
+                    *off_out = o;
+                    *w_out = sum;
+                    found = WP_TRUE;
+                }
+                if (sum > room) return found;
+            }
+            if (measure_and_height(cache, doc, run->style, bytes + o, n, &cw, &a, &b) != WP_OK) return found;
+            sum += cw;
+            prev = cp;
+            have_prev = WP_TRUE;
+            o += n;
+        }
+    }
+    return found;
+}
+
 static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content_width_twips)
 {
     wp_paragraph_layout *layout;
@@ -550,6 +613,61 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
             i32 at = line_x0(&g, is_first_line) +
                      (have_line_content ? line_width + pending_space_width : 0);
             t->width = wp_tab_next_stop(g.pstyle, at, NULL) - at;
+        }
+
+        /* Japanese has no spaces to break at: a word holding wide text
+           that does not fit is split where a line may break inside it,
+           the part that fits ending this line and the rest taken again
+           for the next. With nowhere it fits, the line ends before it
+           and it is tried on an empty line. */
+        if (t->breakable && (have_line_content ? line_width + pending_space_width : 0) + t->width > available) {
+            i32 used = have_line_content ? line_width + pending_space_width : 0;
+            u32 sr = 0, so = 0;
+            i32 sw = 0;
+            if (split_word(doc, para, &cache, t, available - used, (wp_bool)!have_line_content, &sr, &so, &sw)) {
+                i32 rest = t->width - sw;
+                if (!have_line_content) {
+                    line_first_tok = i;
+                    line_ascent = t->ascent;
+                    line_below = t->below;
+                } else {
+                    if (t->ascent > line_ascent) line_ascent = t->ascent;
+                    if (t->below > line_below) line_below = t->below;
+                }
+                t->width = sw;
+                st = emit_line(layout, tokens[line_first_tok].start_run, tokens[line_first_tok].start_offset,
+                                sr, so, used + sw, line_ascent, line_below);
+                if (st == WP_OK) {
+                    st = resolve_line_tabs(layout, &layout->lines[layout->line_count - 1], &g,
+                                           tokens, line_first_tok, i, is_first_line);
+                }
+                if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
+                is_first_line = WP_FALSE;
+                have_line_content = WP_FALSE;
+                pending_space_width = 0;
+                t->start_run = sr;
+                t->start_offset = so;
+                t->width = rest > 0 ? rest : 0;
+                i--;                      /* the rest, on the next line */
+                continue;
+            }
+            if (have_line_content) {
+                st = emit_line(layout, tokens[line_first_tok].start_run, tokens[line_first_tok].start_offset,
+                                tokens[line_last_tok].end_run, tokens[line_last_tok].end_offset,
+                                line_width, line_ascent, line_below);
+                if (st == WP_OK) {
+                    st = resolve_line_tabs(layout, &layout->lines[layout->line_count - 1], &g,
+                                           tokens, line_first_tok, line_last_tok, is_first_line);
+                }
+                if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
+                is_first_line = WP_FALSE;
+                have_line_content = WP_FALSE;
+                pending_space_width = 0;
+                i--;                      /* this word, on an empty line */
+                continue;
+            }
+            /* An empty line and nowhere to break: it overflows, as a long
+               word does. */
         }
 
         if (!have_line_content) {

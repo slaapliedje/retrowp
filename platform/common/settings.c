@@ -8,6 +8,7 @@
 #include "config.h"
 #include "recovery.h"
 #include "offload.h"
+#include "wideglyph.h"
 
 void wp_settings_defaults(wp_settings *s)
 {
@@ -25,6 +26,10 @@ void wp_settings_defaults(wp_settings *s)
 /* The clipart folder in the data folder (one program, one of these). */
 static char g_clipart[WP_SETTINGS_TEXT + 16];
 
+/* WPCJK.FNT's path as retroplat last had it: told again only when it
+   changes, since telling it closes the file and empties its cache. */
+static char g_cjk_font[WP_SETTINGS_TEXT + 16];
+
 void wp_settings_apply(wp_app_ctx *ctx)
 {
     ctx->recovery_path = ctx->settings.recovery[0] != '\0' ? ctx->settings.recovery
@@ -41,6 +46,22 @@ void wp_settings_apply(wp_app_ctx *ctx)
         name[8] = '\0';
         ctx->clipart_dir = wp_settings_data_file(ctx, name, g_clipart, (u32)sizeof(g_clipart))
                                ? g_clipart : ctx->clipart_default;
+    }
+    {
+        char font[sizeof(g_cjk_font)];
+
+        /* The Japanese characters' drawings, beside the dictionary. */
+        if (!wp_settings_data_file(ctx, "WPCJK.FNT", font, (u32)sizeof(font))) {
+            const char *d = ctx->cjk_font_default != NULL ? ctx->cjk_font_default : "";
+            u32 n = (u32)strlen(d);
+            if (n >= sizeof(font)) n = 0;
+            memcpy(font, d, n);
+            font[n] = '\0';
+        }
+        if (strcmp(font, g_cjk_font) != 0) {
+            memcpy(g_cjk_font, font, sizeof(g_cjk_font));
+            rp_wide_set_file(g_cjk_font);
+        }
     }
 }
 

@@ -532,11 +532,13 @@ there the next time; Cancel changes nothing.
 RetroWP keeps every letter as Unicode, so a document can hold
 any script; what each machine needs as well is a keyboard to
 type it, letters to show it and a way to print it. Greek and
-Cyrillic (Russian, Ukrainian, Belarusian) have all three. More
-are to come, each with its own page here.
+Cyrillic (Russian, Ukrainian, Belarusian) have all three.
+Japanese shows on the ST, Amiga and Mac so far. More are to
+come, each with its own page here.
 
 {Greek|Greek}
 {Cyrillic|Cyrillic}
+{Japanese|Japanese}
 
 Tools > Keyboard chooses the keyboard to type with: Latin (the
 machine's own), Greek, Russian or Ukrainian. The status line
@@ -608,6 +610,28 @@ Ukrainian has its own letters on the same keys: s types i,
 
 The letters follow the machine's own keyboard by what each key
 types, so on a German keyboard Y and Z trade places.
+
+{Back to Multilingual Support|Languages}
+@endnode
+
+@node Japanese "Japanese"
+Japanese documents -- kana, Kanji and the punctuation between
+them -- show on the ST, the Amiga and the Mac, drawn from the
+file WPCJK.FNT that comes with RetroWP. Keep it beside the
+program, or in Settings' dictionary folder. Without it each
+Japanese character shows as an empty box, in its place.
+
+Each character is two letters wide. On the ST, High resolution
+shows them best. In Medium resolution, as on most Amiga
+screens, they are drawn half as tall, which keeps them square
+on those screens, but complex Kanji are harder to read.
+
+Lines break between Japanese characters, but never put a full
+stop, a comma, a closing bracket or a small kana at the start
+of a line, nor an opening bracket at its end.
+
+Typing Japanese, printing it, and showing it on DOS are still
+to come.
 
 {Back to Multilingual Support|Languages}
 @endnode

@@ -4,8 +4,8 @@ RetroWP's document model is Unicode: every run is UTF-8, so a document can
 hold any script. What a script needs beyond that is a way in and a way out
 on each machine: a keyboard to type it, letters to draw it on the screen,
 a way to print it, and file formats that keep it. Greek (M24) was the first
-script with all of them and Cyrillic (M26) the second; this page is where
-each new one is recorded.
+script with all of them and Cyrillic (M26) the second; Japanese (M27) is
+under way. This page is where each new one is recorded.
 
 The user's direction (2026-11-30): Greek is the pilot, and the machinery
 should not be Greek-shaped. Someone may want to write in Cuneiform.
@@ -21,7 +21,8 @@ copy and what to generalise.
 | Case | `engine/src/editcase.c` (Atari Works' case keys) | maps must keep the UTF-8 length; a script without case needs nothing; Cyrillic's added (M26) |
 | Sentences | `wp_pos_sentence_forward` (`engine/src/motion.c`) ends on `.` `!` `?` `...` and U+037E | the Greek keyboard types `;` U+003B for the question mark, which does not end a sentence |
 | Words | `wp_wordclass_of`: every codepoint from 128 up is a letter | right for alphabets; a script without spaces between words needs more |
-| Screen, ST/Amiga/Mac | glyphs drawn by RetroWP (retroplat `tools/greek_glyphs.txt` into `src/script_glyphs.c`, drawn through `glyphrun.h`) | done for Cyrillic (M26 T26.1): a second drawing file and map in `tools/make_script_glyphs.py`, no code; [atari-platform.md](atari-platform.md), "Greek" |
+| Lines | `linebreak.c` breaks at blanks | text without spaces breaks between wide characters by `engine/src/cjkbreak.c`'s kinsoku rules (M27) |
+| Screen, ST/Amiga/Mac | glyphs drawn by RetroWP (retroplat `tools/greek_glyphs.txt` into `src/script_glyphs.c`, drawn through `glyphrun.h`) | done for Cyrillic (M26 T26.1): a second drawing file and map in `tools/make_script_glyphs.py`, no code; a script of thousands of characters is a file read through a cache, `WPCJK.FNT` (retroplat `wideglyph.h`, M27); [atari-platform.md](atari-platform.md), "Greek", "Japanese" |
 | Screen, DOS | code page 737, loaded while Greek is shown | Cyrillic is 866 (M26 T26.2), a second drawing file and `PAGES` entry in retroplat's `tools/make_dos_codepages.py`; [dos-platform.md](dos-platform.md), "Greek on the screen" |
 | Printing | PostScript names (`engine/src/ps_greek.c`), the printers' Greek sets | Cyrillic has no PostScript face: `engine/src/ps_script.c` makes a Type 3 font, /WPCyr, from the screen drawings (M26 T26.4); Epson PC866 and PCL ISO 8859-5 as Greek's sets are switched; [formats/prn.md](formats/prn.md), "Greek"; [formats/pdf.md](formats/pdf.md) |
 | Files | RTF `\u`, ODT and Word (.docx, through the gateway) carry it; plain text in Cyrillic's three old sets is recognised (M26 T26.5) | [formats/docx.md](formats/docx.md), "Unicode, Greek and the Symbol font" |
@@ -139,4 +140,64 @@ Code page 866, loaded as 737 is ([dos-platform.md](dos-platform.md)).
 One page is loaded at a time, so a frame counts the characters each page
 would show and loads the one with the most. 866 has neither І і nor Ґ ґ:
 І і show as the ROM's I i, and ґ as г, as 866's own users wrote it.
+
+## Japanese
+
+Goal of M27 (docs/milestones.md): a Japanese document -- kana, Kanji and
+the punctuation between them -- shown, typed, printed and saved on every
+machine. What makes it unlike the alphabets is its size: JIS X 0208's
+6,355 Kanji and the rest are far more than a 1 MB machine can keep, and
+its characters are two cells wide, with no spaces between words.
+
+### On the screen (M27 T27.1)
+
+**The drawings** are Shinonome 16 (public domain; retroplat
+`tools/fonts/SHINONOME.txt`), converted by retroplat's
+`tools/make_wide_font.py` into `WPCJK.FNT`: 6,652 glyphs (177 kana,
+6,356 Kanji and the CJK punctuation and fullwidth forms), 216 KB,
+big-endian, keyed by Unicode through a page directory. JIS's Greek,
+Cyrillic and Latin-1 are left out: they are narrow and drawn as they
+always were.
+
+**What is wide** is Unicode's East Asian Width (Wide or Fullwidth) over
+the CJK blocks, compiled into retroplat's `utf8_east_asian_wide`; the
+layout, the paper metrics (an em) and the backends all ask it. It does
+not depend on the file, so a document lays out the same with or without
+it, and a wide character the file lacks -- Hangul, a Chinese-only
+ideograph, everything when there is no file -- is an empty box of the
+same width. The symbols Unicode calls Ambiguous (※ ★ → ○) stay narrow.
+
+**The cache.** A glyph is read from the file when drawn and kept: 512
+glyphs, 8-way (about 19 KB, or 256 or 128 when memory is short), with
+the 3 KB page directory, all allocated the first time a wide character
+is drawn and never before. A run of wide characters is drawn as one
+bitmap, one `plat_draw_mono`.
+
+**Sizes.** On square pixels a wide character fills the line's cell: the
+16 rows on the ST's High resolution and the Mac. Where pixels are twice
+as tall as wide -- the ST's Medium, an Amiga hires screen without
+interlace -- its rows are taken in pairs, 16 columns by 8, which looks
+square there: kana read well, dense Kanji are cramped. The ST's High
+resolution is the mode for Japanese.
+
+**Where the file is**: as the spelling dictionary is -- Settings'
+dictionary folder (`datadir=`), else beside the program (`PROGDIR:` on the
+Amiga, the application's folder on the Mac). The release archives for the
+ST, the Amiga and the Mac carry it. DOS draws Japanese another way (T27.5).
+
+Seen on screen (2026-12-02), JAPAN.TXT with kana, Kanji, 。「」, fullwidth
+Latin and digits beside Latin, Greek and Cyrillic: the ST under TOS 1.04
+in High and Medium, the Amiga on Kickstart 3.1, the Mac on the Performa
+ROM.
+
+### Lines (M27 T27.2, begun)
+
+`linebreak.c` keeps a run of wide text as one word, so a paragraph of any
+length stays within the 512 words a paragraph may have; when it does not
+fit, it is split at the last place a line may break that fits, and the
+rest taken for the next line. Between two characters of which either is
+wide a line may break, except where `cjkbreak.c`'s kinsoku rules forbid
+it: no line starts with a closing bracket, a stop or comma, a small kana,
+ー or an iteration mark, and none ends with an opening bracket. Latin
+inside Japanese stays whole, and a space breaks as it always did.
 

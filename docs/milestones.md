@@ -3672,6 +3672,106 @@ Macedonian) and U+0490/0491 (Ґ ґ). Already there: the model is Unicode; code p
       from Word 2021 itself has not been tried; pdftotext runs one-letter
       words together (the PDF draws them right).
 
+
+## M27 — Japanese
+Goal: a Japanese document -- kana, Kanji and the punctuation between them -- is
+shown, typed, printed and saved on every machine, as M24 and M26 did for Greek and
+Cyrillic. The user (2026-12-01): kana and Kanji after Cyrillic.
+
+What makes it unlike the alphabets. JIS X 0208's 6,355 Kanji and 524 other
+characters are 220 KB as 16x16 bitmaps, far past what the 1MB ST can keep (the
+Mega STE smoke is within a few hundred bytes of its 8 KB line), so the drawings
+are a file on disk read through a small cache, allocated only when Japanese is on
+the screen. The characters are two cells wide. There are no spaces between words.
+Typing is romaji into kana, then a dictionary for kana into Kanji.
+
+The drawings: Shinonome 16 (efont, 2000-2004), JIS X 0208 at 16x16, one-pixel
+strokes; public domain by its LICENSE (the authors waive their rights; free to
+modify, convert, embed and redistribute), its symbols partly from X11's jiskan16,
+also public domain. Its 12-dot cut is there for smaller cells.
+
+A character's width never depends on the file: every codepoint Unicode's East
+Asian Width calls Wide or Fullwidth is two cells, drawn from the file when it is
+there and as an empty box when it is not (Hangul and Chinese-only ideographs too,
+until something draws them). So a document lays out the same with or without the
+file, and the layout code knows nothing about it.
+
+- [x] T27.1 Japanese on the bitmap screens (ST, Amiga, Mac).
+      AC: retroplat tools/make_wide_font.py turns Shinonome's BDF into WPCJK.FNT
+      (big-endian, keyed by Unicode, only East-Asian-Wide characters: JIS's Greek,
+      Cyrillic and Latin-1 stay the narrow ones RetroWP draws already); the
+      backends draw a wide character from it at the face's scale, through
+      glyphrun and the ST's own walker; the file is found as WPSPELL.DIC is
+      (datadir=, else beside the program); missing, a box of the same width.
+      Memory: nothing allocated until a wide character is drawn; the 1MB smoke
+      unchanged. Seen on screen: kana, Kanji and 。「」 in a document on the ST
+      (high and medium), the Amiga and the Mac.
+      Done (2026-12-02). retroplat: tools/fonts/shnmk16.bdf.gz (Shinonome 16,
+      public domain; SHINONOME.txt), tools/make_wide_font.py -> WPCJK.FNT
+      (6,652 glyphs: 177 kana, 6,356 Kanji; 216 KB; both the JIS and cp932
+      codepoints of a JIS code, wide ones only); src/wideglyph.c reads it
+      through an 8-way cache of 512 (256, 128 when memory is short; about
+      19 KB and the 3 KB directory, allocated on the first wide character);
+      utf8.h's utf8_east_asian_wide is the one table of what is wide, for
+      the engine's layout, the paper metrics (an em) and the backends.
+      glyphrun.c and the ST's atari_text_run draw a run of wide characters
+      as one bitmap and one plat_draw_mono (one each made a repaint seconds
+      long on the ST), and a draw no longer divides per pixel, which sped
+      Greek and Cyrillic too. Sizes: a wide character fills the line's cell
+      on square pixels (ST High, the Mac); where pixels are twice as tall
+      (ST Medium, an Amiga hires screen; rp_glyphrun_face.tall_px) its rows
+      go in pairs, 16 by 8. The shells pass the file's path through
+      wp_settings_apply (datadir=, else ctx->cjk_font_default beside the
+      program); the release zips for the ST, Amiga and Mac carry it.
+      Host 867/867 (the cache read back across eviction, widths, pixel-exact
+      drawing at three scales, one bitmap a run). Seen on screen, JAPAN.TXT:
+      TOS 1.04 High and Medium, Kickstart 3.1, the Performa ROM. Found on
+      the way: the WordStar sniff took a UTF-8 file for WordStar wherever a
+      character ended in 0x8D (Russian э, Japanese 名) and cleared its high
+      bits; now a UTF-8 file is never WordStar. Open: ST Medium and the Amiga
+      show dense Kanji cramped (High is the mode for Japanese); the symbols
+      Unicode calls Ambiguous (※ ★ →) stay narrow. (Under Hatari a key costs
+      the ST a repaint of a few tenths of a second, in Latin text as much as
+      in Japanese once runs were drawn as one bitmap.)
+- [ ] T27.2 Text without spaces.
+      AC: lines break between any two wide characters, with the kinsoku rules
+      (no 。、」）ー small kana at a line's start, no 「（ at its end); the
+      ideographic space U+3000 is a space; word motion and double-click take a
+      run of one script (Kanji, hiragana, katakana) as a word; 。！？ end a
+      sentence. Host tests.
+      Note (2026-12-02), line breaking done with T27.1, since a Japanese line
+      without it is one word wider than the page: engine/src/cjkbreak.c (the
+      kinsoku sets), and linebreak.c splits a word holding wide text where
+      it does not fit, at the last place a line may break -- a run stays one
+      token, so a paragraph of any length is laid out whole (one token a
+      character would have hit the 512-token limit and dropped the rest).
+      Host: four to a line, 。 kept off a line's start and 「 off its end,
+      Latin inside kept whole, a space still a break, 900 kana laid out to
+      the end. Left: U+3000 as a space, word motion, sentences.
+- [ ] T27.3 Typing kana.
+      AC: Tools > Keyboard offers Japanese (hiragana) and Japanese (katakana):
+      romaji as Japanese IMEs take it (Hepburn and kunrei, nn and n' for ん, a
+      doubled consonant for っ, x or l for a small kana, - for ー, , . [ ] for
+      、。「」), the letters held as a pre-edit until they make a kana; the chord
+      switches as Cyrillic's does. Host tests from a table.
+- [ ] T27.4 Kana into Kanji.
+      AC: Space converts the pre-edit, again for the next candidate, a list of
+      them on the status line, Enter commits; from SKK-JISYO (GPL-2.0-or-later,
+      as RetroWP is) on disk, searched by seeking, never loaded whole; the Pi's
+      gateway offers a bigger dictionary as an enhancement, not a need.
+- [ ] T27.5 Japanese on DOS.
+      AC: VGA's 512-character mode, its second 256 loaded each frame with the
+      half-cells of the wide characters on the screen (the code-page loader of
+      M24/M26 generalised); what does not fit is a box; EGA likewise; CGA '?'.
+- [ ] T27.6 Japanese on paper.
+      AC: PostScript (psdev.c and the grid driver) as a Type 3 font of only the
+      glyphs the document uses; Epson and PCL draw them as bit images; GDOS as
+      Cyrillic's; PDF from the Pi with a Japanese face (check what the Pi has).
+- [ ] T27.7 Files.
+      AC: plain text in Shift-JIS (CP932), EUC-JP and ISO-2022-JP recognised;
+      RTF \fcharset128 read, \u written; .docx with w:eastAsia and ja-JP;
+      ODT and the round trips tested.
+
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)

@@ -266,3 +266,98 @@ void test_pageview_short_news_once_per_shortage(void)
     ASSERT_TRUE(wp_pageview_short_news());
     wp_document_free(&doc);
 }
+
+/* -- Japanese (M27 T27.2): lines break between wide characters -------- */
+
+/* The byte offset where line k starts, and the line count, after laying
+   the one paragraph of utf8 out at width twips. A wide character is two
+   host cells, 240 twips, and three bytes. */
+static u32 ja_layout(wp_document *doc, const char *utf8, i32 width)
+{
+    wp_paragraph *para;
+
+    if (format_txt_import((const u8 *)utf8, (u32)strlen(utf8), doc) != WP_OK) return 0;
+    para = wp_section_paragraph_get(wp_document_section_get(doc, 0), 0);
+    if (wp_paragraph_relayout(doc, para, width) != WP_OK) return 0;
+    return ((wp_paragraph_layout *)para->layout)->line_count;
+}
+
+static const wp_line *ja_line(wp_document *doc, u32 k)
+{
+    wp_paragraph *para = wp_section_paragraph_get(wp_document_section_get(doc, 0), 0);
+    return &((wp_paragraph_layout *)para->layout)->lines[k];
+}
+
+/* No spaces, yet four to a line at 1000 twips: 日本語の / テスト。 */
+void test_layout_japanese_breaks_between_characters(void)
+{
+    wp_document doc;
+
+    ASSERT_EQ_U32(ja_layout(&doc, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe3\x81\xae"
+                                  "\xe3\x83\x86\xe3\x82\xb9\xe3\x83\x88\xe3\x80\x82\n", 1000), 2);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 960);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 12);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->width_twips, 960);
+    wp_document_free(&doc);
+}
+
+/* Kinsoku: 。 never starts a line, so あいう。えお at three to a line is
+   あい / う。え / お; 「 never ends one, so あい「うえ is あい / 「うえ. */
+void test_layout_japanese_kinsoku(void)
+{
+    wp_document doc;
+
+    ASSERT_EQ_U32(ja_layout(&doc, "\xe3\x81\x82\xe3\x81\x84\xe3\x81\x86\xe3\x80\x82"
+                                  "\xe3\x81\x88\xe3\x81\x8a\n", 720), 3);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 480);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 6);
+    ASSERT_EQ_U32(ja_line(&doc, 2)->start_offset, 15);
+    wp_document_free(&doc);
+
+    ASSERT_EQ_U32(ja_layout(&doc, "\xe3\x81\x82\xe3\x81\x84\xe3\x80\x8c\xe3\x81\x86"
+                                  "\xe3\x81\x88\n", 720), 2);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 480);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 6);
+    wp_document_free(&doc);
+}
+
+/* Latin inside stays whole: ABCあいう is ABCあ / いう at 600 twips; at
+   240 ABC overflows its own line rather than splitting. A space still
+   breaks as ever: あいう えお at 1000 is あいう / えお. */
+void test_layout_japanese_with_latin_and_spaces(void)
+{
+    wp_document doc;
+
+    ASSERT_EQ_U32(ja_layout(&doc, "ABC\xe3\x81\x82\xe3\x81\x84\xe3\x81\x86\n", 600), 2);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 600);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 6);
+    wp_document_free(&doc);
+
+    ASSERT_EQ_U32(ja_layout(&doc, "ABC\xe3\x81\x82\xe3\x81\x84\xe3\x81\x86\n", 240), 4);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 360);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 3);
+    wp_document_free(&doc);
+
+    ASSERT_EQ_U32(ja_layout(&doc, "\xe3\x81\x82\xe3\x81\x84\xe3\x81\x86 \xe3\x81\x88\xe3\x81\x8a\n", 1000), 2);
+    ASSERT_EQ_U32(ja_line(&doc, 0)->width_twips, 720);
+    ASSERT_EQ_U32(ja_line(&doc, 1)->start_offset, 10);
+    wp_document_free(&doc);
+}
+
+/* A paragraph of 900 kana -- past the 512 tokens a paragraph has, which
+   one per character would have cut off -- is laid out to its end. */
+void test_layout_japanese_long_paragraph_whole(void)
+{
+    static char text[900 * 3 + 2];
+    wp_document doc;
+    u32 i, n;
+
+    for (i = 0; i < 900; i++) memcpy(text + i * 3, "\xe3\x81\x82", 3);
+    text[900 * 3] = '\n';
+    text[900 * 3 + 1] = '\0';
+    n = ja_layout(&doc, text, 1000);
+    ASSERT_EQ_U32(n, 225);
+    ASSERT_EQ_U32(ja_line(&doc, n - 1)->start_offset, 224 * 4 * 3);
+    ASSERT_EQ_U32(ja_line(&doc, n - 1)->end_offset, 900 * 3);
+    wp_document_free(&doc);
+}

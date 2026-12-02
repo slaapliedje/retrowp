@@ -103,6 +103,14 @@ It is deliberately conservative and must never claim a plain ASCII file.
 WordStar's own **non-document mode** produced exactly that, and the
 plain-text importer already handles it correctly.
 
+Nor a UTF-8 file with characters past ASCII (2026-12-02). `0x8D`, the
+soft return, is also the last byte of a great many UTF-8 characters --
+Russian э (D1 8D), Japanese 名 (E5 90 8D) -- so a UTF-8 text in either
+was read as WordStar, its high bits cleared, until a Japanese file showed
+it. A file that decodes as UTF-8 throughout with at least one multi-byte
+character is text: WordStar's flag bits break UTF-8 within a word or two
+(a flagged letter is a lead byte that a space follows).
+
 ## Known gaps
 
 Stated rather than implied, per this project's habit:

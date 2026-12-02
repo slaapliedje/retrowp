@@ -155,6 +155,9 @@ typedef struct wp_app_ctx {
     const char *recovery_default;
     const char *offload_default;
     const char *clipart_default;  /* clipart_dir when no data folder is set */
+    const char *cjk_font_default; /* WPCJK.FNT, the Japanese characters' drawings
+                                     (retroplat wideglyph.h), when no data folder
+                                     is set; NULL where there is none */
     const char *machine_default;  /* this machine's name on the Pi's store when
                                      the setting is empty ("ST", "AMIGA", ...) */
     char        path_sep;

@@ -42,7 +42,9 @@ wp_status format_ws_import(const u8 *bytes, u32 len, wp_document *doc);
 
    Deliberately conservative: a plain ASCII file must NEVER be claimed,
    since WordStar's own non-document mode produced exactly that and it is
-   already handled correctly by the plain-text importer. */
+   already handled correctly by the plain-text importer. Nor a UTF-8
+   file with characters past ASCII, whose bytes include 0x8D (the last
+   byte of Russian э, Japanese 名 and many more). */
 wp_bool format_ws_looks_like(const u8 *bytes, u32 len);
 
 #endif /* WP_FORMAT_WS_H */

@@ -2,6 +2,7 @@
 #include <string.h>
 #include "format_ws.h"
 #include "platform.h"
+#include "utf8.h"
 
 /* WordStar document mode. See docs/formats/wordstar.md for the account
    of the format itself; this file documents the decisions, not the
@@ -241,12 +242,33 @@ fail:
     return st;
 }
 
+/* Whether bytes are UTF-8 throughout with at least one character past
+   ASCII: text, not WordStar, whose flag bits break UTF-8 within a word
+   or two (a flagged letter is a lead byte that a space follows). */
+static wp_bool is_utf8_text(const u8 *bytes, u32 len)
+{
+    u32 pos = 0;
+    wp_bool wide = WP_FALSE;
+
+    while (pos < len) {
+        u32 cp, n = utf8_decode(bytes + pos, len - pos, &cp);
+        if (n == 0) return WP_FALSE;
+        if (n > 1) wide = WP_TRUE;
+        pos += n;
+    }
+    return wide;
+}
+
 wp_bool format_ws_looks_like(const u8 *bytes, u32 len)
 {
     u32 i;
     wp_bool line_start = WP_TRUE;
 
     if (bytes == NULL || len == 0) return WP_FALSE;
+    /* 0x8D, the soft return, is also UTF-8's last byte of э, 名 and
+       hundreds more: a UTF-8 file of Russian or Japanese was read as
+       WordStar, its high bits cleared (found M27, 2026-12-02). */
+    if (is_utf8_text(bytes, len)) return WP_FALSE;
 
     for (i = 0; i < len; i++) {
         u8 ch = bytes[i];

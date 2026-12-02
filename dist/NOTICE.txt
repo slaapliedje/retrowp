@@ -15,6 +15,17 @@ piece put in a document carries no conditions.  clipart/README.txt has
 the wording.
 
 
+WPCJK.FNT — the Japanese characters' drawings
+---------------------------------------------
+Shinonome 16 (Yasuyuki Furukawa, 2000; maintained by /efont/, the
+Electronic Font Open Laboratory), JIS X 0208 at 16x16, converted by
+retroplat's tools/make_wide_font.py.  Public domain: its licence says the
+authors will not exercise their rights, and that it may be freely
+modified, converted, embedded and redistributed.  A few symbols come
+from X11's jiskan16, also public domain.  retroplat's
+tools/fonts/SHINONOME.txt has the licence as written and the source.
+
+
 retroplat — the platform seam
 -----------------------------
 LGPL-2.1-or-later.  Source: https://github.com/slaapliedje/retroplat
