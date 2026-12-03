@@ -148,21 +148,28 @@ static wp_bool parse_link_line(const u8 *line, u32 len,
     return WP_TRUE;
 }
 
+/* A span for the len bytes at p, a part of source. */
+static void span_of(const u8 *source, const u8 *p, u32 len, wp_span *out)
+{
+    out->offset = (u32)(p - source);
+    out->length = len;
+}
+
+const u8 *wp_help_doc_text(const wp_help_doc *doc, wp_span sp)
+{
+    return doc->src + sp.offset;
+}
+
 wp_status wp_help_doc_parse(const u8 *source_utf8, u32 source_len, wp_help_doc *out)
 {
     u32 pos = 0;
     u32 current_node = WP_HELP_NODE_NONE;
     wp_status st;
 
+    out->src = source_utf8;
     out->nodes = NULL;
     out->node_count = 0;
     out->node_capacity = 0;
-    st = wp_strpool_init(&out->text);
-    if (st != WP_OK) return st;
-    /* The text kept is the source less its markup, and a title or two
-       copied from a name: reserved at once (wp_strpool_reserve says why). */
-    st = wp_strpool_reserve(&out->text, source_len + 256u);
-    if (st != WP_OK) return st;
 
     while (pos < source_len) {
         u32 line_start = pos;
@@ -190,12 +197,8 @@ wp_status wp_help_doc_parse(const u8 *source_utf8, u32 source_len, wp_help_doc *
                 node->line_count = 0;
                 node->line_capacity = 0;
 
-                st = wp_strpool_append(&out->text, source_utf8 + line_start + name_start,
-                                        name_len, &node->name);
-                if (st != WP_OK) goto fail;
-                st = wp_strpool_append(&out->text, source_utf8 + line_start + title_start,
-                                        title_len, &node->title);
-                if (st != WP_OK) goto fail;
+                span_of(source_utf8, source_utf8 + line_start + name_start, name_len, &node->name);
+                span_of(source_utf8, source_utf8 + line_start + title_start, title_len, &node->title);
 
                 current_node = out->node_count;
                 out->node_count++;
@@ -216,16 +219,11 @@ wp_status wp_help_doc_parse(const u8 *source_utf8, u32 source_len, wp_help_doc *
             if (parse_link_line(source_utf8 + line_start, line_len,
                                  &label_start, &label_len, &target_start, &target_len)) {
                 ln->kind = (u8)WP_HELP_LINE_LINK;
-                st = wp_strpool_append(&out->text, source_utf8 + line_start + label_start,
-                                        label_len, &ln->text);
-                if (st != WP_OK) goto fail;
-                st = wp_strpool_append(&out->text, source_utf8 + line_start + target_start,
-                                        target_len, &ln->target);
-                if (st != WP_OK) goto fail;
+                span_of(source_utf8, source_utf8 + line_start + label_start, label_len, &ln->text);
+                span_of(source_utf8, source_utf8 + line_start + target_start, target_len, &ln->target);
             } else {
                 ln->kind = (u8)WP_HELP_LINE_TEXT;
-                st = wp_strpool_append(&out->text, source_utf8 + line_start, line_len, &ln->text);
-                if (st != WP_OK) goto fail;
+                span_of(source_utf8, source_utf8 + line_start, line_len, &ln->text);
                 ln->target.offset = 0;
                 ln->target.length = 0;
             }
@@ -253,7 +251,7 @@ void wp_help_doc_free(wp_help_doc *doc)
     doc->nodes = NULL;
     doc->node_count = 0;
     doc->node_capacity = 0;
-    wp_strpool_free(&doc->text);
+    doc->src = NULL;
 }
 
 u32 wp_help_doc_find_node(const wp_help_doc *doc, const u8 *name_utf8, u32 name_len)
@@ -263,7 +261,7 @@ u32 wp_help_doc_find_node(const wp_help_doc *doc, const u8 *name_utf8, u32 name_
     for (i = 0; i < doc->node_count; i++) {
         wp_span sp = doc->nodes[i].name;
         if (sp.length == name_len &&
-            memcmp(wp_strpool_get(&doc->text, sp), name_utf8, name_len) == 0) {
+            memcmp(doc->src + sp.offset, name_utf8, name_len) == 0) {
             return i;
         }
     }

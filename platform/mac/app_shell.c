@@ -2330,6 +2330,7 @@ void app_shell_run(void)
     g_ctx.machine_default = "MAC";
     g_ctx.clipart_default = ":CLIPART:";
     g_ctx.cjk_font_default = "WPCJK.FNT";   /* next to the application; wideglyph.h */
+    g_ctx.kana_dict_default = "WPSKK.DIC";  /* kanadict.h */
     g_ctx.path_sep = ':';
     g_ctx.settings = cfg.settings;
     wp_settings_apply(&g_ctx);

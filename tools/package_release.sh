@@ -65,7 +65,9 @@ for t in $want; do
     # draws Japanese another way (M27 T27.5), gem4xe not at all.
     case "$t" in
     atari|amiga|mac)
-        python3 "${RETROPLAT:-$ROOT/../retroplat}/tools/make_wide_font.py" "$stage/WPCJK.FNT" >/dev/null ;;
+        python3 "${RETROPLAT:-$ROOT/../retroplat}/tools/make_wide_font.py" "$stage/WPCJK.FNT" >/dev/null
+        # Kana to Kanji (engine/include/kanadict.h), from SKK-JISYO.M.
+        python3 tools/make_kana_dict.py tools/dict/SKK-JISYO.M "$stage/WPSKK.DIC" >/dev/null ;;
     esac
     if [ -f "dist/$t/README.txt" ]; then
         cp "dist/$t/README.txt" "$stage/README.txt"

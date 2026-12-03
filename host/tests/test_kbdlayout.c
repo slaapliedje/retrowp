@@ -429,3 +429,179 @@ void test_kbdlayout_romaji_leaves_a_commands_second_key(void)
     wp_undo_journal_free(&journal);
     wp_document_free(&doc);
 }
+
+/* -- Kana into Kanji (M27 T27.4) --------------------------------------- */
+
+#include "kanadict.h"
+#include "kanaconv.h"
+
+static void ime_special(wp_app_ctx *ctx, u16 s)
+{
+    (void)wp_keymap_feed_key(ctx, special(s), 0);
+}
+
+/* kanji, Space: 漢字; Space: 幹事; Space again: back round to 漢字;
+   Enter keeps it. taberu, Space: 食べる (no whole reading; たべr is not
+   there, たb is, its ending べる kept); Escape: back to たべる. The status
+   line counts the candidates. */
+void test_kanaconv_space_converts_and_cycles(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_vi_status_view view;
+    char text[96], status[96];
+
+    wp_kanadict_set_file("build/WPSKK.DIC");
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_MSWORD, &doc, &journal);
+    ctx.doc_loaded = WP_TRUE;
+    wp_kbdlayout_choose(&ctx.kbd, WP_KBD_HIRAGANA);
+
+    feed(&ctx, "kanji ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe6\xbc\xa2\xe5\xad\x97");                     /* 漢字 */
+    wp_keymap_get_status_view(&ctx, status, sizeof(status), &view);
+    ASSERT_MEM_EQ(view.mode_label_utf8 + view.mode_label_len - 6, " [1/2]", 6);
+    feed(&ctx, " ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe5\xb9\xb9\xe4\xba\x8b");                     /* 幹事 */
+    feed(&ctx, " ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe6\xbc\xa2\xe5\xad\x97");
+    ime_special(&ctx, (u16)WP_KEY_ENTER);                               /* kept, no new paragraph */
+    ASSERT_EQ_U32(doc.sections[0].para_count, 1);
+
+    feed(&ctx, "taberu ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe6\xbc\xa2\xe5\xad\x97\xe9\xa3\x9f\xe3\x81\xb9\xe3\x82\x8b");   /* 漢字食べる */
+    ime_special(&ctx, (u16)WP_KEY_ESCAPE);
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe6\xbc\xa2\xe5\xad\x97\xe3\x81\x9f\xe3\x81\xb9\xe3\x82\x8b");   /* 漢字たべる */
+
+    /* A cursor key ends the reading; one with no Kanji stays kana. */
+    ime_special(&ctx, (u16)WP_KEY_RIGHT);
+    feed(&ctx, "zuzu ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\xe6\xbc\xa2\xe5\xad\x97\xe3\x81\x9f\xe3\x81\xb9\xe3\x82\x8b\xe3\x81\x9a\xe3\x81\x9a");
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+    wp_kanadict_release();
+}
+
+/* The dictionary on disk: whole readings, stems with their ending's
+   letter, and nothing for what is not there or with no file. */
+void test_kanadict_lookup(void)
+{
+    char out[320];
+
+    wp_kanadict_set_file("build/WPSKK.DIC");
+    ASSERT_TRUE(wp_kanadict_lookup((const u8 *)"\xe3\x81\xab\xe3\x81\xbb\xe3\x82\x93", 9, out, sizeof(out)));
+    ASSERT_EQ_STR(out, "/\xe6\x97\xa5\xe6\x9c\xac/\xe4\xba\x8c\xe6\x9c\xac/");   /* にほん /日本/二本/ */
+    ASSERT_TRUE(wp_kanadict_lookup((const u8 *)"\xe3\x81\x8bk", 4, out, sizeof(out)));   /* かk */
+    ASSERT_TRUE(strncmp(out, "/\xe6\x9b\xb8/", 5) == 0);                              /* /書/... */
+    ASSERT_TRUE(!wp_kanadict_lookup((const u8 *)"zz", 2, out, sizeof(out)));
+    ASSERT_TRUE(wp_kanadict_lookup((const u8 *)"\xe3\x81\x93\xe3\x81\x86", 6, out, 40));   /* こう, cut short */
+    ASSERT_EQ_U32((u32)out[strlen(out) - 1], '/');
+    wp_kanadict_set_file("build/NOSUCH.DIC");
+    ASSERT_TRUE(!wp_kanadict_lookup((const u8 *)"\xe3\x81\xab\xe3\x81\xbb\xe3\x82\x93", 9, out, sizeof(out)));
+    wp_kanadict_release();
+}
+
+/* An ending of more than three kana is no inflection: たべるずず finds
+   nothing, where たb would have made 食べるずず. */
+void test_kanaconv_ending_at_most_three(void)
+{
+    wp_ime ime;
+    static const u32 r[] = { 0x305F, 0x3079, 0x308B, 0x305A, 0x305A };   /* たべるずず */
+    u32 i;
+
+    wp_kanadict_set_file("build/WPSKK.DIC");
+    wp_ime_reset(&ime);
+    for (i = 0; i < 5; i++) ASSERT_TRUE(wp_ime_add(&ime, r[i]));
+    ASSERT_TRUE(!wp_ime_lookup(&ime));
+    wp_ime_reset(&ime);
+    for (i = 0; i < 3; i++) (void)wp_ime_add(&ime, r[i]);
+    ASSERT_TRUE(wp_ime_lookup(&ime));
+    ASSERT_EQ_U32(ime.okuri, 2);
+    ASSERT_TRUE(!wp_ime_add(&ime, 'a'));
+    ASSERT_EQ_STR(wp_ime_okuri_letters(0x3058), "zj");                   /* じ */
+    wp_kanadict_release();
+}
+
+#include "offload.h"
+#include "gateway_harness.h"
+
+/* With the gateway up and a dictionary there (--kana-dict), a reading is
+   looked up on it -- here with no dictionary on the machine at all, so
+   only the gateway can answer: にほんご whole, たべる by its stem. A
+   gateway without one does not advertise the op, and the machine's own
+   is used. */
+void test_kanaconv_on_the_gateway(void)
+{
+    static const char *const args[] = { "--kana-dict", "tools/dict/SKK-JISYO.M", NULL };
+    gateway_handle gw;
+    offload_capabilities caps;
+    wp_ime ime;
+    u32 cps[16], n;
+    static const u32 nihongo[] = { 0x306B, 0x307B, 0x3093, 0x3054 };
+    static const u32 taberu[] = { 0x305F, 0x3079, 0x308B };
+    u32 i;
+
+    ASSERT_TRUE(gateway_start_bin("offload/gateway/odt_gateway.py", args, &gw) == WP_OK);
+    if (gw.pid <= 0) return;                         /* no python3: skipped, as the other gateway tests */
+    ASSERT_TRUE(offload_init(gw.endpoint) == WP_OK);
+    ASSERT_TRUE(offload_query(&caps) == WP_OK);
+    ASSERT_TRUE((caps.ops_supported & (1uL << (u32)OFFLOAD_KANA)) != 0);
+    wp_kanadict_set_file(NULL);
+
+    wp_ime_reset(&ime);
+    for (i = 0; i < 4; i++) (void)wp_ime_add(&ime, nihongo[i]);
+    ASSERT_TRUE(wp_ime_lookup(&ime));
+    ASSERT_EQ_U32(ime.okuri, 0);
+    n = wp_ime_candidate(&ime, 0, cps, 16);
+    ASSERT_EQ_U32(n, 3);
+    ASSERT_EQ_U32(cps[0], 0x65E5);                   /* 日本語 */
+
+    wp_ime_reset(&ime);
+    for (i = 0; i < 3; i++) (void)wp_ime_add(&ime, taberu[i]);
+    ASSERT_TRUE(wp_ime_lookup(&ime));
+    ASSERT_EQ_U32(ime.okuri, 2);
+    n = wp_ime_candidate(&ime, 0, cps, 16);
+    ASSERT_EQ_U32(n, 3);
+    ASSERT_EQ_U32(cps[0], 0x98DF);                   /* 食べる */
+
+    offload_shutdown();
+    gateway_stop(&gw);
+}
+
+/* A click moves the caret with no key: the reading is not converted
+   there, where it would have taken the text before the caret. */
+void test_kanaconv_not_where_the_caret_moved(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    char text[96];
+
+    wp_kanadict_set_file("build/WPSKK.DIC");
+    one_empty_paragraph(&doc);
+    wp_undo_journal_init(&journal);
+    wp_app_ctx_init(&ctx, WP_KEYMAP_MSWORD, &doc, &journal);
+    ctx.doc_loaded = WP_TRUE;
+    wp_kbdlayout_choose(&ctx.kbd, WP_KBD_HIRAGANA);
+    feed(&ctx, "kanji");
+    wp_keymap_cursor(&ctx)->offset = 3;                  /* after the first kana */
+    feed(&ctx, " ");
+    first_para_text(&doc, text, sizeof(text));
+    ASSERT_TRUE(strstr(text, "\xe6\xbc\xa2\xe5\xad\x97") == NULL);   /* no kanji put in */
+    ASSERT_MEM_EQ(text, "\xe3\x81\x8b", 3);             /* the kana before the caret still there */
+
+    wp_keymap_free(&ctx);
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+    wp_kanadict_release();
+}

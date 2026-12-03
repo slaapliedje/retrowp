@@ -408,6 +408,11 @@ void test_kbdlayout_letters_follow_the_greek_layout(void);
 void test_kbdlayout_romaji_words(void);
 void test_kbdlayout_romaji_pending(void);
 void test_kbdlayout_romaji_leaves_a_commands_second_key(void);
+void test_kanaconv_space_converts_and_cycles(void);
+void test_kanadict_lookup(void);
+void test_kanaconv_not_where_the_caret_moved(void);
+void test_kanaconv_ending_at_most_three(void);
+void test_kanaconv_on_the_gateway(void);
 void test_kbdlayout_accent_keys_accent_the_next_vowel(void);
 void test_kbdlayout_an_accent_with_no_vowel_types_on_its_own(void);
 void test_kbdlayout_types_greek_in_vi_insert_mode_only(void);
@@ -1861,6 +1866,11 @@ static const test_case g_cases[] = {
     { "kbdlayout_romaji_words", test_kbdlayout_romaji_words },
     { "kbdlayout_romaji_pending", test_kbdlayout_romaji_pending },
     { "kbdlayout_romaji_leaves_a_commands_second_key", test_kbdlayout_romaji_leaves_a_commands_second_key },
+    { "kanaconv_space_converts_and_cycles", test_kanaconv_space_converts_and_cycles },
+    { "kanadict_lookup", test_kanadict_lookup },
+    { "kanaconv_not_where_the_caret_moved", test_kanaconv_not_where_the_caret_moved },
+    { "kanaconv_ending_at_most_three", test_kanaconv_ending_at_most_three },
+    { "kanaconv_on_the_gateway", test_kanaconv_on_the_gateway },
     { "kbdlayout_accent_keys_accent_the_next_vowel", test_kbdlayout_accent_keys_accent_the_next_vowel },
     { "kbdlayout_an_accent_with_no_vowel_types_on_its_own", test_kbdlayout_an_accent_with_no_vowel_types_on_its_own },
     { "kbdlayout_types_greek_in_vi_insert_mode_only", test_kbdlayout_types_greek_in_vi_insert_mode_only },

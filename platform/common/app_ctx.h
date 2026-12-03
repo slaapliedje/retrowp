@@ -9,6 +9,7 @@
 #include "viewport.h"
 #include "prompt.h"
 #include "kbdlayout.h"
+#include "kanaconv.h"
 #include "pagecanvas.h"
 #include "platform.h"
 #include "settings.h"
@@ -158,6 +159,8 @@ typedef struct wp_app_ctx {
     const char *cjk_font_default; /* WPCJK.FNT, the Japanese characters' drawings
                                      (retroplat wideglyph.h), when no data folder
                                      is set; NULL where there is none */
+    const char *kana_dict_default; /* WPSKK.DIC, kana to Kanji (kanadict.h), the
+                                     same way; NULL where there is none */
     const char *machine_default;  /* this machine's name on the Pi's store when
                                      the setting is empty ("ST", "AMIGA", ...) */
     char        path_sep;
@@ -200,6 +203,14 @@ typedef struct wp_app_ctx {
        by the machine's own chord; keymap.c filters text keys through it.
        Starts Latin, as every machine's Greek or Russian keyboard does. */
     wp_kbdlayout kbd;
+    /* Kana into Kanji under the hiragana layout (kanaconv.h, M27 T27.4):
+       the reading typed, and where the caret was after its last kana --
+       a reading is converted only with the caret still there, since a
+       click moves it without a key. Allocated the first time the
+       hiragana layout types (keymap.c), freed with the keymap: most
+       writers never pay its 400 bytes. */
+    wp_ime *ime;
+    wp_pos ime_at;
 
     wp_bool doc_loaded;
     wp_bool quit_requested; /* WP_ACT_FILE_QUIT sets this; the backend's own event

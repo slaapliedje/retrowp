@@ -2195,6 +2195,7 @@ void app_shell_run(void)
         g_ctx.offload_default = WP_DOS_OFFLOAD_ENDPOINT;
         g_ctx.machine_default = "DOS";
         g_ctx.clipart_default = "CLIPART\\";
+        g_ctx.kana_dict_default = "WPSKK.DIC";   /* kanadict.h: kana type and convert, shown as ? until T27.5 */
         g_ctx.path_sep = '\\';
         g_ctx.settings = cfg.settings;
         wp_settings_apply(&g_ctx);

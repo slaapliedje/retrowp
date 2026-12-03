@@ -113,7 +113,7 @@ wp_bool wp_help_view_feed_key(wp_help_view_state *vs, wp_key_event key)
             if (line_idx < node->line_count) {
                 wp_span target_span = node->lines[line_idx].target;
                 u32 target = wp_help_doc_find_node(vs->doc,
-                    wp_strpool_get(&vs->doc->text, target_span), target_span.length);
+                    wp_help_doc_text(vs->doc, target_span), target_span.length);
                 if (target != WP_HELP_NODE_NONE) {
                     if (vs->history_count < WP_HELP_HISTORY_MAX) {
                         vs->history[vs->history_count++] = vs->current_node;
@@ -299,7 +299,7 @@ u32 wp_help_wrap_line(plat_font *font, const u8 *text, u32 len, i32 max_width_tw
 static const u8 *line_text(const wp_help_view_state *vs, const wp_help_line *ln, wp_bool selected,
                            u8 *buf, u32 *len)
 {
-    const u8 *text = wp_strpool_get(&vs->doc->text, ln->text);
+    const u8 *text = wp_help_doc_text(vs->doc, ln->text);
     u32 n = ln->text.length;
 
     if (ln->kind != (u8)WP_HELP_LINE_LINK) { *len = n; return text; }

@@ -214,10 +214,14 @@ help-guide: $(GENERATED)/retrowp.guide
 
 # The Japanese characters' drawings (retroplat include/wideglyph.h), from
 # retroplat's public-domain Shinonome 16; the tests read it from here.
+# Kana to Kanji (engine/include/kanadict.h), from SKK-JISYO.M in tools/dict/.
+$(BUILD)/WPSKK.DIC: tools/make_kana_dict.py tools/dict/SKK-JISYO.M
+	python3 tools/make_kana_dict.py tools/dict/SKK-JISYO.M $@ >/dev/null
+
 $(BUILD)/WPCJK.FNT: $(RETROPLAT)/tools/make_wide_font.py $(RETROPLAT)/tools/fonts/shnmk16.bdf.gz
 	python3 $(RETROPLAT)/tools/make_wide_font.py $@ >/dev/null
 
-test: $(BIN)/host_tests $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT
+test: $(BIN)/host_tests $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC
 	./$(BIN)/host_tests
 
 # T20.8: the same suite where `long` is 32 bits, as on every target
@@ -229,14 +233,14 @@ test: $(BIN)/host_tests $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT
 # client against a 64-bit gateway is a fair test of it too.
 M32_CC ?= $(CC) -m32
 .PHONY: test-m32 test-sanitize
-test-m32: $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT
+test-m32: $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC
 	$(MAKE) BUILD=$(BUILD)/m32 BIN=$(BIN)/m32 CC="$(M32_CC)" $(BIN)/m32/host_tests
 	./$(BIN)/m32/host_tests
 
 # The 32-bit suite under AddressSanitizer and UndefinedBehaviorSanitizer,
 # leaks included: any memory error, undefined operation or leak fails it
 # (first found: two tests leaking a document they initialised twice).
-test-sanitize: $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT
+test-sanitize: $(BIN)/mock_gateway $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC
 	$(MAKE) BUILD=$(BUILD)/m32san BIN=$(BIN)/m32san \
 	    CC="$(M32_CC) -fsanitize=address,undefined -fno-sanitize-recover=undefined -g" \
 	    $(BIN)/m32san/host_tests
@@ -1051,13 +1055,15 @@ GEM4XE_INCLUDES = -I engine/include -I $(RETROPLAT)/include \
 # styles and footnotes the seventh by 2026-11-12 (8 KB short), the
 # eighth by T19.12, and screenline (T19.13) a ninth by 343 bytes on
 # 2026-11-15, and the Chat window's transcript (chatlog.c, with the help
-# pager's streaming wrap) a tenth by 2.1 KB on 2026-11-29.  A bank holds
+# pager's streaming wrap) a tenth by 2.1 KB on 2026-11-29, and Japanese
+# input (romaji, the kana-to-Kanji dictionary and its converter, M27) an
+# eleventh by 5.9 KB on 2026-12-02.  A bank holds
 # just under 64 KB.  app-layout-n is
 # gemapp.scm's own mechanism for that, and gem4xe's loader has been
 # exercised on a spilled link (its test-m6).  STACK is raised from the
 # kit's 256: the shell's own frames are small, but the engine's call
 # chains are not the kit's example programs'.
-GEM4XE_CBANKS ?= 10
+GEM4XE_CBANKS ?= 11
 GEM4XE_FBANKS ?= 1
 # Raised from the kit's 2048/256: WP_AES_NEAR puts the menu tree and its
 # strings in bank $00 (they are handed to the AES, which reads only that

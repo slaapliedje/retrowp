@@ -45,14 +45,19 @@ round-trip fidelity or strict validation. A missing `@endnode`, stray
 top-level text, or an empty source all degrade gracefully rather than
 failing to load.
 
-## Storage: reusing `wp_strpool`
+## Storage: spans into the source
 
-All text (node names, titles, line text, link labels/targets) lives in
-one `wp_strpool` (`engine/include/strpool.h`), referenced via `wp_span`
-the same way the engine's own document model stores run text -- reused
-directly rather than reinvented, since a help doc's storage need
-(append-only UTF-8 bytes, referenced by offset+length) is identical in
-shape. `platform/common/` is allowed to depend on `engine/include/`'s
+All text (node names, titles, line text, link labels/targets) is a part
+of the source the document was parsed from, referenced by a `wp_span`
+(offset and length) into it, and read with `wp_help_doc_text`. Nothing is
+copied, so a source must outlive its document: the help's is a constant
+array (`build/generated/help_retrowp.h`), and the Chat window's is a
+buffer allocated once (`chatlog.c`, which drops its document if a
+re-parse fails after moving the text). Until 2026-12-02 the text was
+copied into one `wp_strpool`; on DOS that copy -- 30 KB in one piece --
+stopped fitting in what the 640 KB left once Japanese input had added
+7 KB of code (the smoke's help check failed on all three machines), and
+the copy was never needed. `platform/common/` is allowed to depend on `engine/include/`'s
 public headers (not `engine/src/`'s private ones); the array-growth
 policy (`node_table_grow`/`line_table_grow` in `help_doc.c`) mirrors
 `engine/src/growth_internal.h`'s own 1.5x geometric policy but is its

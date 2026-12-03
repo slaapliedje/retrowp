@@ -640,8 +640,14 @@ minus key types the long-vowel bar, comma and full stop the
 Japanese ones, [ and ] the corner brackets, and the space bar
 a wide space. Backspace takes back a waiting letter.
 
-Turning kana into Kanji, printing Japanese, and showing it on
-DOS are still to come.
+Kanji: type the reading in hiragana, then press Space. Space
+again shows the next Kanji for it (the status line counts
+them), Enter keeps the one shown, and Escape puts the kana
+back. Verbs and adjectives come with their endings: taberu
+gives the Kanji for eat with its ending. The dictionary is the
+file WPSKK.DIC, kept as WPCJK.FNT is.
+
+Printing Japanese, and showing it on DOS, are still to come.
 
 {Back to Multilingual Support|Languages}
 @endnode

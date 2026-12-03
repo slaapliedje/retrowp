@@ -51,9 +51,14 @@ typedef enum {
                                  there (T21.6); one line for the writer */
     OFFLOAD_LIST,            /* machine [, name] -> the documents kept for
                                  that machine, or one's versions */
-    OFFLOAD_FETCH            /* machine, name, version -> the file's bytes.
+    OFFLOAD_FETCH,           /* machine, name, version -> the file's bytes.
                                  The three share docs/formats/offload-
                                  protocol.md's "Document store" section */
+    OFFLOAD_KANA             /* a kana reading -> u8 its ending's length,
+                                 then its Kanji "/c1/c2/" from the gateway's
+                                 bigger dictionary (M27 T27.4); empty for
+                                 none. docs/formats/offload-protocol.md's
+                                 OFFLOAD_KANA section */
 } offload_op;
 
 /* The format_id byte that leads an OFFLOAD_CONVERT_IMPORT/EXPORT payload

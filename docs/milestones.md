@@ -3730,9 +3730,10 @@ file, and the layout code knows nothing about it.
       character ended in 0x8D (Russian э, Japanese 名) and cleared its high
       bits; now a UTF-8 file is never WordStar. Open: ST Medium and the Amiga
       show dense Kanji cramped (High is the mode for Japanese); the symbols
-      Unicode calls Ambiguous (※ ★ →) stay narrow. (Under Hatari a key costs
-      the ST a repaint of a few tenths of a second, in Latin text as much as
-      in Japanese once runs were drawn as one bitmap.)
+      Unicode calls Ambiguous (※ ★ →) stay narrow. Speed is not properly measured: under
+      Hatari one repaint of the test page went from over 6 s to about 2.5 s,
+      and a caret move in it still took about half a second when last seen;
+      no reliable Latin figure to set beside it.
 - [x] T27.2 Text without spaces.
       AC: lines break between any two wide characters, with the kinsoku rules
       (no 。、」）ー small kana at a line's start, no 「（ at its end); the
@@ -3779,11 +3780,39 @@ file, and the layout code knows nothing about it.
       the layout stands aside while WordStar or Emacs waits for it. Host
       872/872. On DOS (DOSBox): Tools > Keyboard, 5, "nihongo." and ^K S
       saved "にほんご。" in UTF-8 (shown as ? until T27.5).
-- [ ] T27.4 Kana into Kanji.
+- [x] T27.4 Kana into Kanji.
       AC: Space converts the pre-edit, again for the next candidate, a list of
       them on the status line, Enter commits; from SKK-JISYO (GPL-2.0-or-later,
       as RetroWP is) on disk, searched by seeking, never loaded whole; the Pi's
       gateway offers a bigger dictionary as an enhancement, not a need.
+      Done (2026-12-02): tools/dict/SKK-JISYO.M (GPL-2.0-or-later) through
+      tools/make_kana_dict.py into WPSKK.DIC (198 KB: 96 blocks of 2 KB and
+      a 1.2 KB index); engine/src/kanadict.c keeps only the index and reads
+      one block a lookup, opening the file each time. engine/src/kanaconv.c:
+      the reading whole, else the longest stem with an ending of up to three
+      kana keyed by its first romaji letter (たべる -> たb, 食べる); more than
+      three would have turned any kana run into nonsense. In keymap.c, under
+      the hiragana layout: the kana typed are the reading; Space puts the
+      first candidate in their place (Backspaces and typing through the
+      scheme, so it edits and undoes as typing), Space again the next,
+      Enter keeps it, Escape or Backspace goes back to the kana; the status
+      line shows [k/n]. A reading converts only with the caret where its
+      last kana left it (a click moves it with no key). The state is
+      mem_alloc'd on first use (the context's size ceiling). Found by
+      datadir= or beside the program as WPCJK.FNT is; in the ST, Amiga and
+      Mac zips. The gateway: OFFLOAD_KANA (op 15), odt_gateway.py
+      --kana-dict SKK-JISYO.L, one request a conversion, asked only on a
+      link already up. Host 876/876 (the dictionary, conversion and
+      cycling through a real context, the ending cap, and the gateway with
+      no local dictionary so only it can answer). On DOS: "nihongo" Space
+      Enter "taberu" Space, ^K S saved 日本語食べる. The 7 KB this added
+      left DOS without the 30 KB in one piece the help parser copied its
+      text into (the matrix's help check failed on all three machines, an
+      8 KB stack no help); the help document now points into its source
+      instead of copying it (docs/help.md, "Storage"), and DOS had some
+      24 KB left after it at that one point (not a measured minimum). gem4xe needed an eleventh code bank. Open: the gateway's
+      dictionary is not yet on the Pi; a reading longer than 24 kana starts
+      again; no candidate list beyond [k/n].
 - [ ] T27.5 Japanese on DOS.
       AC: VGA's 512-character mode, its second 256 loaded each frame with the
       half-cells of the wide characters on the screen (the code-page loader of

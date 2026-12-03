@@ -46,6 +46,8 @@ void wp_keymap_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
 
 void wp_keymap_free(wp_app_ctx *ctx)
 {
+    if (ctx->ime != NULL) mem_free(ctx->ime);
+    ctx->ime = NULL;
     switch ((wp_keymap_id)ctx->keymap_id) {
     case WP_KEYMAP_WORDSTAR:
         /* Owns no heap memory (no register/kill-ring) -- see
@@ -591,6 +593,131 @@ static wp_bool layout_types_here(const wp_app_ctx *ctx)
                      ctx->km.vi.cmdline_prefix != ':');
 }
 
+/* -- Kana into Kanji (M27 T27.4) --------------------------------------- */
+
+static wp_key_event ime_key(u32 cp, u16 special)
+{
+    wp_key_event k;
+
+    k.codepoint = cp;
+    k.special = special;
+    k.mods = 0;
+    k._pad = 0;
+    return k;
+}
+
+/* Whether the converter is at work here, its state allocated if not
+   yet; WP_FALSE too when there is no memory for it (kana still type). */
+static wp_bool ime_here(wp_app_ctx *ctx)
+{
+    if (!(ctx->kbd.on && ctx->kbd.layout == (u8)WP_KBD_HIRAGANA && !ctx->prompt.active && ctx->doc_loaded))
+        return WP_FALSE;
+    if (ctx->ime == NULL) {
+        ctx->ime = (wp_ime *)mem_alloc((u32)sizeof(wp_ime));
+        if (ctx->ime == NULL) return WP_FALSE;
+        wp_ime_reset(ctx->ime);
+    }
+    return WP_TRUE;
+}
+
+static wp_bool ime_caret_kept(wp_app_ctx *ctx)
+{
+    const wp_pos *at = wp_keymap_cursor(ctx);
+    return (wp_bool)(at != NULL && wp_pos_compare(*at, ctx->ime_at) == 0);
+}
+
+static void ime_mark(wp_app_ctx *ctx)
+{
+    const wp_pos *at = wp_keymap_cursor(ctx);
+    if (at != NULL) ctx->ime_at = *at;
+}
+
+/* What is in the text for the reading (the kana, or a candidate) gives
+   way to cps: as many Backspaces, then the new text, each through the
+   scheme as if typed, so it edits and undoes as typing does. */
+static void ime_put(wp_app_ctx *ctx, const u32 *cps, u32 n)
+{
+    u32 i;
+
+    for (i = 0; i < ctx->ime->shown; i++) (void)feed_one(ctx, ime_key(0, (u16)WP_KEY_BACKSPACE), 0);
+    for (i = 0; i < n; i++) (void)feed_one(ctx, ime_key(cps[i], (u16)WP_KEY_NONE), 0);
+    ctx->ime->shown = (u8)(n > 255 ? 255 : n);
+    ime_mark(ctx);
+}
+
+static void ime_show(wp_app_ctx *ctx, u16 k)
+{
+    u32 cps[48];
+    u32 n = wp_ime_candidate(ctx->ime, k, cps, 48);
+
+    ctx->ime->index = k;
+    ime_put(ctx, cps, n);
+}
+
+/* After a key typed under the hiragana layout: a kana joins the reading,
+   Backspace takes one off, anything else ends it. */
+static void ime_track(wp_app_ctx *ctx, wp_key_event typed)
+{
+    if (typed.special == (u16)WP_KEY_NONE && typed.mods == 0 && wp_ime_add(ctx->ime, typed.codepoint)) {
+        ctx->ime->shown = ctx->ime->rlen;
+        ime_mark(ctx);
+        return;
+    }
+    if (typed.special == (u16)WP_KEY_BACKSPACE && ctx->ime->rlen > 0 && ime_caret_kept(ctx)) {
+        /* The scheme has taken the kana; the reading follows. */
+        ctx->ime->rlen--;
+        ctx->ime->shown = ctx->ime->rlen;
+        ime_mark(ctx);
+        return;
+    }
+    wp_ime_reset(ctx->ime);
+}
+
+/* The converter's keys; WP_TRUE when the key was its. */
+static wp_bool ime_key_taken(wp_app_ctx *ctx, wp_key_event ev)
+{
+    wp_bool space = (wp_bool)(ev.special == (u16)WP_KEY_NONE && ev.mods == 0 && ev.codepoint == ' ');
+
+    if (ctx->ime->converting) {
+        if (!ime_caret_kept(ctx)) {
+            wp_ime_reset(ctx->ime);
+            return WP_FALSE;
+        }
+        if (space) {                                        /* the next candidate */
+            ime_show(ctx, (u16)((ctx->ime->index + 1u) % ctx->ime->count));
+            return WP_TRUE;
+        }
+        if (ev.special == (u16)WP_KEY_ENTER && ev.mods == 0) {   /* kept */
+            wp_ime_reset(ctx->ime);
+            return WP_TRUE;
+        }
+        if ((ev.special == (u16)WP_KEY_ESCAPE || ev.special == (u16)WP_KEY_BACKSPACE) && ev.mods == 0) {
+            /* Back to the kana, still a reading. */
+            ime_put(ctx, ctx->ime->reading, ctx->ime->rlen);
+            ctx->ime->converting = 0;
+            return WP_TRUE;
+        }
+        wp_ime_reset(ctx->ime);                            /* kept, and the key is the text's */
+        return WP_FALSE;
+    }
+    if (!space) return WP_FALSE;
+    if (ctx->kbd.ro.n > 0) {
+        /* Held romaji first: "kanj" then Space is かんj -- typed as it is. */
+        u32 cps[WP_ROMAJI_OUT], n, i;
+        n = wp_romaji_flush(&ctx->kbd.ro, WP_FALSE, cps);
+        for (i = 0; i < n; i++) {
+            wp_key_event k = ime_key(cps[i], (u16)WP_KEY_NONE);
+            (void)feed_one(ctx, k, 0);
+            ime_track(ctx, k);
+        }
+    }
+    if (ctx->ime->rlen == 0 || !ime_caret_kept(ctx)) return WP_FALSE;
+    if (!wp_ime_lookup(ctx->ime)) return WP_TRUE;          /* no Kanji for it: left as kana */
+    ctx->ime->converting = 1;
+    ime_show(ctx, 0);
+    return WP_TRUE;
+}
+
 wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_shortcut_byte)
 {
     wp_key_event out[WP_KBD_OUT];
@@ -601,15 +728,25 @@ wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_sh
         wp_kbdlayout_drop(&ctx->kbd);
         return feed_one(ctx, ev, raw_shortcut_byte);
     }
+    memset(&outcome, 0, sizeof(outcome));
+    outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
+    if (ime_here(ctx)) {
+        if (ime_key_taken(ctx, ev)) return outcome;
+    } else if (ctx->ime != NULL && ctx->ime->rlen > 0) {
+        wp_ime_reset(ctx->ime);
+    }
     n = wp_kbdlayout_feed(&ctx->kbd, ev, out);
     if (n == 1 && out[0].codepoint == ev.codepoint && out[0].special == ev.special) {
-        return feed_one(ctx, ev, raw_shortcut_byte);
+        outcome = feed_one(ctx, ev, raw_shortcut_byte);
+        if (ime_here(ctx)) ime_track(ctx, ev);
+        return outcome;
     }
     /* An accent key waiting for its vowel, or romaji not yet a kana,
        types nothing yet. */
-    memset(&outcome, 0, sizeof(outcome));
-    outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
-    for (i = 0; i < n; i++) outcome = feed_one(ctx, out[i], 0);
+    for (i = 0; i < n; i++) {
+        outcome = feed_one(ctx, out[i], 0);
+        if (ime_here(ctx)) ime_track(ctx, out[i]);
+    }
     return outcome;
 }
 
@@ -903,6 +1040,22 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
                 strcpy(buf + out->mode_label_len + 1, held);
                 out->mode_label_len += 1 + hl;
             }
+        }
+        /* Converting: which candidate of how many, "[2/5]". */
+        if (ctx->ime != NULL && ctx->ime->converting && out->mode_label_len + 14 < buf_cap) {
+            char num[16];
+            u32 k = (u32)ctx->ime->index + 1u, c = ctx->ime->count, nl = 0, d;
+            num[nl++] = ' ';
+            num[nl++] = '[';
+            for (d = 10000; d > 1 && k / d == 0; d /= 10) {}
+            for (; d > 0; d /= 10) num[nl++] = (char)('0' + (k / d) % 10);
+            num[nl++] = '/';
+            for (d = 10000; d > 1 && c / d == 0; d /= 10) {}
+            for (; d > 0; d /= 10) num[nl++] = (char)('0' + (c / d) % 10);
+            num[nl++] = ']';
+            num[nl] = '\0';
+            strcpy(buf + out->mode_label_len, num);
+            out->mode_label_len += nl;
         }
     }
 

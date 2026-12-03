@@ -9,7 +9,7 @@ static wp_bool span_eq(const wp_help_doc *doc, wp_span span, const char *expecte
     u32 expected_len = (u32)strlen(expected);
     if (span.length != expected_len) return WP_FALSE;
     if (expected_len == 0) return WP_TRUE;
-    return (wp_bool)(memcmp(wp_strpool_get(&doc->text, span), expected, expected_len) == 0);
+    return (wp_bool)(memcmp(wp_help_doc_text(doc, span), expected, expected_len) == 0);
 }
 
 void test_help_doc_parses_single_node(void)

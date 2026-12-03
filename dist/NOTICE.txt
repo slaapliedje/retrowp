@@ -26,6 +26,15 @@ from X11's jiskan16, also public domain.  retroplat's
 tools/fonts/SHINONOME.txt has the licence as written and the source.
 
 
+WPSKK.DIC — kana to Kanji
+-------------------------
+SKK-JISYO.M, the SKK Development Team's dictionary (Copyright (C)
+1988-2004 Masahiko Sato, Hironobu Takahashi and others), converted by
+tools/make_kana_dict.py.  GPL version 2 or (at your option) any later
+version, as RetroWP is; the unconverted file and its source are in
+RetroWP's tools/dict/.
+
+
 retroplat — the platform seam
 -----------------------------
 LGPL-2.1-or-later.  Source: https://github.com/slaapliedje/retroplat

@@ -2718,6 +2718,7 @@ void app_shell_run(void)
     g_ctx.machine_default = "AMIGA";
     g_ctx.clipart_default = "PROGDIR:CLIPART/";
     g_ctx.cjk_font_default = "PROGDIR:WPCJK.FNT";   /* retroplat wideglyph.h */
+    g_ctx.kana_dict_default = "PROGDIR:WPSKK.DIC";  /* kanadict.h */
     g_ctx.path_sep = '/';
     g_ctx.settings = cfg.settings;
     wp_settings_apply(&g_ctx);

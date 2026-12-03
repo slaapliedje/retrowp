@@ -9,6 +9,7 @@
 #include "recovery.h"
 #include "offload.h"
 #include "wideglyph.h"
+#include "kanadict.h"
 
 void wp_settings_defaults(wp_settings *s)
 {
@@ -27,8 +28,22 @@ void wp_settings_defaults(wp_settings *s)
 static char g_clipart[WP_SETTINGS_TEXT + 16];
 
 /* WPCJK.FNT's path as retroplat last had it: told again only when it
-   changes, since telling it closes the file and empties its cache. */
+   changes, since telling it closes the file and empties its cache.
+   WPSKK.DIC's likewise, for the engine. */
 static char g_cjk_font[WP_SETTINGS_TEXT + 16];
+static char g_kana_dict[WP_SETTINGS_TEXT + 16];
+
+/* name in the data folder, else dflt, into out (cap bytes). */
+static void data_path(const wp_app_ctx *ctx, const char *name, const char *dflt, char *out, u32 cap)
+{
+    if (!wp_settings_data_file(ctx, name, out, cap)) {
+        const char *d = dflt != NULL ? dflt : "";
+        u32 n = (u32)strlen(d);
+        if (n >= cap) n = 0;
+        memcpy(out, d, n);
+        out[n] = '\0';
+    }
+}
 
 void wp_settings_apply(wp_app_ctx *ctx)
 {
@@ -48,19 +63,19 @@ void wp_settings_apply(wp_app_ctx *ctx)
                                ? g_clipart : ctx->clipart_default;
     }
     {
-        char font[sizeof(g_cjk_font)];
+        char path[sizeof(g_cjk_font)];
 
-        /* The Japanese characters' drawings, beside the dictionary. */
-        if (!wp_settings_data_file(ctx, "WPCJK.FNT", font, (u32)sizeof(font))) {
-            const char *d = ctx->cjk_font_default != NULL ? ctx->cjk_font_default : "";
-            u32 n = (u32)strlen(d);
-            if (n >= sizeof(font)) n = 0;
-            memcpy(font, d, n);
-            font[n] = '\0';
-        }
-        if (strcmp(font, g_cjk_font) != 0) {
-            memcpy(g_cjk_font, font, sizeof(g_cjk_font));
+        /* The Japanese characters' drawings and the kana-to-Kanji
+           dictionary, beside the spelling dictionary. */
+        data_path(ctx, "WPCJK.FNT", ctx->cjk_font_default, path, (u32)sizeof(path));
+        if (strcmp(path, g_cjk_font) != 0) {
+            memcpy(g_cjk_font, path, sizeof(g_cjk_font));
             rp_wide_set_file(g_cjk_font);
+        }
+        data_path(ctx, "WPSKK.DIC", ctx->kana_dict_default, path, (u32)sizeof(path));
+        if (strcmp(path, g_kana_dict) != 0) {
+            memcpy(g_kana_dict, path, sizeof(g_kana_dict));
+            wp_kanadict_set_file(g_kana_dict);
         }
     }
 }

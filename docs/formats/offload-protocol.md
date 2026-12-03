@@ -701,6 +701,26 @@ differences (`git log -p`), or add a remote and push it yourself. DIR
 must be empty or already a git store; the numbered layout is refused
 rather than mixed.
 
+### `OFFLOAD_KANA` (op 15, M27 T27.4)
+
+A kana reading to its Kanji, from a bigger dictionary than the machine
+keeps (SKK-JISYO.L, 175,000 readings, where the machine has SKK-JISYO.M's
+8,346). Served by `odt_gateway.py --kana-dict PATH` (an SKK dictionary in
+EUC-JP) through `kana_gateway.py`; the CAPS bit is set only with it.
+
+- Request: the reading, UTF-8 hiragana, as typed (no stem letter).
+- Response: a u8, how many kana at the reading's end each candidate keeps
+  (0 for a whole reading; 2 for たべる, found as たb), then the
+  candidates as SKK writes them, `/食/` -- the same answer
+  engine/src/kanaconv.c works out from its own WPSKK.DIC: the reading
+  whole, else the longest stem with an ending of up to three kana, keyed
+  by the ending's first romaji letter. `OFFLOAD_OK` with nothing when
+  there is none, and the machine looks in its own.
+
+The machine asks only when a link is already up and the bit is set --
+Space is no time to dial -- with a 5 s timeout; one request a
+conversion, a few dozen bytes each way, so 9600 baud is no hardship.
+
 ### Any other op
 
 The mock gateway responds `RESPONSE` with `status = OFFLOAD_UNSUPPORTED`

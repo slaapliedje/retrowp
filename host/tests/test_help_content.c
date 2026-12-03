@@ -26,7 +26,7 @@ void test_help_content_retrowp_help_parses_and_all_links_resolve(void)
             if (node->lines[li].kind == (u8)WP_HELP_LINE_LINK) {
                 wp_span target_span = node->lines[li].target;
                 u32 target = wp_help_doc_find_node(&doc,
-                    wp_strpool_get(&doc.text, target_span), target_span.length);
+                    wp_help_doc_text(&doc, target_span), target_span.length);
                 ASSERT_TRUE(target != WP_HELP_NODE_NONE);
             }
         }

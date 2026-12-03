@@ -233,3 +233,20 @@ makes nothing) is typed as it is. Katakana is the same table, each kana
 its katakana. Digits stay ASCII. A command's second key -- WordStar's
 ^K S, Emacs's C-x C-s -- is never the layout's, under any script.
 
+### Kana into Kanji (M27 T27.4)
+
+Under Japanese (hiragana) the kana typed since the last conversion are a
+**reading**. Space puts its first Kanji in their place, Space again the
+next (the status line shows which, `[2/5]`), Enter keeps it, and Escape or
+Backspace puts the kana back. Any other key keeps what is there and is
+typed as usual. A reading with no Kanji stays kana.
+
+The candidates come from `WPSKK.DIC`, SKK-JISYO.M converted by
+`tools/make_kana_dict.py` (8,346 readings, 198 KB), searched on disk:
+only a 1.2 KB index stays in memory and a lookup reads one 2 KB block.
+A reading is looked up whole, else as a stem and an ending of up to three
+kana (食べる from たb, 美しい from うつくs, 思います from おもu). The
+bigger SKK-JISYO.ML or .L go through the same tool for a hard disk, and
+with a link up the gateway's dictionary (`--kana-dict`, OFFLOAD_KANA) is
+asked first.
+

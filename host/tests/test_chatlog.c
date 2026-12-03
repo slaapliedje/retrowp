@@ -44,7 +44,7 @@ static wp_bool chat_line_is(const wp_chatlog *log, u32 i, const char *want)
 {
     const wp_help_line *ln = chat_line(log, i);
     return (wp_bool)(ln->kind == (u8)WP_HELP_LINE_TEXT && ln->text.length == (u32)strlen(want) &&
-                     memcmp(wp_strpool_get(&log->doc.text, ln->text), want, strlen(want)) == 0);
+                     memcmp(wp_help_doc_text(&log->doc, ln->text), want, strlen(want)) == 0);
 }
 
 /* The question, the reply's lines and a blank line; nothing the model
@@ -79,7 +79,7 @@ void test_chatlog_long_question_is_cut(void)
     ASSERT_TRUE(wp_chatlog_add(&log, q, (u32)sizeof(q), (const u8 *)"ok", 2) == WP_OK);
     ln = chat_line(&log, 0);
     ASSERT_EQ_U32(ln->text.length, 2 + WP_CHATLOG_QUESTION_MAX + 3);
-    ASSERT_TRUE(memcmp(wp_strpool_get(&log.doc.text, ln->text) + ln->text.length - 3, "...", 3) == 0);
+    ASSERT_TRUE(memcmp(wp_help_doc_text(&log.doc, ln->text) + ln->text.length - 3, "...", 3) == 0);
     wp_chatlog_free(&log);
 }
 

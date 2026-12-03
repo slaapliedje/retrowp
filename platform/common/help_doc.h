@@ -22,11 +22,12 @@
    host build immediately, since no such header exists there.
 
    All text (node names, titles, body-line text, link labels/targets)
-   lives in ONE shared wp_strpool, referenced via wp_span the same way
-   the engine's own document model stores run text (engine/include/
-   strpool.h) -- reused directly rather than reinvented, since a help
-   doc's storage need (append-only UTF-8 bytes, referenced by offset+
-   length) is identical in shape. */
+   is a part of the source, referenced by a wp_span (offset and length)
+   into it: nothing is copied, so the source must outlive the document --
+   every caller's is a constant, or the chat log's buffer, which is
+   allocated once. It was a copy in a wp_strpool until 2026-12-02, when
+   the 30 KB that copy needed in one piece was more than DOS's 640 KB
+   had left (wp_help_doc_text reads a span). */
 
 typedef enum {
     WP_HELP_LINE_TEXT = 0,  /* .text is the line's plain body text */
@@ -48,13 +49,16 @@ typedef struct {
 } wp_help_node;
 
 typedef struct {
-    wp_strpool text;
+    const u8 *src;          /* the source parsed, which the spans index */
     wp_help_node *nodes;
     u32 node_count;
     u32 node_capacity;
 } wp_help_doc;
 
 #define WP_HELP_NODE_NONE 0xFFFFFFFFu
+
+/* The bytes a span of the document refers to (its length is the span's). */
+const u8 *wp_help_doc_text(const wp_help_doc *doc, wp_span sp);
 
 /* Parses source_utf8 into a fresh wp_help_doc. Lenient by design, same
    spirit as format_txt_import/format_rtf_import: unrecognized top-level

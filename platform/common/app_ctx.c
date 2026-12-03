@@ -42,6 +42,7 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->offload_default = NULL;
     ctx->clipart_default = NULL;
     ctx->cjk_font_default = NULL;
+    ctx->kana_dict_default = NULL;
     ctx->machine_default = NULL;
     ctx->settings_changed = NULL;
     ctx->path_sep = '\\';
@@ -58,6 +59,7 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->print_pages_name = NULL;
     memset(&ctx->prompt, 0, sizeof(ctx->prompt));
     wp_kbdlayout_init(&ctx->kbd);
+    ctx->ime = NULL;
     ctx->page_view_able = WP_FALSE;
     ctx->page_view = WP_FALSE;
     wp_pagecanvas_init(&ctx->canvas, NULL, NULL, NULL, NULL);

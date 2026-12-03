@@ -2455,6 +2455,7 @@ static char g_config_path[160];       /* atari_find_file, at start-up */
 /* WPCJK.FNT, the Japanese characters' drawings (retroplat wideglyph.h):
    found as the dictionary is. */
 static char g_cjk_font_path[160];     /* atari_find_file, at start-up */
+static char g_kana_dict_path[160];    /* WPSKK.DIC (kanadict.h), likewise */
 
 /* The unsaved document, when the AES ends RetroWP (recovery.h): beside
    the configuration, one slot, offered back at the next start. */
@@ -6849,6 +6850,7 @@ void app_shell_run(void)
     atari_find_file(g_config_path, (u32)sizeof(g_config_path), WP_ATARI_CONFIG_NAME);
     atari_find_file(g_spell_dict_path, (u32)sizeof(g_spell_dict_path), WP_ATARI_SPELL_DICT_NAME);
     atari_find_file(g_cjk_font_path, (u32)sizeof(g_cjk_font_path), "WPCJK.FNT");
+    atari_find_file(g_kana_dict_path, (u32)sizeof(g_kana_dict_path), "WPSKK.DIC");
     atari_home_file(g_recovery_path, (u32)sizeof(g_recovery_path), WP_ATARI_RECOVERY_NAME);
 
     /* M10: read once at startup, fixed for the process lifetime -- see
@@ -6875,6 +6877,7 @@ void app_shell_run(void)
         g_ctx.clipart_dir = "CLIPART\\";   /* the bundled clipart, beside the program */
         g_ctx.clipart_default = "CLIPART\\"; /* ... or in Settings' dictionary folder */
         g_ctx.cjk_font_default = g_cjk_font_path;
+        g_ctx.kana_dict_default = g_kana_dict_path;
         g_ctx.pick_path = atari_pick_path;   /* Mail Merge asks for its data file so */
         /* Page view (pagecanvas.h): this screen's conversions at 100%. */
         g_ctx.canvas.x_px = atari_twips_to_px_x;

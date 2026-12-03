@@ -112,6 +112,11 @@ wp_status wp_chatlog_add(wp_chatlog *log, const u8 *question, u32 question_len,
 
     if (wp_help_doc_parse(log->src, log->len, &fresh) != WP_OK) {
         log->len = log->entry_start[--log->entry_count];   /* as it was, less what was dropped */
+        /* The document points into src (help_doc.h), and dropping the
+           oldest exchange moved what follows it: the old one is no good. */
+        if (log->parsed) wp_help_doc_free(&log->doc);
+        log->parsed = WP_FALSE;
+        wp_help_view_init(&log->view, NULL, 0);
         return WP_NOMEM;
     }
     if (log->parsed) wp_help_doc_free(&log->doc);
