@@ -73,6 +73,12 @@ def _cyrillic_lang(text):
     return 'ru-RU'
 
 
+def _is_japanese(text):
+    """Kana, Kanji, the CJK punctuation or a fullwidth form."""
+    return any(0x3000 <= ord(ch) <= 0x30FF or 0x3400 <= ord(ch) <= 0x9FFF or
+               0xF900 <= ord(ch) <= 0xFAFF or 0xFF01 <= ord(ch) <= 0xFFE6 for ch in text)
+
+
 def _face(run):
     name = run.get('font')
     if name:
@@ -83,8 +89,12 @@ def _face(run):
 def _run_xml(run, text):
     props = []
     face = _face(run)
-    if face:
-        props.append('<w:rFonts w:ascii="%s" w:hAnsi="%s" w:cs="%s" w:eastAsia="%s"/>' % ((_a(face),) * 4))
+    if face or _is_japanese(text):
+        # Word sets Japanese in the eastAsia face: one that has it.
+        east = _a('MS Mincho' if run.get('family') == 'roman' else 'MS Gothic') if _is_japanese(text) else _a(face)
+        props.append('<w:rFonts %sw:eastAsia="%s"%s/>' % (
+            'w:ascii="%s" w:hAnsi="%s" w:cs="%s" ' % ((_a(face),) * 3) if face else '', east,
+            ' w:hint="eastAsia"' if _is_japanese(text) else ''))
     if run.get('b'):
         props.append('<w:b/><w:bCs/>')
     if run.get('i'):
@@ -106,6 +116,8 @@ def _run_xml(run, text):
         props.append('<w:lang w:val="el-GR"/>')
     elif _cyrillic_lang(text):
         props.append('<w:lang w:val="%s"/>' % _cyrillic_lang(text))
+    elif _is_japanese(text):
+        props.append('<w:lang w:eastAsia="ja-JP"/>')
     body = []
     for k, line in enumerate(text.split('\n')):
         if k:

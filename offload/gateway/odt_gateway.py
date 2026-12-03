@@ -74,6 +74,7 @@ from doc_store import DocStore, DEFAULT_VERSIONS
 from doc_store_git import GitDocStore, GitStoreError
 from docx_reader import docx_bytes_to_paragraphs
 from docx_writer import paragraphs_to_docx_bytes
+import unicodedata
 import ttf_embed
 
 FORMAT_ODT = 1
@@ -1255,18 +1256,73 @@ def _liberation_candidates(family, style):
 
 # Style slots shared by _pdf_run_slot, _pdf_tier1_slot_info, and
 # _pdf_assemble: family * 4 + (0=regular, 1=bold, 2=italic, 3=bolditalic).
-_PDF_SLOT_COUNT = 12
+_PDF_SLOT_COUNT = 13
+# The last: Japanese, one face for every family and style (M27 T27.6).
+_PDF_SLOT_CJK = 12
 _PDF_SLOT_TIER0_NAME = {0: 'Helvetica', 1: 'Helvetica-Bold', 2: 'Helvetica-Oblique', 3: 'Helvetica-BoldOblique',
                         4: 'Times-Roman', 5: 'Times-Bold', 6: 'Times-Italic', 7: 'Times-BoldItalic',
-                        8: 'Courier', 9: 'Courier-Bold', 10: 'Courier-Oblique', 11: 'Courier-BoldOblique'}
+                        8: 'Courier', 9: 'Courier-Bold', 10: 'Courier-Oblique', 11: 'Courier-BoldOblique', 12: 'Helvetica'}
 _PDF_SLOT_TIER0_WIDTHS = {0: _HELV_WIDTHS, 1: _HELV_BOLD_WIDTHS, 2: _HELV_WIDTHS, 3: _HELV_BOLD_WIDTHS,
                           4: _TIMES_WIDTHS, 5: _TIMES_BOLD_WIDTHS, 6: _TIMES_ITALIC_WIDTHS,
                           7: _TIMES_BOLDITALIC_WIDTHS,
-                          8: _COURIER_WIDTHS, 9: _COURIER_WIDTHS, 10: _COURIER_WIDTHS, 11: _COURIER_WIDTHS}
+                          8: _COURIER_WIDTHS, 9: _COURIER_WIDTHS, 10: _COURIER_WIDTHS, 11: _COURIER_WIDTHS,
+                          12: _HELV_WIDTHS}
 _PDF_SLOT_RESOURCE = {slot: '/F%d' % (slot + 1) for slot in range(_PDF_SLOT_COUNT)}
 
 
+# A TrueType face with Japanese (ttf_embed reads glyf outlines, not a
+# collection or CFF, which Noto CJK is): the first of these on the host,
+# or the one RETROWP_CJK_FONT names. Droid Sans Fallback is what
+# Raspberry Pi OS has; its Kanji are Chinese-cut, so an IPA face is better
+# where there is one.
+_CJK_FONTS = ('/usr/share/fonts/opentype/ipaexfont-gothic/ipaexg.ttf',
+              '/usr/share/fonts/truetype/fonts-ipaexfont-gothic/ipaexg.ttf',
+              '/usr/share/fonts/OTF/ipaexg.ttf',
+              '/usr/share/fonts/truetype/vlgothic/VL-Gothic-Regular.ttf',
+              '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
+              '/usr/share/fonts/droid/DroidSansFallbackFull.ttf')
+
+# cjkbreak.c's kinsoku sets: what no line starts with, and ends with.
+_CJK_NO_START = frozenset('!%),.:;?]}\u00bb\u2010\u2013\u2019\u201d\u203c\u2047\u2048\u2049'
+                          '\u3001\u3002\u3005\u3009\u300b\u300d\u300f\u3011\u3015\u3017\u3019\u301c\u301f\u303b'
+                          '\u3041\u3043\u3045\u3047\u3049\u3063\u3083\u3085\u3087\u308e\u3095\u3096\u309d\u309e'
+                          '\u30a0\u30a1\u30a3\u30a5\u30a7\u30a9\u30c3\u30e3\u30e5\u30e7\u30ee\u30f5\u30f6'
+                          '\u30fb\u30fc\u30fd\u30fe\uff01\uff05\uff09\uff0c\uff0e\uff1a\uff1b\uff1f\uff3d\uff5d'
+                          '\uff60\uff61\uff63\uff64') | frozenset(chr(c) for c in range(0x31f0, 0x3200))
+_CJK_NO_END = frozenset('([{\u00ab\u2018\u201c\u3008\u300a\u300c\u300e\u3010\u3014\u3016\u3018\u301d'
+                        '\uff08\uff3b\uff5b\uff5f\uff62')
+
+
+def _is_wide(ch):
+    return ord(ch) >= 0x1100 and unicodedata.east_asian_width(ch) in ('W', 'F')
+
+
+def _cjk_break_between(a, b):
+    if not _is_wide(a) and not _is_wide(b):
+        return False
+    return b != '\u3000' and b not in _CJK_NO_START and a not in _CJK_NO_END
+
+
+def _pdf_split_cjk(text, run):
+    """[(text, run), ...]: the stretches of text the Japanese face sets,
+    marked so, apart from the rest; the text whole when it has none or
+    there is no such face (each is then a '?')."""
+    if not any(_is_wide(ch) for ch in text) or _pdf_tier1_slot_info(_PDF_SLOT_CJK) is None:
+        return [(text, run)]
+    out, start = [], 0
+    for i in range(1, len(text) + 1):
+        if i == len(text) or _is_wide(text[i]) != _is_wide(text[start]):
+            out.append((text[start:i], dict(run, cjk=True) if _is_wide(text[start]) else run))
+            start = i
+    return out
+
+
 def _liberation_font_path(slot):
+    if slot == _PDF_SLOT_CJK:
+        for path in (os.environ.get('RETROWP_CJK_FONT', ''),) + _CJK_FONTS:
+            if path and os.path.isfile(path):
+                return path
+        return None
     for path in _liberation_candidates(_PDF_FAMILIES[slot // 4], _PDF_STYLE_NAMES[slot % 4]):
         if os.path.isfile(path):
             return path
@@ -1302,7 +1358,9 @@ def _pdf_tier1_slot_info(slot):
                          (2 if slot // 4 == 1 else 0),
                 # The face's own PostScript name: LiberationSans, -Bold, ...
                 'font_name': 'Liberation%s%s' % (_PDF_FAMILIES[slot // 4],
-                                                 '' if slot % 4 == 0 else '-' + _PDF_STYLE_NAMES[slot % 4]),
+                                                 '' if slot % 4 == 0 else '-' + _PDF_STYLE_NAMES[slot % 4])
+                             if slot != _PDF_SLOT_CJK else
+                             re.sub('[^A-Za-z0-9-]', '', os.path.splitext(os.path.basename(path))[0]),
             }
         except (OSError, ValueError, struct.error):
             info = None
@@ -1350,7 +1408,10 @@ def _pdf_run_slot(run):
     """family * 4 + (0=regular, 1=bold, 2=italic, 3=bolditalic) -- the
     logical slots both font tiers key off of. The family is the run's
     own (RTF's \\froman is Serif, \\fmodern Mono) or its face's guessed
-    one; everything else, the default face included, is Sans."""
+    one; everything else, the default face included, is Sans. Japanese
+    text (_pdf_split_cjk) is its one face's."""
+    if run.get('cjk'):
+        return _PDF_SLOT_CJK
     b, i = run.get('b'), run.get('i')
     style = 3 if (b and i) else 1 if b else 2 if i else 0
     family = run.get('family') or (font_family_guess(run['font']) if run.get('font') else None)
@@ -1437,7 +1498,33 @@ def _pdf_build_items(para):
             i = j
     if cur_fragments:
         items.append((cur_is_space, cur_fragments))
-    return items
+    return _pdf_break_japanese(items)
+
+
+def _pdf_break_japanese(items):
+    """The items with each word's Japanese in fragments of its own face,
+    and the word cut wherever a line may break in it."""
+    out = []
+    for kind, frags in items:
+        if kind or not any(_is_wide(ch) for text, _ in frags for ch in text):
+            out.append((kind, frags))
+            continue
+        cur, prev = [], None
+        for text, run in frags:
+            for piece, prun in _pdf_split_cjk(text, run):
+                start = 0
+                for i, ch in enumerate(piece):
+                    if prev is not None and _cjk_break_between(prev, ch):
+                        if i > start:
+                            cur.append((piece[start:i], prun))
+                        if cur:
+                            out.append((False, cur))
+                        cur, start = [], i
+                    prev = ch
+                cur.append((piece[start:], prun))
+        if cur:
+            out.append((False, cur))
+    return out
 
 
 def _pdf_next_stop(tabs, x_pt):
@@ -1612,17 +1699,22 @@ def _pdf_margin_ops(text, page_no, y, m_left, column_w, used_chars):
     else:
         slots = [parts[0], parts[1], '|'.join(parts[2:])]
     run = {'size_twips': 200}
-    font_name, widths = _pdf_font_for_run(run)
+    font_name = _pdf_font_for_run(run)[0]
     ops = []
     for idx, part in enumerate(slots):
         if not part:
             continue
-        w = _pdf_text_width_pt(part, widths, 10.0)
+        pieces = _pdf_split_cjk(part, run)
+        w = sum(_pdf_text_width_pt(t, _pdf_font_for_run(r)[1], 10.0) for t, r in pieces)
         x = m_left + (0.0 if idx == 0 else (column_w - w) / 2.0 if idx == 1 else column_w - w)
         # 0 Tw: word spacing is text state, which outlives a text object,
         # and a justified line's last setting must not space this one.
-        ops += ['BT', '%s 10.00 Tf' % font_name, '0 Tw', '0 0 0 rg', '%.2f %.2f Td' % (x, y),
-                _pdf_show(_pdf_run_slot(run), part, 10.0, 0.0, used_chars), 'ET']
+        ops += ['BT', '%s 10.00 Tf' % font_name, '0 Tw', '0 0 0 rg', '%.2f %.2f Td' % (x, y)]
+        for t, r in pieces:
+            if len(pieces) > 1 or r.get('cjk'):
+                ops.append('%s 10.00 Tf' % _pdf_font_for_run(r)[0])
+            ops.append(_pdf_show(_pdf_run_slot(r), t, 10.0, 0.0, used_chars))
+        ops.append('ET')
     return ops
 
 
@@ -1763,8 +1855,16 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
                     if color != cur_color:
                         cur_ops.append('%.3f %.3f %.3f rg' % (color[0] / 255.0, color[1] / 255.0, color[2] / 255.0))
                         cur_color = color
+                    # The Japanese face has one weight: bold is filled and
+                    # stroked.
+                    heavy = run.get('cjk') and run.get('b')
+                    if heavy:
+                        cur_ops.append('2 Tr %.2f w %.3f %.3f %.3f RG' % (
+                            size_pt * 0.03, color[0] / 255.0, color[1] / 255.0, color[2] / 255.0))
                     cur_ops.append(_pdf_show(_pdf_run_slot(run), text, size_pt,
                                              extra_per_space if is_space else 0.0, used_chars))
+                    if heavy:
+                        cur_ops.append('0 Tr')
 
                     w = _pdf_text_width_pt(text, widths, size_pt)
                     if is_space and extra_per_space:

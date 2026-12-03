@@ -12,4 +12,7 @@ void app_shell_run(void);
    start-up in place of the sample. NULL or "" for none. */
 void app_shell_set_start_file(const char *path);
 
+/* argv[0]: the Japanese font and dictionary are looked for beside it. */
+void app_shell_set_home(const char *program);
+
 #endif /* WP_DOS_APP_SHELL_H */

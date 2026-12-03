@@ -274,3 +274,13 @@ function a line or less at a time, so it can go straight to the printer
 port; the export keeps one paragraph's printer bytes (three a source byte
 at most) and a few lines of working space, all on the heap rather than the
 stack, which on the Amiga is 4 KB.
+
+### Japanese
+
+M27 T27.6. A wide character is two cells: in PostScript a Type 3 glyph
+(`engine/src/ps_wide.c`), as big as two cells and the line allow; on an
+Epson `ESC * 39` graphics, 24 pins, exactly two cells of dots (24-pin
+ESC/P 2 printers; a 9-pin has no such mode); in PCL raster at 100 dpi (150
+from 15 cpi) between a cursor push and pop, then two spaces. The other
+drivers, and headers and footers, print "??". The ideographic space is two
+spaces. Lines break by `cjkbreak.c`.

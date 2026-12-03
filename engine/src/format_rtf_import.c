@@ -7,6 +7,7 @@
 #include "growth_internal.h"
 #include "format_rtf_internal.h"
 #include "codepage.h"
+#include "jis.h"
 #include "format_wmf.h"
 
 /* Classic RTF 1.x import. Full scope, supported control words, and
@@ -105,6 +106,7 @@ typedef struct {
     const wp_image_sink *sink;
 
     u16 codepage;      /* \ansicpgN / \mac / \pc / \pca; \'hh decodes through it */
+    u8  sjis_lead;     /* a Shift-JIS pair's first byte, waiting; 0 none */
     u32 skip;          /* fallback characters still to skip after a \uN */
     u8  break_next;    /* a \page was seen: the next paragraph starts a page */
 
@@ -522,6 +524,7 @@ static u16 rtf_charset_cp(i32 charset)
 
     switch (charset) {
     case 77:  cp = 10000; break;   /* Mac Roman */
+    case 128: return (u16)WP_CP_SJIS;   /* Japanese: pairs (jis.h) */
     case 161: cp = 1253; break;    /* Greek */
     case 204: cp = 1251; break;    /* Cyrillic */
     case 238: cp = 1250; break;    /* Central European */
@@ -686,8 +689,20 @@ static void rtf_emit_cp_byte(rtf_parser *p, u8 byte_val)
 {
     u16 cp = p->stack[p->depth].cp;
 
+    if (cp == 0) cp = p->codepage;
+    if (cp == WP_CP_SJIS) {
+        u8 lead = p->sjis_lead;
+        p->sjis_lead = 0;
+        if (lead != 0) {
+            u32 c = wp_jis_open() ? wp_jis_sjis(lead, byte_val) : 0;
+            rtf_emit_cp(p, c != 0 ? c : (u32)'?');
+            return;
+        }
+        if (wp_jis_sjis_lead(byte_val)) { p->sjis_lead = byte_val; return; }
+        if (byte_val >= 0xA1 && byte_val <= 0xDF) { rtf_emit_cp(p, 0xFEC0u + byte_val); return; }
+    }
     if (byte_val < 0x80) { rtf_emit_char(p, byte_val); return; }
-    rtf_emit_cp(p, wp_codepage_decode(cp != 0 ? cp : p->codepage, byte_val));
+    rtf_emit_cp(p, wp_codepage_decode(cp, byte_val));
 }
 
 /* One character of document text from the source -- a literal byte or
@@ -964,7 +979,7 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
        writer spells everything outside it as \uN anyway. */
     if (strcmp(name, "ansi") == 0) { p->codepage = 1252; return; }
     if (strcmp(name, "ansicpg") == 0) {
-        if (has_param && param > 0 && param < 65536 && wp_codepage_known((u16)param)) p->codepage = (u16)param;
+        if (has_param && param > 0 && param < 65536 && (wp_codepage_known((u16)param) || param == (i32)WP_CP_SJIS)) p->codepage = (u16)param;
         return;
     }
     if (strcmp(name, "mac") == 0) { p->codepage = 10000; return; }
@@ -1518,9 +1533,11 @@ static void rtf_dispatch_control_symbol(rtf_parser *p, u8 sym)
     if (p->error != WP_OK) return;
 
     switch (sym) {
-    case '{': rtf_emit_char(p, '{'); return;
-    case '}': rtf_emit_char(p, '}'); return;
-    case '\\': rtf_emit_char(p, '\\'); return;
+    /* Source characters: the second byte of a Shift-JIS pair can be any
+       of the three, and a \uN's fallback too. */
+    case '{': rtf_source_char(p, '{'); return;
+    case '}': rtf_source_char(p, '}'); return;
+    case '\\': rtf_source_char(p, '\\'); return;
     case '~': rtf_emit_char(p, ' '); return;  /* non-breaking space -> space (documented approximation) */
     case '-': return;                          /* optional hyphen -- dropped */
     case '_': rtf_emit_char(p, '-'); return;   /* non-breaking hyphen -> hyphen */
@@ -1738,6 +1755,7 @@ wp_status format_rtf_import_images(const u8 *bytes, u32 len, wp_document *doc,
 
     st = p->error;
     mem_free(p);
+    wp_jis_close();
     if (st == WP_OK) st = rtf_join_border_groups(doc);
     if (st != WP_OK) {
         wp_document_free(doc);

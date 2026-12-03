@@ -1423,3 +1423,35 @@ void test_convert_cyrillic_docx_and_pdf(void)
     mem_free(out);
 }
 
+
+/* Japanese (M27 T27.7) out as .docx and ODT and back, the same text; a
+   PDF of it carries text a viewer can copy. */
+void test_convert_japanese(void)
+{
+    static const char rtf[] = "{\\rtf1\\ansi{\\fonttbl{\\f0 Helvetica;}}"
+        "\\pard \\u26085?\\u26412?\\u-30050?\\u12398?\\u12290? RetroWP {\\b \\u28450?\\u23383?}\\par}";   /* 日本語の。 漢字 */
+    static const u8 formats[2] = { OFFLOAD_FORMAT_DOCX, OFFLOAD_FORMAT_ODT };
+    static char before[512], after[512];
+    u8 *out, *rtf2;
+    u32 out_len, rtf2_len, k;
+    wp_document a, b;
+
+    ASSERT_TRUE(format_rtf_import((const u8 *)rtf, (u32)strlen(rtf), &a) == WP_OK);
+    doc_all_text(&a, before, sizeof(before));
+    ASSERT_TRUE(strncmp(before, "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e", 9) == 0);
+    for (k = 0; k < 2; k++) {
+        gateway_convert(OFFLOAD_CONVERT_EXPORT, formats[k], (const u8 *)rtf, (u32)strlen(rtf), &out, &out_len);
+        ASSERT_TRUE(out_len > 4 && out[0] == 'P' && out[1] == 'K');
+        gateway_convert(OFFLOAD_CONVERT_IMPORT, formats[k], out, out_len, &rtf2, &rtf2_len);
+        mem_free(out);
+        ASSERT_TRUE(format_rtf_import(rtf2, rtf2_len, &b) == WP_OK);
+        mem_free(rtf2);
+        doc_all_text(&b, after, sizeof(after));
+        ASSERT_EQ_STR(after, before);
+        wp_document_free(&b);
+    }
+    wp_document_free(&a);
+    gateway_convert(OFFLOAD_CONVERT_EXPORT, OFFLOAD_FORMAT_PDF, (const u8 *)rtf, (u32)strlen(rtf), &out, &out_len);
+    ASSERT_TRUE(out_len > 5 && memcmp(out, "%PDF-", 5) == 0);
+    mem_free(out);
+}

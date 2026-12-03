@@ -356,6 +356,7 @@ void test_pageprint_picture(void);
 void test_pageprint_picture_postscript(void);
 void test_pageprint_greek_postscript(void);
 void test_pageprint_cyrillic_postscript(void);
+void test_pageprint_japanese_postscript(void);
 void test_config_save_printer(void);
 void test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name(void);
 void test_actions_paragraph_buttons_change_the_caret_paragraph(void);
@@ -574,6 +575,7 @@ void test_convert_docx_greek_import_via_gateway(void);
 void test_convert_docx_id_takes_an_odt_and_refuses_other_zips(void);
 void test_convert_docx_export_reads_back(void);
 void test_convert_cyrillic_docx_and_pdf(void);
+void test_convert_japanese(void);
 void test_pagecanvas_disc_guides(void);
 void test_pagecanvas_disc_guides_tall_pixels(void);
 void test_config_view_keys(void);
@@ -784,6 +786,8 @@ void test_image_layout_paginate_mixed_text_and_image(void);
 /* format_txt.c */
 void test_format_txt_roundtrip_simple(void);
 void test_format_txt_guesses_cyrillic_code_pages(void);
+void test_jis_pairs(void);
+void test_format_txt_japanese_sets(void);
 void test_format_txt_roundtrip_empty(void);
 void test_format_txt_roundtrip_multi_para(void);
 void test_format_txt_roundtrip_blank_lines(void);
@@ -811,6 +815,8 @@ void test_format_prn_pcl_paper(void);
 void test_format_prn_greek(void);
 void test_format_prn_greek_postscript(void);
 void test_format_prn_cyrillic(void);
+void test_format_prn_japanese(void);
+void test_format_prn_japanese_wraps(void);
 void test_format_prn_cyrillic_postscript(void);
 void test_format_prn_amiga(void);
 void test_format_prn_postscript(void);
@@ -876,6 +882,7 @@ void test_format_rtf_export_reports_size_on_overflow(void);
 void test_format_rtf_export_same_format_runs_share_a_group(void);
 void test_format_rtf_roundtrip_plain_text(void);
 void test_format_rtf_roundtrip_cyrillic(void);
+void test_format_rtf_japanese(void);
 void test_format_rtf_roundtrip_full_attribute_set(void);
 
 /* spell.c */
@@ -1312,6 +1319,7 @@ static const test_case g_cases[] = {
     { "pageprint_picture_postscript", test_pageprint_picture_postscript },
     { "pageprint_greek_postscript", test_pageprint_greek_postscript },
     { "pageprint_cyrillic_postscript", test_pageprint_cyrillic_postscript },
+    { "pageprint_japanese_postscript", test_pageprint_japanese_postscript },
     { "config_save_printer", test_config_save_printer },
     { "actions_file_open_asks_picks_and_a_new_document_forgets_the_name", test_actions_file_open_asks_picks_and_a_new_document_forgets_the_name },
     { "actions_paragraph_buttons_change_the_caret_paragraph", test_actions_paragraph_buttons_change_the_caret_paragraph },
@@ -1485,6 +1493,7 @@ static const test_case g_cases[] = {
     { "convert_docx_id_takes_an_odt_and_refuses_other_zips", test_convert_docx_id_takes_an_odt_and_refuses_other_zips },
     { "convert_docx_export_reads_back", test_convert_docx_export_reads_back },
     { "convert_cyrillic_docx_and_pdf", test_convert_cyrillic_docx_and_pdf },
+    { "convert_japanese", test_convert_japanese },
     { "pagecanvas_disc_guides", test_pagecanvas_disc_guides },
     { "pagecanvas_disc_guides_tall_pixels", test_pagecanvas_disc_guides_tall_pixels },
     { "config_view_keys", test_config_view_keys },
@@ -1679,6 +1688,8 @@ static const test_case g_cases[] = {
 
     { "format_txt_roundtrip_simple", test_format_txt_roundtrip_simple },
     { "format_txt_guesses_cyrillic_code_pages", test_format_txt_guesses_cyrillic_code_pages },
+    { "jis_pairs", test_jis_pairs },
+    { "format_txt_japanese_sets", test_format_txt_japanese_sets },
     { "format_txt_roundtrip_empty", test_format_txt_roundtrip_empty },
     { "format_txt_roundtrip_multi_para", test_format_txt_roundtrip_multi_para },
     { "format_txt_roundtrip_blank_lines", test_format_txt_roundtrip_blank_lines },
@@ -1706,6 +1717,8 @@ static const test_case g_cases[] = {
     { "format_prn_greek", test_format_prn_greek },
     { "format_prn_greek_postscript", test_format_prn_greek_postscript },
     { "format_prn_cyrillic", test_format_prn_cyrillic },
+    { "format_prn_japanese", test_format_prn_japanese },
+    { "format_prn_japanese_wraps", test_format_prn_japanese_wraps },
     { "format_prn_cyrillic_postscript", test_format_prn_cyrillic_postscript },
     { "format_prn_amiga", test_format_prn_amiga },
     { "format_prn_postscript", test_format_prn_postscript },
@@ -1769,6 +1782,7 @@ static const test_case g_cases[] = {
     { "format_rtf_export_same_format_runs_share_a_group", test_format_rtf_export_same_format_runs_share_a_group },
     { "format_rtf_roundtrip_plain_text", test_format_rtf_roundtrip_plain_text },
     { "format_rtf_roundtrip_cyrillic", test_format_rtf_roundtrip_cyrillic },
+    { "format_rtf_japanese", test_format_rtf_japanese },
     { "format_rtf_roundtrip_full_attribute_set", test_format_rtf_roundtrip_full_attribute_set },
 
     { "spell_dict_open_missing_file_fails", test_spell_dict_open_missing_file_fails },

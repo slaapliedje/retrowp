@@ -61,13 +61,15 @@ for t in $want; do
         cp clipart/README.txt "$stage/CLIPART/README.TXT"
     fi
     # The Japanese characters' drawings (retroplat include/wideglyph.h),
-    # beside the program where the bitmap screens look for them; DOS
-    # draws Japanese another way (M27 T27.5), gem4xe not at all.
+    # beside the program: the bitmap screens draw from it, and DOS loads
+    # it into the adapter's second font. gem4xe has none.
     case "$t" in
-    atari|amiga|mac)
+    atari|amiga|mac|dos)
         python3 "${RETROPLAT:-$ROOT/../retroplat}/tools/make_wide_font.py" "$stage/WPCJK.FNT" >/dev/null
         # Kana to Kanji (engine/include/kanadict.h), from SKK-JISYO.M.
-        python3 tools/make_kana_dict.py tools/dict/SKK-JISYO.M "$stage/WPSKK.DIC" >/dev/null ;;
+        python3 tools/make_kana_dict.py tools/dict/SKK-JISYO.M "$stage/WPSKK.DIC" >/dev/null
+        # Shift-JIS, EUC-JP and ISO-2022-JP text (engine/include/jis.h).
+        python3 tools/make_jis_table.py "$stage/WPJIS.TBL" >/dev/null ;;
     esac
     if [ -f "dist/$t/README.txt" ]; then
         cp "dist/$t/README.txt" "$stage/README.txt"

@@ -10,6 +10,7 @@
 #include "offload.h"
 #include "wideglyph.h"
 #include "kanadict.h"
+#include "jis.h"
 
 void wp_settings_defaults(wp_settings *s)
 {
@@ -76,6 +77,13 @@ void wp_settings_apply(wp_app_ctx *ctx)
         if (strcmp(path, g_kana_dict) != 0) {
             memcpy(g_kana_dict, path, sizeof(g_kana_dict));
             wp_kanadict_set_file(g_kana_dict);
+            /* WPJIS.TBL, Japanese's old sets (jis.h), beside it: a name as
+               long. */
+            {
+                u32 n = (u32)strlen(path);
+                if (n >= 9) memcpy(path + n - 9, "WPJIS.TBL", 9);
+                wp_jis_set_file(path);
+            }
         }
     }
 }

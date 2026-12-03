@@ -182,3 +182,64 @@ void test_format_txt_guesses_cyrillic_code_pages(void)
     ASSERT_MEM_EQ(wp_strpool_get(&doc.strings, para->runs[0].text), ru_utf8, len);
     wp_document_free(&doc);
 }
+
+/* -- Japanese's old sets (M27 T27.7) ---------------------------------- */
+
+#include "jis.h"
+#include "format_ws.h"
+
+static void ja_reads(const char *bytes, u32 len, u16 set, const char *want)
+{
+    wp_document doc;
+    const wp_paragraph *para;
+    u32 n;
+
+    ASSERT_EQ_U32(format_txt_guess_codepage((const u8 *)bytes, len), set);
+    ASSERT_TRUE(format_ws_looks_like((const u8 *)bytes, len) == WP_FALSE);
+    ASSERT_TRUE(format_txt_import_codepage((const u8 *)bytes, len, set, &doc) == WP_OK);
+    para = &doc.sections[0].paras[0];
+    n = para->runs[0].text.length;
+    ASSERT_EQ_U32(n, (u32)strlen(want) - 1u);                   /* less the newline */
+    ASSERT_MEM_EQ(wp_strpool_get(&doc.strings, para->runs[0].text), want, n);
+    wp_document_free(&doc);
+}
+
+/* The same text in Shift-JIS, EUC-JP and ISO-2022-JP, told apart and read;
+   with no table it says so; a UTF-8 file is UTF-8. */
+void test_format_txt_japanese_sets(void)
+{
+    static const char sj[] = "\x93""\xfa""\x96""{\x8c""\xea""\x82""\xcc""\x95""\xb6""\x8f""\xcd""\x81""B\x81""u\x8c""\xe1""\x94""y\x82""\xcd""\x94""L\x82""\xc5""\x82""\xa0""\x82""\xe9""\x81""v\x82""\xc6""\x8c""\xbe""\x82""\xc1""\x82""\xbd""\x81""B\x96""\xbc""\x91""O\x82""\xcd""\x82""\xdc""\x82""\xbe""\x96""\xb3""\x82""\xa2""\x81""B\xca""\xdd""\xb6""\xb8"" ABC \x81""`\x87""@\x0a""";
+    static const char eu[] = "\xc6""\xfc""\xcb""\xdc""\xb8""\xec""\xa4""\xce""\xca""\xb8""\xbe""\xcf""\xa1""\xa3""\xa1""\xd6""\xb8""\xe3""\xc7""\xda""\xa4""\xcf""\xc7""\xad""\xa4""\xc7""\xa4""\xa2""\xa4""\xeb""\xa1""\xd7""\xa4""\xc8""\xb8""\xc0""\xa4""\xc3""\xa4""\xbf""\xa1""\xa3""\xcc""\xbe""\xc1""\xb0""\xa4""\xcf""\xa4""\xde""\xa4""\xc0""\xcc""\xb5""\xa4""\xa4""\xa1""\xa3""\x8e""\xca""\x8e""\xdd""\x8e""\xb6""\x8e""\xb8"" ABC \xa1""\xc1""\x0a""";
+    static const char iso[] = "\x1b""$BF|K\x5c""8l$NJ8>O!#!V8cGZ$OG-$G$\x22""$k!W$H8@$C$\x3f""!#L>A0$O$^$@L5$$!#\x1b""(B ABC \x1b""$B!A\x1b""(B\x0a""";
+    static const char u8sj[] = "\xe6""\x97""\xa5""\xe6""\x9c""\xac""\xe8""\xaa""\x9e""\xe3""\x81""\xae""\xe6""\x96""\x87""\xe7""\xab""\xa0""\xe3""\x80""\x82""\xe3""\x80""\x8c""\xe5""\x90""\xbe""\xe8""\xbc""\xa9""\xe3""\x81""\xaf""\xe7""\x8c""\xab""\xe3""\x81""\xa7""\xe3""\x81""\x82""\xe3""\x82""\x8b""\xe3""\x80""\x8d""\xe3""\x81""\xa8""\xe8""\xa8""\x80""\xe3""\x81""\xa3""\xe3""\x81""\x9f""\xe3""\x80""\x82""\xe5""\x90""\x8d""\xe5""\x89""\x8d""\xe3""\x81""\xaf""\xe3""\x81""\xbe""\xe3""\x81""\xa0""\xe7""\x84""\xa1""\xe3""\x81""\x84""\xe3""\x80""\x82""\xef""\xbe""\x8a""\xef""\xbe""\x9d""\xef""\xbd""\xb6""\xef""\xbd""\xb8"" ABC \xef""\xbd""\x9e""\xe2""\x91""\xa0""\x0a""";
+    static const char u8eu[] = "\xe6""\x97""\xa5""\xe6""\x9c""\xac""\xe8""\xaa""\x9e""\xe3""\x81""\xae""\xe6""\x96""\x87""\xe7""\xab""\xa0""\xe3""\x80""\x82""\xe3""\x80""\x8c""\xe5""\x90""\xbe""\xe8""\xbc""\xa9""\xe3""\x81""\xaf""\xe7""\x8c""\xab""\xe3""\x81""\xa7""\xe3""\x81""\x82""\xe3""\x82""\x8b""\xe3""\x80""\x8d""\xe3""\x81""\xa8""\xe8""\xa8""\x80""\xe3""\x81""\xa3""\xe3""\x81""\x9f""\xe3""\x80""\x82""\xe5""\x90""\x8d""\xe5""\x89""\x8d""\xe3""\x81""\xaf""\xe3""\x81""\xbe""\xe3""\x81""\xa0""\xe7""\x84""\xa1""\xe3""\x81""\x84""\xe3""\x80""\x82""\xef""\xbe""\x8a""\xef""\xbe""\x9d""\xef""\xbd""\xb6""\xef""\xbd""\xb8"" ABC \xef""\xbd""\x9e""\x0a""";
+    static const char u8iso[] = "\xe6""\x97""\xa5""\xe6""\x9c""\xac""\xe8""\xaa""\x9e""\xe3""\x81""\xae""\xe6""\x96""\x87""\xe7""\xab""\xa0""\xe3""\x80""\x82""\xe3""\x80""\x8c""\xe5""\x90""\xbe""\xe8""\xbc""\xa9""\xe3""\x81""\xaf""\xe7""\x8c""\xab""\xe3""\x81""\xa7""\xe3""\x81""\x82""\xe3""\x82""\x8b""\xe3""\x80""\x8d""\xe3""\x81""\xa8""\xe8""\xa8""\x80""\xe3""\x81""\xa3""\xe3""\x81""\x9f""\xe3""\x80""\x82""\xe5""\x90""\x8d""\xe5""\x89""\x8d""\xe3""\x81""\xaf""\xe3""\x81""\xbe""\xe3""\x81""\xa0""\xe7""\x84""\xa1""\xe3""\x81""\x84""\xe3""\x80""\x82"" ABC \xef""\xbd""\x9e""\x0a""";
+    wp_document doc;
+
+    wp_jis_set_file("build/WPJIS.TBL");
+    ja_reads(sj, sizeof(sj) - 1u, (u16)WP_CP_SJIS, u8sj);
+    ja_reads(eu, sizeof(eu) - 1u, (u16)WP_CP_EUCJP, u8eu);
+    ja_reads(iso, sizeof(iso) - 1u, (u16)WP_CP_2022JP, u8iso);
+    ASSERT_EQ_U32(format_txt_guess_codepage((const u8 *)u8sj, sizeof(u8sj) - 1u), 0);
+    ASSERT_EQ_U32(format_txt_guess_codepage((const u8 *)"\xe9t\xe9 \xe0 la plage", 14), 0);
+    wp_jis_set_file("build/NOSUCH.TBL");
+    ASSERT_TRUE(format_txt_import_codepage((const u8 *)sj, sizeof(sj) - 1u, (u16)WP_CP_SJIS, &doc) == WP_UNSUPPORTED);
+    wp_jis_set_file(NULL);
+}
+
+/* Every character of the table, out as Shift-JIS by Python, is this
+   one's: the row and cell arithmetic at its edges. */
+void test_jis_pairs(void)
+{
+    wp_jis_set_file("build/WPJIS.TBL");
+    ASSERT_TRUE(wp_jis_open());
+    ASSERT_EQ_U32(wp_jis_sjis(0x81, 0x40), 0x3000);
+    ASSERT_EQ_U32(wp_jis_sjis(0x81, 0x7E), 0x00D7);
+    ASSERT_EQ_U32(wp_jis_sjis(0x81, 0x80), 0x00F7);
+    ASSERT_EQ_U32(wp_jis_sjis(0x82, 0xA0), 0x3042);
+    ASSERT_EQ_U32(wp_jis_sjis(0x9F, 0xFC), 0x6ECC);
+    ASSERT_EQ_U32(wp_jis_sjis(0xE0, 0x40), 0x6F3E);
+    ASSERT_EQ_U32(wp_jis_sjis(0x83, 0x5C), 0x30BD);             /* its second byte a backslash */
+    ASSERT_EQ_U32(wp_jis_sjis(0x81, 0x7F), 0);
+    wp_jis_set_file(NULL);
+}

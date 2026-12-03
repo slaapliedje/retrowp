@@ -533,8 +533,8 @@ RetroWP keeps every letter as Unicode, so a document can hold
 any script; what each machine needs as well is a keyboard to
 type it, letters to show it and a way to print it. Greek and
 Cyrillic (Russian, Ukrainian, Belarusian) have all three.
-Japanese shows on the ST, Amiga and Mac so far. More are to
-come, each with its own page here.
+So has Japanese. More are to come, each with its own page
+here.
 
 {Greek|Greek}
 {Cyrillic|Cyrillic}
@@ -616,8 +616,8 @@ types, so on a German keyboard Y and Z trade places.
 
 @node Japanese "Japanese"
 Japanese documents -- kana, Kanji and the punctuation between
-them -- show on the ST, the Amiga and the Mac, drawn from the
-file WPCJK.FNT that comes with RetroWP. Keep it beside the
+them -- show on the ST, the Amiga, the Mac and DOS, drawn from
+the file WPCJK.FNT that comes with RetroWP. Keep it beside the
 program, or in Settings' dictionary folder. Without it each
 Japanese character shows as an empty box, in its place.
 
@@ -647,7 +647,12 @@ back. Verbs and adjectives come with their endings: taberu
 gives the Kanji for eat with its ending. The dictionary is the
 file WPSKK.DIC, kept as WPCJK.FNT is.
 
-Printing Japanese, and showing it on DOS, are still to come.
+DOS needs an EGA or VGA, and shows the 128 characters a screen
+has most of; any others are []. Bold is in color meanwhile.
+
+PostScript, GDOS, PCL and 24-pin Epson printers print it, and
+PDF has it. Text in Shift-JIS, EUC-JP or ISO-2022-JP opens
+with the file WPJIS.TBL, kept as WPCJK.FNT is.
 
 {Back to Multilingual Support|Languages}
 @endnode

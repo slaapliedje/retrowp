@@ -111,7 +111,7 @@ static void put_char(int row, int col, char ch, unsigned char attr)
     int offset = (row * DOS_SCREEN_COLS + col) * 2;
 
     vmem[offset] = (unsigned char)ch;
-    vmem[offset + 1] = attr;
+    vmem[offset + 1] = dos_attr(attr);
 }
 
 /* The selection highlight: the cells of one row from c0 up to c1 go
@@ -125,7 +125,10 @@ static void invert_cells(int row, int c0, int c1)
     if (c0 < 0) c0 = 0;
     if (c1 > DOS_SCREEN_COLS) c1 = DOS_SCREEN_COLS;
     for (c = c0; c < c1; c++) {
-        vmem[(row * DOS_SCREEN_COLS + c) * 2 + 1] = DOS_ATTR_TITLE;
+        /* Bit 3 is the second font's while Japanese is shown: kept. */
+        unsigned char font2 = (unsigned char)(dos_wide_on()
+            ? vmem[(row * DOS_SCREEN_COLS + c) * 2 + 1] & 0x08 : 0);
+        vmem[(row * DOS_SCREEN_COLS + c) * 2 + 1] = (unsigned char)(DOS_ATTR_TITLE | font2);
     }
 }
 
@@ -918,8 +921,9 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     }
 
                     /* A cell a character, not a byte: an accented or
-                       Greek letter is two bytes of UTF-8 and one cell. */
-                    col += (int)utf8_cp_count(bytes + frag.byte_start, frag_len);
+                       Greek letter is two bytes of UTF-8 and one cell;
+                       a Japanese one three bytes and two cells. */
+                    col += (int)dos_text_cells(bytes + frag.byte_start, frag_len);
                     if (frag.is_space) col += dos_twips_to_col(extra_twips);
                 }
 
@@ -1277,6 +1281,28 @@ static wp_bool dos_pick_path(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap)
 }
 
 static const char *g_start_file = NULL;
+
+/* The program's folder, with its separator; empty for the current one. */
+static char g_home[128];
+static char g_cjk_font_path[144];
+static char g_kana_dict_path[144];
+
+void app_shell_set_home(const char *program)
+{
+    u32 n = program != NULL ? (u32)strlen(program) : 0;
+
+    while (n > 0 && program[n - 1] != '\\' && program[n - 1] != ':' && program[n - 1] != '/') n--;
+    if (n >= sizeof(g_home)) n = 0;
+    memcpy(g_home, program != NULL ? program : "", (size_t)n);
+    g_home[n] = '\0';
+}
+
+static void home_file(const char *name, char *out, size_t cap)
+{
+    if (strlen(g_home) + strlen(name) >= cap) { out[0] = '\0'; return; }
+    strcpy(out, g_home);
+    strcat(out, name);
+}
 
 void app_shell_set_start_file(const char *path)
 {
@@ -2195,7 +2221,11 @@ void app_shell_run(void)
         g_ctx.offload_default = WP_DOS_OFFLOAD_ENDPOINT;
         g_ctx.machine_default = "DOS";
         g_ctx.clipart_default = "CLIPART\\";
-        g_ctx.kana_dict_default = "WPSKK.DIC";   /* kanadict.h: kana type and convert, shown as ? until T27.5 */
+        /* Beside the program, which DOS 3 and later name in argv[0]. */
+        home_file("WPCJK.FNT", g_cjk_font_path, sizeof(g_cjk_font_path));
+        home_file("WPSKK.DIC", g_kana_dict_path, sizeof(g_kana_dict_path));
+        g_ctx.cjk_font_default = g_cjk_font_path;   /* retroplat wideglyph.h */
+        g_ctx.kana_dict_default = g_kana_dict_path; /* kanadict.h */
         g_ctx.path_sep = '\\';
         g_ctx.settings = cfg.settings;
         wp_settings_apply(&g_ctx);

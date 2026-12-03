@@ -635,3 +635,102 @@ void test_format_prn_table(void)
                    "+---------+---------+\n\f");
     wp_document_free(&doc);
 }
+
+/* -- Japanese (M27 T27.6) --------------------------------------------- */
+
+#include "wideglyph.h"
+
+static void dump(const char *path, const prn_sink *k)
+{
+    FILE *f = fopen(path, "wb");
+    if (f != NULL) { (void)fwrite(k->buf, 1, k->len, f); (void)fclose(f); }
+}
+
+static const u8 *find_bytes(const u8 *hay, u32 n, const u8 *pat, u32 m)
+{
+    u32 i;
+    for (i = 0; i + m <= n; i++) if (memcmp(hay + i, pat, m) == 0) return hay + i;
+    return NULL;
+}
+
+/* A character is two cells, drawn: 24-pin graphics of exactly two cells'
+   dots (Epson), raster with the cursor put back and two spaces (PCL), a
+   Type 3 glyph (PostScript); "??" where the driver has no way. The
+   letters either side keep their columns. */
+void test_format_prn_japanese(void)
+{
+    static const char text[] = "a\xe6\xbc\xa2" "b\n";              /* a漢b */
+    static const u8 ehead[] = { 'a', 0x1B, '*', 39, 36, 0 };
+    wp_document doc;
+    prn_sink k;
+    const u8 *p;
+    const u16 *g;
+    u16 rows[16];
+    u32 r;
+
+    rp_wide_set_file("build/WPCJK.FNT");
+    g = rp_wide_rows(0x6F22);
+    ASSERT_TRUE(g != NULL);
+    memcpy(rows, g, sizeof(rows));
+    make_doc(&doc, text, 20, 10, 1, 1);
+
+    print_437(&doc, WP_PRN_EPSON, &k);
+    dump("build/test_prn_ja.esc", &k);
+    p = find_bytes(k.buf, k.len, ehead, sizeof(ehead));
+    ASSERT_TRUE(p != NULL);
+    ASSERT_EQ_U32(p[6 + 36 * 3], 'b');                              /* 36 columns, then b */
+    /* column 7's first pin is row 0's bit 0 (6 blank columns): rows[0] = 0x1110 */
+    for (r = 0; r < 24; r++) {
+        u32 pin = p[6 + (6 + 3 * 24 / 16 + 1) * 3 + (r >> 3)] & (0x80u >> (r & 7u));
+        u32 col = (3u * 24u / 16u + 1u) * 16u / 24u;
+        ASSERT_TRUE((pin != 0) == ((rows[r * 2u / 3u] & (0x8000u >> col)) != 0));
+    }
+
+    print_437(&doc, WP_PRN_PCL, &k);
+    dump("build/test_prn_ja.pcl", &k);
+    k.buf[k.len] = 0;
+    p = find_bytes(k.buf, k.len, (const u8 *)"a\033&f0S\033*p-42y+6X\033*t100R\033*r1A\033*b3W", 33);
+    ASSERT_TRUE(p != NULL);
+    ASSERT_EQ_U32(p[33], rows[0] >> 8);
+    ASSERT_EQ_U32(p[34], rows[0] & 0xFF);
+    ASSERT_TRUE(find_bytes(k.buf, k.len, (const u8 *)"\033*rB\033&f1S  b", 12) != NULL);
+
+    print_with(&doc, WP_PRN_POSTSCRIPT, 0, &k);
+    dump("build/test_prn_ja.ps", &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "/WPJ6F JN 16#22 <") != NULL);
+    ASSERT_TRUE(strstr((const char *)k.buf, "/WPJ6F 12.0 JF") != NULL);
+    ASSERT_TRUE(strstr((const char *)k.buf, "(\\042)") != NULL || strstr((const char *)k.buf, "(\") S") != NULL);
+
+    print_437(&doc, WP_PRN_PLAIN, &k);
+    k.buf[k.len] = 0;
+    ASSERT_TRUE(strstr((const char *)k.buf, "a??b") != NULL);
+    wp_document_free(&doc);
+    rp_wide_release();
+}
+
+/* Lines break between characters, two cells each, by the kinsoku rules:
+   あいうえお。か at ten columns (five characters) is あいうえ / お。か, the
+   stop kept off the line's start. */
+void test_format_prn_japanese_wraps(void)
+{
+    wp_document doc;
+    prn_sink k;
+    u32 lines = 0, i, seen = 0, at1 = 0;
+
+    rp_wide_set_file("build/WPCJK.FNT");
+    make_doc(&doc, "\xe3\x81\x82\xe3\x81\x84\xe3\x81\x86\xe3\x81\x88\xe3\x81\x8a\xe3\x80\x82\xe3\x81\x8b\n", 10, 10, 1, 1);
+    print_437(&doc, WP_PRN_EPSON, &k);
+    for (i = 0; i + 4 < k.len; i++) {
+        if (k.buf[i] == 0x1B && k.buf[i + 1] == '*') {
+            seen++;
+            if (lines == 0) at1 = seen;
+            i += 4 + k.buf[i + 3] * 3u;
+        } else if (k.buf[i] == '\n' && seen > 0) lines++;
+    }
+    ASSERT_EQ_U32(seen, 7);
+    ASSERT_EQ_U32(at1, 4);
+    ASSERT_TRUE(lines >= 1);
+    wp_document_free(&doc);
+    rp_wide_release();
+}

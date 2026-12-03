@@ -87,3 +87,11 @@ anything if `out_cap` is too small. Plain text documents are small enough
 in the 1MB tier that this is not a memory concern; streaming export is
 reserved for formats where it matters more (RTF, PDF -- see CLAUDE.md
 Memory Rules).
+
+## Japanese
+
+M27 T27.7. `wp_jis_guess` (`engine/src/jis.c`) tells Shift-JIS, EUC-JP and
+ISO-2022-JP by their structure and their kana (an eighth of the pairs at
+least), and `WPJIS.TBL` turns them to Unicode as Windows' code page 932
+does. Without the table the file is not opened, and RetroWP says which file
+it needs. Export stays UTF-8.

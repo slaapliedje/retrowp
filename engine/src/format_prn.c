@@ -10,6 +10,9 @@
 #include "utf8.h"
 #include "drawing.h"
 #include "appname.h"
+#include "wideglyph.h"
+#include "cjkbreak.h"
+#include "ps_wide.h"
 
 /* The widest line this lays out: 25.5 inches at 10 cpi, past any paper
    a character printer feeds. A wider page is printed this wide. */
@@ -38,6 +41,7 @@ typedef struct {
     u8      cur_attr;        /* the style the printer is in now (PRN_A_*) */
     wp_bool greek_assigned;  /* Epson: its table 3 has been made 8859-7 */
     wp_bool cyr_assigned;    /* Epson: its table 2 has been made PC866 */
+    wp_ps_wide wide;         /* PostScript: Japanese glyphs written */
     i32     sent_w, sent_h;  /* the paper size last sent to the printer */
     u32     page_no;         /* pages begun so far, the document through */
     u32     pending;         /* blank lines owed to spacing */
@@ -79,6 +83,45 @@ typedef struct {
                                 which one in bits 3-5 (the Greek bits, which
                                 such a cell does not use) */
 #define PRN_A_OVSHIFT 3
+/* A wide character (Japanese), two cells: both tables' bits together,
+   which nothing else has (a Greek bit beside PRN_A_OVER is its index),
+   and which half the cell is. Its two bytes are wide_bytes' of the
+   codepoint; PRN_A_WIDE_OF says whether a style is one. */
+#define PRN_A_WIDE   (PRN_A_GREEK | PRN_A_CYR)
+#define PRN_A_LEFT   PRN_A_ACUTE
+#define PRN_A_RIGHT  PRN_A_DIER
+#define PRN_A_WIDE_OF(a) (((a) & (PRN_A_WIDE | PRN_A_OVER)) == PRN_A_WIDE)
+#define PRN_A_STYLE  (PRN_A_BOLD | PRN_A_ITALIC | PRN_A_UNDER)
+
+/* A wide character's codepoint as two bytes, neither a space nor a tab,
+   which the layout looks for: the BMP's are U+1100 to U+FFE6, fewer than
+   254 squared. */
+static u8 wide_byte(u32 v)
+{
+    if (v >= 9u) v++;
+    if (v >= 32u) v++;
+    return (u8)v;
+}
+
+static u32 wide_value(u8 b)
+{
+    u32 v = b;
+
+    if (v > 32u) v--;
+    if (v > 9u) v--;
+    return v;
+}
+
+static void wide_bytes(u32 cp, u8 *out)
+{
+    out[0] = wide_byte((cp - 0x1100u) / 254u);
+    out[1] = wide_byte((cp - 0x1100u) % 254u);
+}
+
+static u32 wide_cp(const u8 *b)
+{
+    return wide_value(b[0]) * 254u + wide_value(b[1]) + 0x1100u;
+}
 
 /* A Cyrillic letter's accent (ps_script.h's `over`, a /WPCyr code) as
    an index 0-7 for PRN_A_OVER's bits, and back: the distinct accents of
@@ -239,6 +282,13 @@ static int pcl_paper(i32 w, i32 h)
     return 0;
 }
 
+/* /New /Old RO: an oblique of a font. */
+static const char k_ps_ro[] =
+    "/RO { findfont dup length dict begin { 1 index dup /FID ne exch /UniqueID ne and"
+    " { def } { pop pop } ifelse } forall"
+    " /FontMatrix [1 0 0.2 1 0 0] FontMatrix matrix concatmatrix def currentdict end"
+    " definefont pop } bind def\n";
+
 static void drv_begin_doc(prn_state *s)
 {
     switch (s->opt->driver) {
@@ -288,10 +338,7 @@ static void drv_begin_doc(prn_state *s)
            of Courier's size; each letter is centred in its cell (G). */
         if (wp_ps_script_in(s->doc->strings.bytes, s->doc->strings.length)) {
             long cs = size * 78L / 100L;
-            put_str(s, "/RO { findfont dup length dict begin { 1 index dup /FID ne exch /UniqueID ne and"
-                       " { def } { pop pop } ifelse } forall"
-                       " /FontMatrix [1 0 0.2 1 0 0] FontMatrix matrix concatmatrix def currentdict end"
-                       " definefont pop } bind def\n");
+            put_str(s, k_ps_ro);
             wp_ps_script_font(put_cb, s);
             /* /WPCyrG: the same font with every code 128 higher, so no
                Cyrillic byte in the grid is a space, a tab or a bracket. */
@@ -301,6 +348,12 @@ static void drv_begin_doc(prn_state *s)
                        " /Encoding NE def currentdict end /WPCyrG exch definefont pop /WPCyrGO /WPCyrG RO\n");
             put_str(s, "/FC { /WPCyrG findfont "); put_tenths(s, cs); put_str(s, " scalefont setfont } bind def\n");
             put_str(s, "/FCI { /WPCyrGO findfont "); put_tenths(s, cs); put_str(s, " scalefont setfont } bind def\n");
+        }
+        /* Japanese (ps_wide.h): the document's characters. /F size JF. */
+        if (wp_ps_wide_in(s->doc->strings.bytes, s->doc->strings.length)) {
+            if (!wp_ps_script_in(s->doc->strings.bytes, s->doc->strings.length)) put_str(s, k_ps_ro);
+            wp_ps_wide_need(&s->wide, s->doc->strings.bytes, s->doc->strings.length, put_cb, s);
+            put_str(s, "/JF { exch findfont exch scalefont setfont } bind def\n");
         }
         put_str(s, "/M { moveto } bind def /S { show } bind def\n"
                    "/U { moveto 0 rlineto 0.6 setlinewidth stroke } bind def\n");
@@ -397,6 +450,79 @@ static void put_ps_text(prn_state *s, const u8 *t, u32 n)
     put_str(s, ")");
 }
 
+/* A wide character's 16 rows, WPCJK.FNT's or an empty box. */
+static void wide_rows(u32 cp, u16 *rows)
+{
+    const u16 *g = rp_wide_rows(cp);
+    u32 r;
+
+    for (r = 0; r < 16; r++) {
+        rows[r] = g != NULL ? g[r]
+                : (u16)(r < 2 || r > 13 ? 0 : (r == 2 || r == 13) ? 0x3FFC : 0x2004);
+    }
+}
+
+/* Epson, a 24-pin printer's (ESC/P 2, as its Greek and Cyrillic tables
+   are): ESC * 39, 180 dots an inch both ways, 24 pins a column, as many
+   columns as two cells are, so what follows stays in its place. The 16
+   rows fill the 24 pins, 2 dots to 3. Bold is a dot wider, and an
+   underline, which the printer does not draw under graphics, the last
+   pin. A 9-pin printer has no such mode. */
+static void epson_wide(prn_state *s, u32 cp, u8 at)
+{
+    u16 rows[16];
+    u32 cols = 360u / s->cpi, wide = cols < 24u ? cols : 24u, pad = (cols - wide) / 2u, c, p;
+    u8 head[5];
+
+    wide_rows(cp, rows);
+    head[0] = 0x1B; head[1] = '*'; head[2] = 39;
+    head[3] = (u8)cols; head[4] = 0;
+    put(s, head, 5);
+    for (c = 0; c < cols; c++) {
+        u8 b[3];
+        b[0] = b[1] = b[2] = 0;
+        for (p = 0; p < 24; p++) {
+            u16 row = rows[p * 2u / 3u];
+            wp_bool on = WP_FALSE;
+            if (c >= pad && c < pad + wide) on = (wp_bool)((row & (0x8000u >> ((c - pad) * 16u / wide))) != 0);
+            if ((at & PRN_A_BOLD) && c > pad && c <= pad + wide
+                && (row & (0x8000u >> ((c - 1u - pad) * 16u / wide)))) on = WP_TRUE;
+            if ((at & PRN_A_UNDER) && p == 23u) on = WP_TRUE;
+            if (on) b[p >> 3] |= (u8)(0x80u >> (p & 7u));
+        }
+        put(s, b, 3);
+    }
+}
+
+/* PCL: raster at 100 dpi (150 from 15 to the inch), placed from the
+   baseline with the cursor pushed and popped round it, then two spaces,
+   which carry the cursor, and an underline, over its two cells. */
+static void pcl_wide(prn_state *s, u32 cp, u8 at)
+{
+    u16 rows[16];
+    u32 dpi = s->cpi >= 15u ? 150u : 100u, dot = 300u / dpi;
+    u32 cell2 = 600u / s->cpi, pad = cell2 > 16u * dot ? (cell2 - 16u * dot) / 2u : 0, r;
+
+    wide_rows(cp, rows);
+    put_str(s, "\033&f0S\033*p-");
+    put_num(s, (long)(14u * dot));
+    put_str(s, "y+");
+    put_num(s, (long)pad);
+    put_str(s, "X\033*t");
+    put_num(s, (long)dpi);
+    put_str(s, "R\033*r1A");
+    for (r = 0; r < 16; r++) {
+        u16 v = rows[r];
+        u8 b[3];
+        u32 vv = (u32)v << 8;
+        if (at & PRN_A_BOLD) vv |= vv >> 1;
+        b[0] = (u8)(vv >> 16); b[1] = (u8)(vv >> 8); b[2] = (u8)vv;
+        put_str(s, "\033*b3W");
+        put(s, b, 3);
+    }
+    put_str(s, "\033*rB\033&f1S  ");
+}
+
 /* One physical line: text with its style beside it, trailing spaces
    dropped. The text drivers write the left margin, the text with style
    codes where the style changes (back to none by the line's end), then
@@ -414,6 +540,33 @@ static void drv_line(prn_state *s, const u8 *text, const u8 *attr, u32 len)
         u32 a = 0;
         while (a < len) {
             u32 b = a;
+            if (PRN_A_WIDE_OF(attr[a])) {
+                /* A character in two cells, as big as they and the line
+                   allow, in the middle of them. */
+                u8 at = (u8)(attr[a] & PRN_A_STYLE);
+                long em = 2L * cw < lh ? 2L * cw : lh, t;
+                u32 cp;
+                u8 byte;
+                char name[12];
+                if (!(attr[a] & PRN_A_LEFT) || a + 1 >= len || !PRN_A_WIDE_OF(attr[a + 1])) { a++; continue; }
+                cp = wide_cp(text + a);
+                byte = (u8)cp;
+                wp_ps_wide_font(cp, (wp_bool)((at & PRN_A_ITALIC) != 0), name);
+                if (at & PRN_A_UNDER) {
+                    put_tenths(s, 2L * cw); put_str(s, " ");
+                    put_tenths(s, x0 + (long)a * cw); put_str(s, " ");
+                    put_tenths(s, y - 15); put_str(s, " U ");
+                }
+                put_str(s, name); put_tenths(s, em); put_str(s, " JF ");
+                for (t = 0; t < ((at & PRN_A_BOLD) ? 2 : 1); t++) {
+                    put_tenths(s, x0 + (long)a * cw + (2L * cw - em) / 2L + t * 4); put_str(s, " ");
+                    put_tenths(s, y); put_str(s, " M ");
+                    put_ps_text(s, &byte, 1);
+                    put_str(s, " S\n");
+                }
+                a += 2;
+                continue;
+            }
             while (b < len && attr[b] == attr[a]) b++;
             while (a < b && text[a] == ' ' && (attr[a] & PRN_A_UNDER) == 0) a++;
             if (a < b) {
@@ -488,7 +641,21 @@ static void drv_line(prn_state *s, const u8 *text, const u8 *attr, u32 len)
         if (s->opt->driver == WP_PRN_PCL) pad = pad > s->cpi / 4u ? pad - s->cpi / 4u : 0;
         put_spaces(s, pad);
         for (i = 0; i < len; i++) {
-            if (attr[i] != s->cur_attr) style_codes(s, s->cur_attr, attr[i]);
+            u8 at = attr[i];
+            if (PRN_A_WIDE_OF(at)) {
+                /* A picture: the tables back to the plain one, and the
+                   style the printer's own letters take. Half of one a
+                   table's edge cut is a space. */
+                at &= PRN_A_STYLE;
+                if (at != s->cur_attr) style_codes(s, s->cur_attr, at);
+                if ((attr[i] & PRN_A_LEFT) && i + 1 < len && PRN_A_WIDE_OF(attr[i + 1])) {
+                    if (s->opt->driver == WP_PRN_EPSON) epson_wide(s, wide_cp(text + i), at);
+                    else pcl_wide(s, wide_cp(text + i), at);
+                    i++;
+                } else put_str(s, " ");
+                continue;
+            }
+            if (at != s->cur_attr) style_codes(s, s->cur_attr, at);
             put(s, text + i, 1);
         }
         if (s->cur_attr != 0) style_codes(s, s->cur_attr, 0);
@@ -514,6 +681,21 @@ static u32 encode_cp(const prn_state *s, u32 cp, u8 *out, u8 *greek)
         && !(page == 1252u && b < 0xA0u)) {
         out[0] = b;
         return 1;
+    }
+    /* Japanese: the ideographic space two spaces, so a line breaks at
+       it; a character two cells where the driver can draw it, else two
+       question marks, so a column holds. */
+    if (cp == 0x3000u) { out[0] = out[1] = ' '; return 2; }
+    if (utf8_east_asian_wide(cp)) {
+        if (greek != NULL && cp <= 0xFFFFu
+            && (s->opt->driver == WP_PRN_POSTSCRIPT || s->opt->driver == WP_PRN_EPSON
+                || s->opt->driver == WP_PRN_PCL)) {
+            wide_bytes(cp, out);
+            *greek = PRN_A_WIDE;
+            return 2;
+        }
+        out[0] = out[1] = '?';
+        return 2;
     }
     if (greek != NULL && s->opt->driver == WP_PRN_POSTSCRIPT) {
         u8 acc;
@@ -610,6 +792,11 @@ static u32 encode_text(const prn_state *s, const u8 *text, u32 len, u8 *out,
         k0 = n;
         if (k == 0) { out[n++] = '?'; i++; }
         else { n += encode_cp(s, cp, out + n, &greek); i += k; }
+        if (greek == PRN_A_WIDE) {
+            out_attr[k0] = (u8)(attr | PRN_A_WIDE | PRN_A_LEFT);
+            out_attr[k0 + 1] = (u8)(attr | PRN_A_WIDE | PRN_A_RIGHT);
+            k0 += 2;
+        }
         while (k0 < n) out_attr[k0++] = (u8)(attr | greek);
     }
     return n;
@@ -956,7 +1143,15 @@ static void print_text(prn_state *s, const wp_para_style *ps, const u8 *text,
 
     while (i < len) {
         u8 c = text[i];
+        u32 unit = PRN_A_WIDE_OF(attr[i]) && i + 1 < len ? 2u : 1u;
 
+        /* Japanese breaks between its characters (cjkbreak.h). */
+        if (col > start && i > 0 && (unit == 2u || PRN_A_WIDE_OF(attr[i - 1]))) {
+            u32 was = PRN_A_WIDE_OF(attr[i - 1]) && i > 1 ? wide_cp(text + i - 2) : text[i - 1];
+            if (wp_cjk_break_between(was, unit == 2u ? wide_cp(text + i) : c)) {
+                brk_src = i; brk_col = col; have_brk = WP_TRUE;
+            }
+        }
         if (c == ' ') {
             if (col < limit) { s->la[col] = attr[i]; s->lb[col++] = ' '; }
             i++;
@@ -976,10 +1171,11 @@ static void print_text(prn_state *s, const wp_para_style *ps, const u8 *text,
             finish_line(s, ps, start, col, limit, WP_FALSE, has_tab);
             add_space(s, extra);
             i++;
-        } else if (col < limit) {
-            s->la[col] = attr[i];
-            s->lb[col++] = c;
-            i++;
+        } else if (col + unit <= limit || (unit == 2u && col == start && col < limit)) {
+            while (unit-- > 0 && col < PRN_MAX_COLS) {
+                s->la[col] = attr[i];
+                s->lb[col++] = text[i++];
+            }
             continue;
         } else if (have_brk && brk_col > start) {
             finish_line(s, ps, start, brk_col, limit, WP_FALSE, has_tab);
@@ -1301,6 +1497,7 @@ wp_status format_prn_export(const wp_document *doc, const wp_prn_options *opt_in
     if (out_pages != NULL && st == WP_OK) *out_pages = s->page_no;
     if (s->cap_text != NULL) mem_free(s->cap_text);
     if (s->cap_attr != NULL) mem_free(s->cap_attr);
+    wp_ps_wide_free(&s->wide);
     mem_free(abuf);
     mem_free(buf);
     mem_free(s);

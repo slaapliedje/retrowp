@@ -4,8 +4,8 @@ RetroWP's document model is Unicode: every run is UTF-8, so a document can
 hold any script. What a script needs beyond that is a way in and a way out
 on each machine: a keyboard to type it, letters to draw it on the screen,
 a way to print it, and file formats that keep it. Greek (M24) was the first
-script with all of them and Cyrillic (M26) the second; Japanese (M27) is
-under way. This page is where each new one is recorded.
+script with all of them and Cyrillic (M26) the second; Japanese (M27) the
+third. This page is where each new one is recorded.
 
 The user's direction (2026-11-30): Greek is the pilot, and the machinery
 should not be Greek-shaped. Someone may want to write in Cuneiform.
@@ -183,7 +183,12 @@ resolution is the mode for Japanese.
 **Where the file is**: as the spelling dictionary is -- Settings'
 dictionary folder (`datadir=`), else beside the program (`PROGDIR:` on the
 Amiga, the application's folder on the Mac). The release archives for the
-ST, the Amiga and the Mac carry it. DOS draws Japanese another way (T27.5).
+ST, the Amiga, the Mac and DOS carry it. Beside a 505 KB RETROWP.PRG it
+no longer fits a 720 KB floppy: on a floppy machine it goes on a second.
+
+**DOS** (T27.5) shows it on an EGA or VGA from the adapter's second 256
+characters, the 128 wide ones a screen has most of; the rest are "[]".
+Nothing is bright while they are on (bold is cyan). CGA shows "?".
 
 Seen on screen (2026-12-02), JAPAN.TXT with kana, Kanji, 。「」, fullwidth
 Latin and digits beside Latin, Greek and Cyrillic: the ST under TOS 1.04
@@ -250,3 +255,17 @@ bigger SKK-JISYO.ML or .L go through the same tool for a hard disk, and
 with a link up the gateway's dictionary (`--kana-dict`, OFFLOAD_KANA) is
 asked first.
 
+### Paper (M27 T27.6)
+
+PostScript draws the characters a job uses as Type 3 fonts
+(`engine/src/ps_wide.c`); Epson prints them as 24-pin graphics and PCL as
+raster, two cells each; GDOS as it does Greek. PDF uses a Japanese face on
+the gateway. The plain and Amiga printers get "??", and so do the
+character printers' headers and footers.
+
+### Files (M27 T27.7)
+
+Plain text in Shift-JIS, EUC-JP and ISO-2022-JP opens as what it is
+(`engine/src/jis.c`, with `WPJIS.TBL` kept as the dictionary is); RTF's
+`\fcharset128` pairs are read and `\u` written; .docx runs carry an
+eastAsia face and ja-JP. Export to text stays UTF-8.

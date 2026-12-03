@@ -209,8 +209,10 @@ void test_ws_sniff_rejects_plain_text(void)
     ASSERT_TRUE(format_ws_looks_like((const u8 *)"", 0) == WP_FALSE);
     /* UTF-8 whose characters end in 0x8D, the soft return's byte: э
        (D1 8D) and 名 (E5 90 8D), each before a line's end too. */
-    ASSERT_TRUE(format_ws_looks_like((const u8 *)"\xd1\x8d\xd1\x82\xd0\xbe\n\xd1\x8d\n", 11) == WP_FALSE);
-    ASSERT_TRUE(format_ws_looks_like((const u8 *)"\xe5\x90\x8d\xe5\x89\x8d\n\xe5\x90\x8d\n", 13) == WP_FALSE);
+    ASSERT_TRUE(format_ws_looks_like((const u8 *)"\xd1\x8d\xd1\x82\xd0\xbe\n\xd1\x8d\n", 10) == WP_FALSE);
+    ASSERT_TRUE(format_ws_looks_like((const u8 *)"\xe5\x90\x8d\xe5\x89\x8d\n\xe5\x90\x8d\n", 11) == WP_FALSE);
+    /* Shift-JIS: 0x8D is a lead byte (今, 高). */
+    ASSERT_TRUE(format_ws_looks_like((const u8 *)"\x8d\xa1\x93\xfa\x82\xcd\x8d\x82\x82\xa2\x81\x42\x0a", 13) == WP_FALSE);
     /* A flagged word end that happens to be a lead byte is no UTF-8. */
     ASSERT_TRUE(format_ws_looks_like((const u8 *)"wor\xe4 next\x8d\nline", 15) == WP_TRUE);
 }

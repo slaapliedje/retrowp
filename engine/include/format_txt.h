@@ -28,11 +28,12 @@ wp_status format_txt_import(const u8 *bytes, u32 len, wp_document *doc);
    bytes (1251 and KOI8-R swap their capital and small halves), so the
    set in which most of the high bytes are small Cyrillic letters wins,
    when that is at least half of them and the high bytes outnumber the
-   ASCII letters (a western file's accents are a few to a word). */
+   ASCII letters (a western file's accents are a few to a word).
+   Japanese's sets first (jis.h): WP_CP_SJIS, WP_CP_EUCJP, WP_CP_2022JP. */
 u16 format_txt_guess_codepage(const u8 *bytes, u32 len);
 
-/* format_txt_import of bytes in `codepage` (codepage.h), turned to UTF-8
-   first. */
+/* format_txt_import of bytes in `codepage` (codepage.h, or one of jis.h's),
+   turned to UTF-8 first. WP_UNSUPPORTED for Japanese with no WPJIS.TBL. */
 wp_status format_txt_import_codepage(const u8 *bytes, u32 len, u16 codepage, wp_document *doc);
 
 /* Exports doc as UTF-8 plaintext into out (caller-owned, out_cap bytes).

@@ -3795,6 +3795,11 @@ wp_status wp_action_load_file(wp_app_ctx *ctx, const char *native_path, wp_image
             u16 page = format_txt_guess_codepage(data, read_len);
             st = page != 0 ? format_txt_import_codepage(data, read_len, page, &fresh)
                            : format_txt_import(data, read_len, &fresh);
+            if (st == WP_UNSUPPORTED) {
+                mem_free(buf);
+                wp_action_tell(ctx, "This Japanese text needs the file WPJIS.TBL, which comes with RetroWP");
+                return WP_ERR;
+            }
         }
     }
     mem_free(buf);

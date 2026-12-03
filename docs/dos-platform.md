@@ -659,3 +659,11 @@ Not measured: printing, saving, spell checking and the file dialogs.
 They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
 symptom is a crash with no message, as in 2 above.
 
+## Japanese: the second font (M27 T27.5, 2026-12-03)
+
+retroplat `backends/dos/draw_dos.c` has the whole story. An EGA or VGA shows
+512 characters, the second 256 where bit 3 of a cell's attribute is set;
+RetroWP loads the halves of the 128 wide characters a frame has most of
+there, from `WPCJK.FNT`. Bit 3 is also the bright bit, so nothing is bright
+while it is on: **any new code that writes an attribute to video memory must
+go through `dos_attr`**, or a bright cell shows half a Kanji.

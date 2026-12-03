@@ -3813,18 +3813,89 @@ file, and the layout code knows nothing about it.
       24 KB left after it at that one point (not a measured minimum). gem4xe needed an eleventh code bank. Open: the gateway's
       dictionary is not yet on the Pi; a reading longer than 24 kana starts
       again; no candidate list beyond [k/n].
-- [ ] T27.5 Japanese on DOS.
+- [x] T27.5 Japanese on DOS.
       AC: VGA's 512-character mode, its second 256 loaded each frame with the
       half-cells of the wide characters on the screen (the code-page loader of
       M24/M26 generalised); what does not fit is a box; EGA likewise; CGA '?'.
-- [ ] T27.6 Japanese on paper.
+      Done (2026-12-03): retroplat draw_dos.c, "The second font". Bit 3 of a
+      cell's attribute picks 256 more characters, 128 wide ones of two halves,
+      the frame's most used; a blank half is a space; no slot or no drawing is
+      "[]", CGA "? ". While it is on nothing is bright: the plane mask, bold in
+      cyan (blue on grey), and every attribute written straight to video memory
+      through dos_attr; the selection keeps bit 3. A VGA goes to 8-dot cells so
+      halves join; leaving puts all of it back. dos_text_cells is the one count
+      of cells. The file and the dictionary are looked for beside the program
+      (argv[0]). wideglyph.c's cache is 16 glyphs there. Seen in DOSBox: VGA,
+      EGA (8x14, outer rows joined to their neighbours), CGA; menus, the
+      chooser, typing and converting, Help, a marked block, a page of 300
+      different Kanji (128 drawn), no font file, and the return to DOS. Not on a
+      real adapter. 400 characters of running text had 126 different ones, 448
+      138.
+- [x] T27.6 Japanese on paper.
       AC: PostScript (psdev.c and the grid driver) as a Type 3 font of only the
       glyphs the document uses; Epson and PCL draw them as bit images; GDOS as
       Cyrillic's; PDF from the Pi with a Japanese face (check what the Pi has).
-- [ ] T27.7 Files.
+      Done (2026-12-03): engine/src/ps_wide.c, a Type 3 font for each 256
+      codepoints holding the job's own characters, in the prolog (a merged
+      record's before it); psdev.c and the PostScript grid draw from it, the
+      box where there is no drawing. The grid (format_prn.c) gives a character
+      two cells, its codepoint in two bytes no layout code takes for a space,
+      and breaks lines by cjkbreak.c: Epson ESC * 39 (24-pin, ESC/P 2, as its
+      Greek and Cyrillic tables are), PCL raster at 100 dpi with the cursor put
+      back; the plain and Amiga drivers "??". PDF: the gateway's Japanese face,
+      IPAex or VL Gothic where there is one, else Droid Sans Fallback (which
+      the Pi has; RETROWP_CJK_FONT names another), bold stroked, lines broken
+      by the same rules, text copyable. GDOS needed nothing: SpeedoGDOS 5 and
+      FX80.SYS on TOS 1.04 under Hatari printed kana, Kanji and bold. Seen in
+      Ghostscript (page, grid, PDF) and by decoding the Epson bytes; the PCL by
+      its bytes alone, nothing on a printer. Open: the grid's headers and
+      footers, which take no script's own letters, print "??"; a 9-pin Epson has
+      no ESC * 39.
+- [x] T27.7 Files.
       AC: plain text in Shift-JIS (CP932), EUC-JP and ISO-2022-JP recognised;
       RTF \fcharset128 read, \u written; .docx with w:eastAsia and ja-JP;
       ODT and the round trips tested.
+      Done (2026-12-03): engine/src/jis.c and WPJIS.TBL (18 KB, tools/
+      make_jis_table.py from cp932, in memory only while reading). Shift-JIS,
+      EUC-JP and ISO-2022-JP text told apart by structure and kana, before the
+      Cyrillic sets; without the table the file is refused by name. RTF
+      \fcharset128 and \ansicpg932 pairs, the second byte hex, plain or escaped
+      (本 ends in a brace). The WordStar sniff asks the Japanese test first:
+      0x8D leads many Kanji in Shift-JIS. .docx: eastAsia face and ja-JP. Host
+      884/884, with .docx and ODT round trips; export stays UTF-8. Open: JIS X
+      0212, IBM's extensions, a .docx from Word itself, the zip's PDF face on
+      the Pi (a gateway deploy).
+
+## M28 — Unix on the 68k: AMIX and Atari System V
+Goal: RetroWP on Amiga UNIX (AMIX, SVR4) and Atari System V (ASV, the TT030), as
+one AMIX program that ASV runs through the service pack's amx module. The user
+(2026-12-03): text first, then X11; after M27. T13.7 (the Commodore 900) wants a
+Unix terminal backend too, and should share this one.
+
+Probe (2026-12-03): the portable code and the host backend compiled with the
+asv-games toolchain (manx sysv4-cc, the AMIX sysroot, -O1, warnings off): 94 of
+96 files as they are, 375 KB of text. timer_host.c wants clock_gettime and
+transport_host.c getaddrinfo, which SVR4.0 lacks. Compiled only: nothing linked
+or run.
+
+- [ ] T28.1 Build and run headless.
+      AC: a make target with the toolchain's path configurable (absent: skipped, as
+      the other cross toolchains); strict C89 flags; the engine's self-checks linked
+      and run on ASV under Hatari, then on AMIX. What static linking against the
+      vendor's libc and X libraries allows is settled before anything is shipped;
+      the sysroot never enters the repository. -O1: that GCC miscompiled NetHack
+      at -O2.
+- [ ] T28.2 The terminal backend and shell (curses).
+      AC: retroplat backends/unix (file, memory, timer, serial and TCP; gethostbyname)
+      and a curses draw and key layer; an app shell sharing what it can with the DOS
+      one; opens, edits, saves and prints (lp); resizes; a terminal without colour
+      works. Letters the terminal cannot show are the nearest plain one or '?'.
+- [ ] T28.3 Gates and a package.
+      AC: an automated run on ASV under Hatari and on AMIX under an emulator, beside
+      the other matrices; a pkgadd package with its licences.
+- [ ] T28.4 X11.
+      AC: X11R4 only; windows, menus, dialogs, mouse, selection; Greek, Cyrillic and
+      Japanese from retroplat's own glyphs; native feel settled with the user first.
 
 ---
 

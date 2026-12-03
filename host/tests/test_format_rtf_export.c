@@ -287,3 +287,34 @@ void test_format_rtf_export_same_format_runs_share_a_group(void)
     ASSERT_TRUE(strstr((const char *)buf, " abcd}") != NULL);
     wp_document_free(&doc);
 }
+
+/* Japanese (M27 T27.7): \fcharset128's pairs, hex or with a plain second
+   byte, read through WPJIS.TBL; written as \u and read back. */
+#include "jis.h"
+void test_format_rtf_japanese(void)
+{
+    static const char rtf[] = "{\\rtf1\\ansi{\\fonttbl{\\f0 Helvetica;}{\\f1\\fcharset128 MS Gothic;}}"
+        "\\pard\\f1 \\'93\\'fa\\'96\\{\\'8c\\'ea\\'83\\\\\\'b1\\f0  ok\\par}";   /* 日本語ソｱ ok */
+    static const char want[] = "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e\xe3\x82\xbd\xef\xbd\xb1 ok";
+    wp_document doc, back;
+    static u8 out[4096];
+    u32 n = 0, len;
+    const wp_paragraph *para;
+    char text[64];
+    u16 r;
+
+    wp_jis_set_file("build/WPJIS.TBL");
+    ASSERT_TRUE(format_rtf_import((const u8 *)rtf, (u32)strlen(rtf), &doc) == WP_OK);
+    ASSERT_TRUE(format_rtf_export(&doc, out, sizeof(out), &len) == WP_OK);
+    ASSERT_TRUE(format_rtf_import(out, len, &back) == WP_OK);
+    para = &back.sections[0].paras[0];
+    for (r = 0; r < para->run_count; r++) {
+        memcpy(text + n, wp_strpool_get(&back.strings, para->runs[r].text), para->runs[r].text.length);
+        n += para->runs[r].text.length;
+    }
+    text[n] = '\0';
+    ASSERT_EQ_STR(text, want);
+    wp_document_free(&doc);
+    wp_document_free(&back);
+    wp_jis_set_file(NULL);
+}

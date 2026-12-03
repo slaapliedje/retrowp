@@ -10,6 +10,7 @@
 #include "drawing.h"
 #include "ps_greek.h"
 #include "ps_script.h"
+#include "ps_wide.h"
 
 typedef struct {
     wp_ps_write_fn write;
@@ -19,6 +20,7 @@ typedef struct {
     i32 sent_w, sent_h;     /* the paper last asked for, twips */
     u32 rgb;                /* the colour set last, 0xRRGGBB; past 24 bits for none yet */
     wp_bool cyr_defined;    /* /WPCyr written (ps_script.h) */
+    wp_ps_wide wide;        /* Japanese glyphs written (ps_wide.h) */
 } ps_out;
 
 static void put(ps_out *o, const char *s, u32 n)
@@ -251,7 +253,7 @@ static wp_bool has_script(const u8 *utf8, u32 len)
         else if (wp_ps_greek(cp, &sym, &acc)) return WP_TRUE;
         pos += n;
     }
-    return wp_ps_script_in(utf8, len);
+    return (wp_bool)(wp_ps_script_in(utf8, len) || wp_ps_wide_in(utf8, len));
 }
 
 /* /WPCyr, if this text needs it and the prolog did not have it (a mail
@@ -265,12 +267,14 @@ static void ensure_cyr(ps_out *o, const u8 *utf8, u32 len)
         wp_ps_script_font(put_ps, o);
         o->cyr_defined = WP_TRUE;
     }
+    wp_ps_wide_need(&o->wide, utf8, len, put_ps, o);
 }
 
 /* Which font an element of a run is in. */
 #define EL_TEXT   0u   /* the text face, `face` */
 #define EL_SYMBOL 1u   /* Symbol, or FGI for italic: Greek */
 #define EL_CYR    2u   /* /WPCyr, or /WPCyrO for italic: Cyrillic */
+#define EL_WIDE   0x100u   /* plus a codepoint's high byte: Japanese (ps_wide.h) */
 
 /* One element of a run (the prolog's SH): `n` bytes, a font, a kind. */
 static void put_elem(ps_out *o, const u8 *bytes, u32 n, u32 font, u32 face, u32 kind)
@@ -281,6 +285,11 @@ static void put_elem(ps_out *o, const u8 *bytes, u32 n, u32 font, u32 face, u32 
     for (i = 0; i < n; i++) put_pchar(o, bytes[i]);
     put(o, ") ", 2);
     if (font == EL_SYMBOL) puts_(o, (face & 2u) ? "/FGI " : "/Symbol ");
+    else if (font >= EL_WIDE) {
+        char name[12];
+        wp_ps_wide_font((font & 0xFFu) << 8, (wp_bool)((face & 2u) != 0), name);
+        puts_(o, name);
+    }
     else if (font == EL_CYR) puts_(o, (face & 2u) ? "/WPCyrO " : "/WPCyr ");
     else put_face(o, face);
     k[0] = (char)('0' + kind); k[1] = ' '; k[2] = '\0';
@@ -334,6 +343,11 @@ static void put_script_run(ps_out *o, const u8 *utf8, u32 len, u32 face)
             if (acc & WP_PSGK_DIERESIS) put_elem(o, &dieresis, 1, EL_TEXT, face, (acc & WP_PSGK_CAPITAL) ? 2u : 1u);
             if ((acc & WP_PSGK_ACUTE) && !(acc & WP_PSGK_CAPITAL))
                 put_elem(o, &acute, 1, EL_TEXT, face, (acc & WP_PSGK_DIERESIS) ? 2u : 1u);
+            continue;
+        }
+        if (n > 1 && utf8_east_asian_wide(cp)) {
+            u32 c16 = cp > 0xFFFFu ? 0u : cp;   /* past U+FFFF: a box */
+            add_byte(o, &e, (u8)c16, EL_WIDE | (c16 >> 8), bold_cyr, face);
             continue;
         }
         if (n > 1 && wp_ps_script(cp, &code, &over, &latin)) {
@@ -533,6 +547,7 @@ wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides, const wp_docum
 {
     u32 k;
 
+    wp_ps_wide_free(&g_ps.wide);   /* a job that never ended */
     memset(&g_ps, 0, sizeof(g_ps));
     g_ps.write = write;
     g_ps.user = user;
@@ -548,6 +563,8 @@ wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides, const wp_docum
         wp_ps_script_font(put_ps, &g_ps);
         g_ps.cyr_defined = WP_TRUE;
     }
+    /* Japanese the same way: the document's own characters. */
+    if (doc != NULL) wp_ps_wide_need(&g_ps.wide, doc->strings.bytes, doc->strings.length, put_ps, &g_ps);
     puts_(&g_ps, "%%EndProlog\n");
     if (sides == 1) puts_(&g_ps, "false DPX\n");
     else if (sides == 2) puts_(&g_ps, "true DPX\n");
@@ -583,6 +600,7 @@ wp_status wp_ps_end(u32 *pages_out)
     putn(&g_ps, (i32)g_ps_pages);
     puts_(&g_ps, "\n%%EOF\n");
     if (pages_out != NULL) *pages_out = g_ps_pages;
+    wp_ps_wide_free(&g_ps.wide);
     return g_ps.st;
 }
 

@@ -363,3 +363,48 @@ void test_pageprint_page_baseline_at_zoom(void)
     ASSERT_EQ_U32((u32)gy, (u32)(((600 + 240) * 60) / 100));   /* 504, not the 8 pt face's 519 */
     wp_document_free(&doc);
 }
+
+/* Japanese (M27 T27.6): the document's characters, and only those, in
+   the prolog as Type 3 fonts by 256s (ps_wide.h), each once; the text
+   shows them beside the face's own. A document with none has none. */
+#include "wideglyph.h"
+void test_pageprint_japanese_postscript(void)
+{
+    static const char text[] =
+        "\xe5\x90\xbe\xe8\xbc\xa9\xe3\x81\xaf\xe7\x8c\xab\xe3\x81\xa7\xe3\x81\x82\xe3\x82\x8b\xe3\x80\x82"   /* 吾輩は猫である。 */
+        "\xe5\x90\x8d\xe5\x89\x8d\xe3\x81\xaf\xe3\x81\xbe\xe3\x81\xa0\xe7\x84\xa1\xe3\x81\x84\xe3\x80\x82 RetroWP \xea\xb0\x80\n";
+    wp_document doc;
+    wp_section *sec;
+    u32 pages = 0, n = 0;
+    const char *prolog_end, *p;
+    FILE *f;
+
+    rp_wide_set_file("build/WPCJK.FNT");
+    ASSERT_TRUE(format_txt_import((const u8 *)text, (u32)strlen(text), &doc) == WP_OK);
+    sec = wp_document_section_get(&doc, 0);
+    sec->page_width = 5000;
+    sec->page_height = 3000;
+    sec->margin_left = sec->margin_right = sec->margin_top = sec->margin_bottom = 400;
+    g_sink.n = 0;
+    ASSERT_TRUE(wp_ps_print(&doc, sink_put, &g_sink, 0, &pages) == WP_OK);
+    g_sink.buf[g_sink.n] = '\0';
+    f = fopen("build/test_pageprint_japanese.ps", "wb");
+    if (f != NULL) { (void)fwrite(g_sink.buf, 1, g_sink.n, f); (void)fclose(f); }
+    prolog_end = strstr(g_sink.buf, "%%EndProlog");
+    ASSERT_TRUE(prolog_end != NULL);
+    for (p = g_sink.buf; (p = strstr(p, "/WPJ30 JN 16#6F <")) != NULL; p++) n++;
+    ASSERT_EQ_U32(n, 1);                                             /* は, twice in the text */
+    ASSERT_TRUE(strstr(g_sink.buf, "/WPJ54 JN 16#3E <") < prolog_end);   /* 吾 */
+    ASSERT_TRUE(strstr(g_sink.buf, "/WPJ54 JN 16#3E <") != NULL);
+    ASSERT_TRUE(strstr(g_sink.buf, "(>) /WPJ54 0 ") != NULL);        /* 吾 is U+543E */
+    ASSERT_TRUE(strstr(g_sink.buf, "/WPJAC JN \n") != NULL);          /* 가: a font, no glyph: the box */
+    wp_document_free(&doc);
+
+    ASSERT_TRUE(format_txt_import((const u8 *)"Latin only\n", 11, &doc) == WP_OK);
+    g_sink.n = 0;
+    ASSERT_TRUE(wp_ps_print(&doc, sink_put, &g_sink, 0, &pages) == WP_OK);
+    g_sink.buf[g_sink.n] = '\0';
+    ASSERT_TRUE(strstr(g_sink.buf, "WPJ") == NULL);
+    wp_document_free(&doc);
+    rp_wide_release();
+}

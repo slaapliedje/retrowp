@@ -3,6 +3,7 @@
 #include "format_ws.h"
 #include "platform.h"
 #include "utf8.h"
+#include "jis.h"
 
 /* WordStar document mode. See docs/formats/wordstar.md for the account
    of the format itself; this file documents the decisions, not the
@@ -269,6 +270,7 @@ wp_bool format_ws_looks_like(const u8 *bytes, u32 len)
        hundreds more: a UTF-8 file of Russian or Japanese was read as
        WordStar, its high bits cleared (found M27, 2026-12-02). */
     if (is_utf8_text(bytes, len)) return WP_FALSE;
+    if (wp_jis_guess(bytes, len) != 0) return WP_FALSE;   /* Shift-JIS has 0x8D in every line */
 
     for (i = 0; i < len; i++) {
         u8 ch = bytes[i];

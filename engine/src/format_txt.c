@@ -2,6 +2,7 @@
 #include <string.h>
 #include "format_txt.h"
 #include "codepage.h"
+#include "jis.h"
 #include "utf8.h"
 #include "platform.h"
 
@@ -129,6 +130,11 @@ u16 format_txt_guess_codepage(const u8 *bytes, u32 len)
         if (n == 0) { utf8_ok = WP_FALSE; break; }
         pos += n;
     }
+    {
+        /* Before the UTF-8 answer: ISO-2022-JP is ASCII, with escapes. */
+        u16 ja = wp_jis_guess(bytes, len);
+        if (ja != 0 && (!utf8_ok || ja == WP_CP_2022JP)) return ja;
+    }
     if (utf8_ok) return 0;
 
     for (k = 0; k < 3; k++) small[k] = 0;
@@ -161,6 +167,14 @@ wp_status format_txt_import_codepage(const u8 *bytes, u32 len, u16 codepage, wp_
     if (len > 0x3FFFFFFFuL) return WP_RANGE;
     utf8 = (u8 *)mem_alloc(len * 3u + 1u);       /* a byte is at most three in UTF-8 */
     if (utf8 == NULL) return WP_NOMEM;
+    if (codepage == WP_CP_SJIS || codepage == WP_CP_EUCJP || codepage == WP_CP_2022JP) {
+        if (!wp_jis_open()) { mem_free(utf8); return WP_UNSUPPORTED; }
+        n = wp_jis_to_utf8(codepage, bytes, len, utf8);
+        wp_jis_close();
+        st = format_txt_import(utf8, n, doc);
+        mem_free(utf8);
+        return st;
+    }
     for (i = 0; i < len; i++) {
         u32 cp = wp_codepage_decode(codepage, bytes[i]);
         u32 k = utf8_encode(cp, utf8 + n);

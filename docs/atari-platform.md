@@ -2817,8 +2817,8 @@ failed, and every file selector opened on a drive that is not there.
   when there is a C: (`Drvmap`) and none beside the program; anything
   written goes beside the program. `WPCJK.FNT`, the Japanese drawings
   (216 KB), is looked for the same way, or in Settings' dictionary
-  folder (`datadir=`): beside a 485 KB RETROWP.PRG it all but fills a
-  720 KB floppy, so on a floppy machine it may live on a second disk.
+  folder (`datadir=`): beside a 505 KB RETROWP.PRG it no longer fits a
+  720 KB floppy, so on a floppy machine it goes on a second disk.
 - **The clipboard** follows the Compendium's protocol: the AES's
   directory from `scrp_read` (a trailing backslash added if a program
   left it off); if there is none, or it is not there, `\CLIPBRD\` is
