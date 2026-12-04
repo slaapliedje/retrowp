@@ -139,12 +139,18 @@ static wp_status insert_text(wp_document *doc, wp_undo_journal *journal, wp_pos 
     wp_pos local_out;
     wp_span new_span;
     wp_op *op;
+    u16 runs_before = 0;
 
     /* The journal entry first: once the document has changed, nothing
        may fail, or the edit stands unrecorded (and reported as failed). */
     op = op_new();
     if (op == NULL) return WP_NOMEM;
 
+    {
+        wp_section *sec = wp_document_section_get(doc, pos.section);
+        wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, pos.paragraph) : NULL;
+        if (para != NULL) runs_before = para->run_count;
+    }
     st = wp_strpool_append(&doc->strings, utf8, len, &new_span);
     if (st == WP_OK) {
         st = typed ? insert_span_typed(doc, pos, new_span, &local_out)
@@ -161,7 +167,13 @@ static wp_status insert_text(wp_document *doc, wp_undo_journal *journal, wp_pos 
                                   undo takes away: the run that is exactly
                                   it, or the tail of the run typing made
                                   longer with it */
-    op->style_before = 0;     /* unused for this kind */
+    /* 1: the insert split a run in two around it, which undo joins
+       again. Two runs more than before is a split (the halves and the
+       text); one, a run of its own; none, a run made longer. */
+    {
+        wp_paragraph *para = wp_section_paragraph_get(wp_document_section_get(doc, pos.section), pos.paragraph);
+        op->style_before = (para != NULL && para->run_count == (u16)(runs_before + 2u)) ? 1u : 0u;
+    }
     op->style_after = typed ? 1u : 0u;   /* 1: typed, so redo lengthens as typing did */
 
     commit_edit(doc, journal);
@@ -1078,6 +1090,20 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
         u16 idx = find_run_by_span(para, op->text);
         if (idx < para->run_count) {
             run_remove_at(para, idx);
+            /* The run the insert split, whole again: its halves joined.
+               Left split, the text was right and the runs were not, and
+               every older entry that names a run by its index -- a
+               delete's -- then named another (found by the undo fuzz
+               under SVR4's rand, M28 T28.1). */
+            if (op->style_before == 1u && idx > 0 && idx < para->run_count) {
+                wp_run *left = &para->runs[idx - 1];
+                const wp_run *right = &para->runs[idx];
+                if (left->text.offset + left->text.length == right->text.offset && left->style == right->style) {
+                    left->text.length += right->text.length;
+                    run_remove_at(para, idx);
+                }
+            }
+            para->layout_dirty = WP_TRUE;
         } else {
             idx = find_run_ending_in_span(para, op->text);
             if (idx < para->run_count) {

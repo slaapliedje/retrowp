@@ -77,7 +77,15 @@ Undo of an insert takes away the run that is exactly its span or, failing
 that, the tail of the run that ends with it; the journal is last-in,
 first-out, so the paragraph is always as the insert left it. The op's
 `style_after` is 1 for a typed insert, so redo lengthens again rather than
-making a run that later journaled edits do not know about.
+making a run that later journaled edits do not know about. `style_before`
+is 1 when the insert split a run (it left two runs more than it found), and
+undo then joins the two halves again. It has to: the paragraph must come
+back run for run, not only letter for letter, because older entries name
+runs by index -- a delete's `at.run` -- and once the halves stayed apart
+such a delete, undone, put its letters back in the wrong place. glibc's
+`rand` never drew that sequence in the undo fuzz; SVR4's did, on Atari
+System V (M28 T28.1). `undo_fuzz_runs_come_back_any_seed` now checks the
+runs after every undo, over 60 seeds of its own generator.
 `wp_edit_detach_typed` splits the last typed text back off into a run of its
 own (and clears that flag, for the same reason) -- the armed input style's
 way of restyling only the character just typed.

@@ -805,3 +805,97 @@ void test_undo_detach_typed_then_undo_redo(void)
     wp_undo_journal_free(&journal);
     wp_document_free(&doc);
 }
+
+/* -- The same fuzz, its own random numbers (M28 T28.1) ----------------
+
+   The fuzz above draws from the C library's rand, and SVR4's sequence
+   found what glibc's never had: undo of an insert that split a run took
+   the text out but left the halves apart, and an older delete, naming
+   its run by index, then removed the wrong letters. Here the generator
+   is the C standard's own example, the same everywhere, over many seeds;
+   after every undo both the text and the runs are what they were, and
+   redo brings the end state back run for run. */
+
+static unsigned long g_fz;
+static int fz_rand(void)
+{
+    g_fz = g_fz * 1103515245UL + 12345UL;
+    return (int)((g_fz / 65536UL) % 32768UL);
+}
+
+/* A paragraph's text and its runs' lengths, as one string. */
+static u32 shape_of(wp_document *doc, char *out, u32 cap)
+{
+    wp_section *sec = wp_document_section_get(doc, 0);
+    u32 p, n = 0;
+    u16 r;
+
+    for (p = 0; p < sec->para_count; p++) {
+        wp_paragraph *pa = wp_section_paragraph_get(sec, p);
+        for (r = 0; r < pa->run_count && n + 24 < cap; r++) {
+            u32 k, len = pa->runs[r].text.length;
+            const u8 *b = wp_strpool_get(&doc->strings, pa->runs[r].text);
+            out[n++] = '[';
+            for (k = 0; k < len && n + 4 < cap; k++) out[n++] = (char)b[k];
+            out[n++] = ']';
+        }
+        out[n++] = '|';
+    }
+    out[n] = '\0';
+    return n;
+}
+
+void test_undo_fuzz_runs_come_back_any_seed(void)
+{
+    static const char *text = "First paragraph has some words in it.\nSecond one.\nThird one is short.\n";
+    static char shape[61][1024], end[1024], now[1024];
+    u32 seed;
+
+    for (seed = 1; seed <= 60; seed++) {
+        wp_document doc;
+        wp_undo_journal journal;
+        int i, done = 0;
+
+        ASSERT_TRUE(format_txt_import((const u8 *)text, (u32)strlen(text), &doc) == WP_OK);
+        wp_undo_journal_init(&journal);
+        g_fz = seed;
+        for (i = 0; i < 60; i++) {
+            wp_section *sec = wp_document_section_get(&doc, 0);
+            u32 pi = (u32)(fz_rand() % (int)sec->para_count);
+            wp_paragraph *para = wp_section_paragraph_get(sec, pi);
+            u32 len = para_text_length(para);
+            u16 r;
+            u32 o;
+            shape_of(&doc, shape[done], sizeof(shape[0]));
+            if (fz_rand() % 2 == 0 || len == 0) {
+                wp_pos pos, out;
+                u8 letter = (u8)('a' + fz_rand() % 26);
+                find_pos_in_para(para, len == 0 ? 0 : (u32)(fz_rand() % (int)(len + 1)), &r, &o);
+                pos.section = 0; pos.paragraph = pi; pos.run = r; pos.offset = o;
+                ASSERT_TRUE(wp_edit_insert_text(&doc, &journal, pos, &letter, 1, &out) == WP_OK);
+                done++;
+            } else {
+                u32 a = (u32)(fz_rand() % (int)len), b = (u32)(fz_rand() % (int)len);
+                u32 s0 = a < b ? a : b, e0 = (a < b ? b : a) + (a == b ? 1u : 0u);
+                find_pos_in_para(para, s0, &r, &o);
+                if (o + (e0 - s0) > para->runs[r].text.length) e0 = s0 + (para->runs[r].text.length - o);
+                if (e0 > s0) {
+                    ASSERT_TRUE(wp_edit_delete_range(&doc, &journal, 0, pi, r, o, o + (e0 - s0)) == WP_OK);
+                    done++;
+                }
+            }
+        }
+        shape_of(&doc, end, sizeof(end));
+        for (i = done - 1; i >= 0; i--) {
+            ASSERT_TRUE(wp_edit_undo(&doc, &journal) == WP_OK);
+            shape_of(&doc, now, sizeof(now));
+            if (strcmp(now, shape[i]) != 0) printf("  seed %lu, undo %d:\n  want %s\n  got  %s\n", (unsigned long)seed, i, shape[i], now);
+            ASSERT_EQ_STR(now, shape[i]);
+        }
+        for (i = 0; i < done; i++) ASSERT_TRUE(wp_edit_redo(&doc, &journal) == WP_OK);
+        shape_of(&doc, now, sizeof(now));
+        ASSERT_EQ_STR(now, end);
+        wp_undo_journal_free(&journal);
+        wp_document_free(&doc);
+    }
+}

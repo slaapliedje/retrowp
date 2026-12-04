@@ -115,10 +115,10 @@ static wp_status insert_span(wp_document *doc, wp_pos pos, wp_span span, wp_pos 
             /* strictly mid-run: split. Shrink the original run in place
                to become the left fragment, insert the new text right
                after it, then insert a new run for the tail fragment
-               right after that. Undo of this insert only needs to
-               remove the middle (new-text) run -- see docs/editing.md
-               for why the two flanking fragments never need to be
-               re-merged back into one run for correctness. */
+               right after that. Undo of this insert removes the middle
+               (new-text) run and joins the fragments again: the journal
+               names runs by index, so the structure has to come back
+               as it was, not only the text (undo.c). */
             wp_span tail_span;
 
             tail_span.offset = run->text.offset + pos.offset;

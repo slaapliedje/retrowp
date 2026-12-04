@@ -47,8 +47,11 @@ void test_pipe_transport_loopback_and_timeout(void)
     plat_transport *t;
     u8 out[16];
     u32 n;
+    wp_status st = plat_transport_open("pipe:/tmp/wp_test_transport.fifo", 1000, &t);
 
-    ASSERT_TRUE(plat_transport_open("pipe:/tmp/wp_test_transport.fifo", 1000, &t) == WP_OK);
+    /* The FIFO is the PC's test scaffolding; a target's backend has none. */
+    if (st == WP_UNSUPPORTED) test_skip("no FIFO transport here");
+    ASSERT_TRUE(st == WP_OK);
 
     ASSERT_TRUE(plat_transport_write(t, (const u8 *)"ping!", 5, 1000) == WP_OK);
     ASSERT_TRUE(plat_transport_read(t, out, sizeof(out), 1000, &n) == WP_OK);

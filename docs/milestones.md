@@ -3863,8 +3863,8 @@ file, and the layout code knows nothing about it.
       (本 ends in a brace). The WordStar sniff asks the Japanese test first:
       0x8D leads many Kanji in Shift-JIS. .docx: eastAsia face and ja-JP. Host
       884/884, with .docx and ODT round trips; export stays UTF-8. Open: JIS X
-      0212, IBM's extensions, a .docx from Word itself, the zip's PDF face on
-      the Pi (a gateway deploy).
+      0212, IBM's extensions, a .docx from Word itself. (The gateway's half
+      went onto the Pi with the M27 push, 2026-12-03.)
 
 ## M28 — Unix on the 68k: AMIX and Atari System V
 Goal: RetroWP on Amiga UNIX (AMIX, SVR4) and Atari System V (ASV, the TT030), as
@@ -3878,13 +3878,28 @@ asv-games toolchain (manx sysv4-cc, the AMIX sysroot, -O1, warnings off): 94 of
 transport_host.c getaddrinfo, which SVR4.0 lacks. Compiled only: nothing linked
 or run.
 
-- [ ] T28.1 Build and run headless.
+- [x] T28.1 Build and run headless.
       AC: a make target with the toolchain's path configurable (absent: skipped, as
       the other cross toolchains); strict C89 flags; the engine's self-checks linked
       and run on ASV under Hatari, then on AMIX. What static linking against the
       vendor's libc and X libraries allows is settled before anything is shipped;
       the sysroot never enters the repository. -O1: that GCC miscompiled NetHack
       at -O2.
+      Done (2026-12-04): `make unix-tests` (MANX, ASV_CROSS, AMIX_SYSROOT) builds
+      the host suite as one static AMIX program, the project's code under strict
+      C89 -Werror; retroplat backends/unix gives the timer (times()) and the
+      transport (tcp: by gethostbyname, serial: by termios), the rest is the
+      host backend's. test_skip() leaves a case a machine cannot run: 81 want a
+      gateway, 7 a clock that can be pushed, 5 the host's stand-in ports, 1 a
+      FIFO (1 more on ASV, whose loopback has no 127.0.0.1). ASV under Hatari:
+      790/790; AMIX under Amiberry (A4000D): 791/791. docs/unix-platform.md.
+      Found on the way: a real engine bug -- undo of an insert that split a run
+      left the halves apart, so an older delete, undone, put its letters back in
+      the wrong place (SVR4's rand drew it, glibc's never had; docs/editing.md);
+      and AMIX reporting POLLERR without POLLIN after a reset while the data is
+      still readable (transport_unix.c reads on a hang-up or error). Open, for
+      T28.3 and not settled here: what static linking against AMIX's libc (and
+      later X) permits in a shipped package -- nothing is shipped yet.
 - [ ] T28.2 The terminal backend and shell (curses).
       AC: retroplat backends/unix (file, memory, timer, serial and TCP; gethostbyname)
       and a curses draw and key layer; an app shell sharing what it can with the DOS

@@ -120,6 +120,7 @@ static void teardown(void)
     gateway_stop(&g_gw);
     wp_keymap_free(&g_ctx);
     wp_undo_journal_free(&g_journal);
+    wp_document_free(&g_doc);
 }
 
 /* Save to Pi: saved here, then the same bytes kept on the Pi under this

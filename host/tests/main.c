@@ -749,6 +749,7 @@ void test_journaled_edit_marks_document_modified(void);
 void test_failed_undo_does_not_mark_modified(void);
 void test_real_undo_marks_modified(void);
 void test_undo_fuzz_n_ops_then_n_undos_restores_original(void);
+void test_undo_fuzz_runs_come_back_any_seed(void);
 void test_undo_split_paragraph_then_undo_then_redo(void);
 void test_undo_merge_paragraph_then_undo_then_redo(void);
 void test_undo_split_merge_no_leaks(void);
@@ -1656,6 +1657,7 @@ static const test_case g_cases[] = {
     { "failed_undo_does_not_mark_modified", test_failed_undo_does_not_mark_modified },
     { "real_undo_marks_modified", test_real_undo_marks_modified },
     { "undo_fuzz_n_ops_then_n_undos_restores_original", test_undo_fuzz_n_ops_then_n_undos_restores_original },
+    { "undo_fuzz_runs_come_back_any_seed", test_undo_fuzz_runs_come_back_any_seed },
     { "undo_split_paragraph_then_undo_then_redo", test_undo_split_paragraph_then_undo_then_redo },
     { "undo_merge_paragraph_then_undo_then_redo", test_undo_merge_paragraph_then_undo_then_redo },
     { "undo_split_merge_no_leaks", test_undo_split_merge_no_leaks },

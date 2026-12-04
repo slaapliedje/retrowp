@@ -21,6 +21,11 @@ typedef struct {
    ASSERT_* macros on failure. Test code should never read this directly. */
 extern int g_test_failures;
 
+/* Leaves the running case, counted apart from passes and failures: for a
+   platform that cannot run it (host/unix has no gateway to start). What
+   the case held is not freed. */
+void test_skip(const char *why);
+
 #define ASSERT_TRUE(cond) \
     do { \
         if (!(cond)) { \

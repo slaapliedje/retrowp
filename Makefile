@@ -1340,3 +1340,54 @@ clean:
 # tree compiles everything regardless.
 DEPFILES := $(shell find build -name '*.d' 2>/dev/null)
 -include $(DEPFILES)
+
+# ---- AMIX and Atari System V (M28) ------------------------------------
+# One static AMIX program, which Atari System V runs through its service
+# pack's amx module. The compiler is m68k-atari-mint-gcc given SVR4's
+# headers and ABI by manx's sysv4-cc, which says how; -O1 because that GCC
+# miscompiled NetHack at -O2. The sysroot is a copy of an AMIX system's
+# headers and libraries and never enters this repository. Absent any of
+# them, the targets say so and stop.
+MANX         ?= $(HOME)/dev/manx
+ASV_CROSS    ?= $(HOME)/dev/amix/ashnazag/toolchain/amix
+AMIX_SYSROOT ?= $(HOME)/opt/amix-sysroot/sysroot
+UNIX_ENV      = AMIX_SYSROOT=$(AMIX_SYSROOT) ASV_CROSS=$(ASV_CROSS) \
+                SVR4_AS=$(ASV_CROSS)/bin/m68k-cbm-sysv4-as
+UNIX_CC       = env $(UNIX_ENV) $(MANX)/toolchain/sysv4-cc
+UNIX_LD       = env $(UNIX_ENV) $(MANX)/toolchain/sysv4-ld
+UNIX_BUILD    = $(BUILD)/unix
+UNIX_BIN      = $(BIN)/unix
+UNIX_INC      = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/host \
+                -Iplatform/common -Ioffload/transport -Ibuild/generated -Iservices/spell \
+                -Iservices/grammar
+# __MINT__ and its kin are what that GCC says it is for; here it is not.
+UNIX_CFLAGS   = -m68030 -m68881 -O1 -std=c89 -pedantic -Wall -Wextra -Werror -MMD \
+                -U__MINT__ -U__atarist__ -Uatarist -Uatari $(UNIX_INC)
+UNIX_HOST     = $(filter-out %/timer_host.c %/transport_host.c,$(wildcard $(RETROPLAT)/backends/host/*.c))
+UNIX_TEST_SRC = $(ENGINE_SRC) $(UNIX_HOST) $(wildcard $(RETROPLAT)/backends/unix/*.c) \
+                $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+                $(wildcard services/*/*.c) \
+                $(filter-out %/gateway_harness.c,$(wildcard host/tests/*.c)) $(wildcard host/unix/*.c)
+UNIX_TEST_OBJ = $(addprefix $(UNIX_BUILD)/,$(addsuffix .o,$(basename $(notdir $(UNIX_TEST_SRC)))))
+vpath %.c engine/src $(RETROPLAT)/src $(RETROPLAT)/backends/host $(RETROPLAT)/backends/unix \
+          platform/common offload/transport services/spell services/grammar host/tests host/unix
+
+.PHONY: unix-tests
+unix-tests: $(UNIX_BIN)/wptests
+
+# The tests are the PC's, with the PC's headers and no claim to strictness.
+UNIX_TEST_OBJ_ONLY = $(addprefix $(UNIX_BUILD)/,$(addsuffix .o,$(basename $(notdir \
+                     $(wildcard host/tests/*.c) $(wildcard host/unix/*.c)))))
+$(UNIX_TEST_OBJ_ONLY): UNIX_CFLAGS = -m68030 -m68881 -O1 -std=gnu89 -w -MMD \
+                     -U__MINT__ -U__atarist__ -Uatarist -Uatari -include host/unix/compat.h \
+                     -Ihost/tests -Ihost/tools $(UNIX_INC)
+$(UNIX_BUILD)/%.o: %.c | $(GENERATED)/help_retrowp.h
+	@mkdir -p $(UNIX_BUILD)
+	$(UNIX_CC) $(UNIX_CFLAGS) -c $< -o $@
+$(UNIX_BUILD)/sysv_rt.o: $(MANX)/os/sysv4/sysv_rt.c
+	@mkdir -p $(UNIX_BUILD)
+	$(UNIX_CC) -m68030 -m68881 -O2 -std=gnu99 -c $< -o $@
+$(UNIX_BIN)/wptests: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
+	@mkdir -p $(UNIX_BIN)
+	$(UNIX_LD) -o $@ $^ -lsocket
+-include $(wildcard $(UNIX_BUILD)/*.d)

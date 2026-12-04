@@ -127,7 +127,12 @@ void test_transport_delivers_data_before_hangup(void)
     memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    ASSERT_TRUE(bind(lfd, (struct sockaddr *)&a, sizeof(a)) == 0);
+    /* A machine whose loopback has no 127.0.0.1 (the Atari System V image
+       in Hatari gives lo0 another address) cannot run this. */
+    if (bind(lfd, (struct sockaddr *)&a, sizeof(a)) != 0) {
+        close(lfd);
+        test_skip("no 127.0.0.1 here");
+    }
     ASSERT_TRUE(listen(lfd, 1) == 0);
     ASSERT_TRUE(getsockname(lfd, (struct sockaddr *)&a, &alen) == 0);
     sprintf(endpoint, "tcp:127.0.0.1:%d", (int)ntohs(a.sin_port));
