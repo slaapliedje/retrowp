@@ -35,7 +35,7 @@ over a serial/TCP link so low-RAM machines stay lean.
 `platform.h`, `types.h`, `endian.h`, `utf8.h`, `endian.c`, `utf8.c` and every per-machine
 backend are **retroplat** (`../retroplat`), a standalone library RetroWP consumes. Only the
 app shells — `platform/<target>/app_shell*.c` and `main.c` — are still here, plus
-`platform/common/`.
+`platform/common/` and `platform/text/` (the text-mode shell DOS and Unix share, M28).
 
 Point the build elsewhere with `make RETROPLAT=/path/to/retroplat`. Header filenames are
 unchanged by the move, so every `#include "platform.h"` still resolves.
@@ -93,6 +93,11 @@ A red gate is still worth one run on the previous commit before it is read as a 
               cross-compiler, and eventually Amiga/Mac/DOS cross-compilers) --
               a stray native `#include` breaks the host build immediately,
               since no such header exists there.
+- `platform/text/` The text-mode shell, one for DOS and Unix (M28 T28.2): it
+              reaches the screen and keys only through retroplat's text-cell
+              seam (`backends/textcell/tcell.h`) and the machine through
+              `text_sys.h`, which `platform/dos` and `platform/unix` each
+              give (`sys_<machine>.c`, `text_machine.h`, `main.c`).
 - `platform/<target>/` The application shell for one target: `app_shell*.c` and
               `main.c`, using that target's native headers freely. Owns the UI.
               The BACKEND it calls through `platform.h` is not here — it is

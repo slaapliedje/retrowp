@@ -3900,11 +3900,30 @@ or run.
       still readable (transport_unix.c reads on a hang-up or error). Open, for
       T28.3 and not settled here: what static linking against AMIX's libc (and
       later X) permits in a shipped package -- nothing is shipped yet.
-- [ ] T28.2 The terminal backend and shell (curses).
+- [x] T28.2 The terminal backend and shell (curses).
       AC: retroplat backends/unix (file, memory, timer, serial and TCP; gethostbyname)
       and a curses draw and key layer; an app shell sharing what it can with the DOS
       one; opens, edits, saves and prints (lp); resizes; a terminal without colour
       works. Letters the terminal cannot show are the nearest plain one or '?'.
+      Done (2026-12-04): the DOS shell became platform/text, shared, on
+      retroplat's new text-cell seam (backends/textcell/tcell.h: cells, cursor,
+      kept rows, keys as a PC gives them); DOS implements it on B800 and the
+      BIOS, Unix on curses (backends/unix tcell, draw, file with "|lp"); the
+      cell metrics, dialogs, CP437 and PC colours moved to backends/textcell.
+      `make unix` (static, SVR4 curses) and `make unix-host` (ncursesw). Seen
+      on Linux, ASV (telnet, VT100) and AMIX (serial console): edit, menus,
+      Help, open, save, print into a stand-in lp, quit; resize on ncurses
+      (SVR4.0 curses has no KEY_RESIZE); ASCII and Latin-1 fallbacks. The DOS
+      gates pass on the shared shell. Also: the file prompt scrolls instead of
+      stopping at the row's edge (a long path was saved cut short). Unix
+      starts in WordPerfect's keys (the user's call: WordPerfect was the Unix
+      word processor of the day, early Linux included): F3 is Help there, as
+      in 5.1, Alt+= lights the menu bar, and on a terminal with no Alt, Esc
+      then a key is Alt with it (Esc F, Esc =, Esc F4); seen on xterm and ASV.
+      The shell now passes F1-F10 with Shift, Ctrl and Alt to the keymap --
+      WordPerfect's Alt+F4 Block, Ctrl+F4 Move, Shift/Alt+F2 and Shift+F10,
+      and Word's Shift+F4, had done nothing on DOS. Open: the serial device
+      name on AMIX and ASV; no mouse.
 - [ ] T28.3 Gates and a package.
       AC: an automated run on ASV under Hatari and on AMIX under an emulator, beside
       the other matrices; a pkgadd package with its licences.

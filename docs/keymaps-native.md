@@ -16,6 +16,7 @@ word processor used, so RetroWP feels at home there.
 | Mac (Toolbox) | ClarisWorks, the later classic-Mac versions | `vim` |
 | IIGS (planned) | AppleWorks GS | -- |
 | DOS (text mode) | WordStar | `wordstar` (since 2026-11-29) |
+| Unix terminal (AMIX, ASV, Linux) | WordPerfect | `wordperfect` (since 2026-12-04; F3 Help, Alt+= the menus, Esc then a key for Alt) |
 
 The 8-bit Apple II is not a target. `keymap=` in RETROWP.CFG keeps choosing
 any layout (`wp_config.keymap_set`, as the Atari's default uses today).

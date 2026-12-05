@@ -1,5 +1,17 @@
 # DOS Platform Backend (M14)
 
+> **Since M28 (T28.2) the shell is shared.** What this document calls
+> `platform/dos/app_shell.c` is `platform/text/app_shell.c`, which Unix
+> runs too; what stayed DOS's own -- the video mode, Ctrl+Break, the
+> critical-error handler, LPT1, the `C:\` paths -- is
+> `platform/dos/sys_dos.c` and `text_machine.h`. The screen, keys and
+> mouse it reached with INT 10h/16h/33h are retroplat's text-cell seam
+> (`backends/textcell/tcell.h`, implemented for DOS in
+> `backends/dos/tcell_dos.c`), and `metrics_dos.c` and `dialog_dos.c`
+> became `backends/textcell/metrics_tcell.c` and `dialog_tcell.c`. The
+> behaviour described below is unchanged. docs/unix-platform.md has the
+> Unix side.
+
 `platform/dos` is RetroWP's fourth real `platform.h` backend, targeting
 plain 16-bit real-mode DOS text mode (no VGA graphics mode assumed) --
 architecturally the most different target yet: a fixed 80x25

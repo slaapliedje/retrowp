@@ -8,8 +8,10 @@ insert, Backspace and Delete delete, Shift with the arrows
 selects, ^S saves (see Atari Works Keys). On the Amiga it
 starts with Final Writer's: the right Amiga key with a letter
 for the menus, Ctrl and Alt with the arrows to move further (see
-Final Writer Keys). On DOS it starts with WordStar's keys (^S ^D
-^E ^X move, ^KB/^KK mark a block). On the Mac it starts in a
+Final Writer Keys). On DOS it starts with WordStar's keys (^S
+^D ^E ^X move, ^KB/^KK mark a block); on a Unix terminal with
+WordPerfect's (F10 saves, F7 leaves, Alt+F4 marks a block, F3 is
+Help). On the Mac it starts in a
 vi-style modal editor: most keys are commands, not typed text,
 until you press "i" to start typing. RETROWP.CFG's keymap= line
 chooses any of them, or WordPerfect, Emacs or Word keys.
@@ -26,7 +28,13 @@ On DOS the top row is the menu bar: press and let go of Alt, or
 press F10, to light it (F10 is Save under the WordPerfect keys,
 so there use Alt), or hold Alt and press a menu's bright letter
 -- Alt+F for File. Arrows move, Enter or an item's bright letter
-chooses, Esc leaves. A click on a menu's name opens it.
+chooses, Esc leaves. A click on a menu's name opens it. Under the
+WordPerfect keys Alt+= lights it too, as in WordPerfect 5.1.
+
+On a Unix terminal there is no Alt alone: under the WordPerfect
+keys press Esc and then the key -- Esc F for the File menu, Esc =
+for the bar, Esc F4 to mark a block. A terminal that sends Alt
+itself works as well. The settings are ~/.retrowp.cfg there.
 
 Pick a topic:
 

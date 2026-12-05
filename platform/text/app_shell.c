@@ -1,8 +1,4 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-#include <i86.h>
-#include <bios.h>
-#include <conio.h>
-#include <dos.h>
 #include <stdlib.h>
 #include <string.h>
 #include "app_shell.h"
@@ -15,7 +11,8 @@
 #include "editing.h"
 #include "format_txt.h"
 #include "format_ws.h"
-#include "metrics_dos_internal.h"
+#include "tcell.h"
+#include "text_sys.h"
 #include "offload.h"
 #include "app_ctx.h"
 #include "actions.h"
@@ -38,10 +35,6 @@
 #include "help_retrowp.h"
 #include "endian.h"
 
-/* COM1 at 9600 baud -- the same "one plausible fixed serial endpoint,
-   no device-discovery UI yet" scope platform/atari's own AUX endpoint
-   and platform/amiga's own WP_AMIGA_OFFLOAD_ENDPOINT each keep. */
-#define WP_DOS_OFFLOAD_ENDPOINT "serial:0:9600"
 
 /* Phase 1 (T14.1) proved the raw hardware seam alone. Phase 2 (T14.2)
    added the real engine+metrics+draw seam. Phase 5 (T14.5) replaces
@@ -55,81 +48,55 @@
    proved, just now driving a real editable document instead of one
    static fixture paragraph. */
 
-#define DOS_SCREEN_COLS   80
-#define DOS_SCREEN_ROWS   25
-#define DOS_TITLE_ROW     0
-#define DOS_BAR_ROW       1   /* the ruler bar's buttons (rulerbar.h) */
-#define DOS_RULER_ROW     2   /* and its ruler */
-#define DOS_DOC_TOP_ROW   3
-#define DOS_STATUS_ROW    (DOS_SCREEN_ROWS - 1)
-#define DOS_DOC_BOTTOM_ROW (DOS_STATUS_ROW - 1)
+/* The screen's size, from the seam: fixed at 80 x 25 on DOS, the
+   terminal's on Unix, read again when it changes (TCELL_SCAN_RESIZE). */
+static int g_tx_cols = 80;
+static int g_tx_rows = 25;
+#define TX_SCREEN_COLS   g_tx_cols
+#define TX_SCREEN_ROWS   g_tx_rows
+#define TX_TITLE_ROW     0
+#define TX_BAR_ROW       1   /* the ruler bar's buttons (rulerbar.h) */
+#define TX_RULER_ROW     2   /* and its ruler */
+#define TX_DOC_TOP_ROW   3
+#define TX_STATUS_ROW    (TX_SCREEN_ROWS - 1)
+#define TX_DOC_BOTTOM_ROW (TX_STATUS_ROW - 1)
 
 /* T169: how many text fragments the paint loop has actually drawn since
    startup. Reported through the CI marker so the gate can require the
    app to have rendered REAL DOCUMENT CONTENT, not merely to be alive --
    the signal that catches an app which comes up, paints its chrome, and
    shows an empty page. Costs one increment per drawn fragment. */
-static u32 g_dos_painted_frags;
+static u32 g_tx_painted_frags;
 
-#define DOS_ATTR_NORMAL   0x07  /* light gray on black -- the standard default */
-#define DOS_ATTR_TITLE    0x70  /* black on light gray -- reads as a title bar */
+#define TX_ATTR_NORMAL   0x07  /* light gray on black -- the standard default */
+#define TX_ATTR_TITLE    0x70  /* black on light gray -- reads as a title bar */
 
-#define DOS_KEY_ESC       27
-#define DOS_KEY_ENTER     13
-#define DOS_KEY_BACKSPACE 8
+#define TX_KEY_ESC       27
+#define TX_KEY_ENTER     13
+#define TX_KEY_BACKSPACE 8
 
-typedef unsigned char __far *dos_video_ptr;
-
-static dos_video_ptr video_mem(void)
-{
-    return (dos_video_ptr)MK_FP(0xB800, 0);
-}
-
-static void set_text_mode(void)
-{
-    union REGS regs;
-
-    regs.h.ah = 0x00;
-    regs.h.al = 0x03;  /* 80x25, 16-color text */
-    int86(0x10, &regs, &regs);
-}
-
+/* The screen, through the text-cell seam (retroplat tcell.h): B800
+   and the BIOS on DOS, curses on Unix. Code page 437 characters. */
 static void move_cursor(int row, int col)
 {
-    union REGS regs;
-
-    regs.h.ah = 0x02;
-    regs.h.bh = 0x00;  /* page 0 */
-    regs.h.dh = (unsigned char)row;
-    regs.h.dl = (unsigned char)col;
-    int86(0x10, &regs, &regs);
+    tcell_cursor(row, col);
 }
 
 static void put_char(int row, int col, char ch, unsigned char attr)
 {
-    dos_video_ptr vmem = video_mem();
-    int offset = (row * DOS_SCREEN_COLS + col) * 2;
-
-    vmem[offset] = (unsigned char)ch;
-    vmem[offset + 1] = dos_attr(attr);
+    tcell_put(row, col, (u8)ch, attr);
 }
 
 /* The selection highlight: the cells of one row from c0 up to c1 go
    black on light grey, the same inversion the title bar uses. The
-   characters stay; only the attribute byte changes. */
+   characters stay; only the attribute changes. */
 static void invert_cells(int row, int c0, int c1)
 {
-    dos_video_ptr vmem = video_mem();
     int c;
 
     if (c0 < 0) c0 = 0;
-    if (c1 > DOS_SCREEN_COLS) c1 = DOS_SCREEN_COLS;
-    for (c = c0; c < c1; c++) {
-        /* Bit 3 is the second font's while Japanese is shown: kept. */
-        unsigned char font2 = (unsigned char)(dos_wide_on()
-            ? vmem[(row * DOS_SCREEN_COLS + c) * 2 + 1] & 0x08 : 0);
-        vmem[(row * DOS_SCREEN_COLS + c) * 2 + 1] = (unsigned char)(DOS_ATTR_TITLE | font2);
-    }
+    if (c1 > TX_SCREEN_COLS) c1 = TX_SCREEN_COLS;
+    for (c = c0; c < c1; c++) tcell_set_attr(row, c, TX_ATTR_TITLE);
 }
 
 static void clear_rows(int first_row, int last_row, unsigned char attr)
@@ -137,7 +104,7 @@ static void clear_rows(int first_row, int last_row, unsigned char attr)
     int row, col;
 
     for (row = first_row; row <= last_row; row++) {
-        for (col = 0; col < DOS_SCREEN_COLS; col++) {
+        for (col = 0; col < TX_SCREEN_COLS; col++) {
             put_char(row, col, ' ', attr);
         }
     }
@@ -145,216 +112,29 @@ static void clear_rows(int first_row, int last_row, unsigned char attr)
 
 static void draw_string(int row, int col, const char *s, unsigned char attr)
 {
-    while (*s != '\0' && col < DOS_SCREEN_COLS) {
+    while (*s != '\0' && col < TX_SCREEN_COLS) {
         put_char(row, col, *s, attr);
         s++;
         col++;
     }
 }
 
-/* Blocks until a key is available (BIOS INT 16h AH=00h), returning its
-   ASCII value in *ascii_out (0 for an extended/function key) and its
-   scancode in *scan_out. */
+/* Blocks until a key is available: its character in *ascii_out (0 for
+   an extended/function key) and its PC scan code in *scan_out. */
 static void read_key(unsigned char *ascii_out, unsigned char *scan_out)
 {
-    union REGS regs;
-
-    regs.h.ah = 0x00;
-    int86(0x16, &regs, &regs);
-    *ascii_out = regs.h.al;
-    *scan_out = regs.h.ah;
+    tcell_key(ascii_out, scan_out);
 }
 
-/* BIOS INT 17h AH=02h, LPT1's status: ready when not busy (bit 7) and
-   selected (bit 4), with no paper-out (5), I/O error (3) or time-out
-   (0). Without asking, DOS's own "Not ready writing device PRN, Abort,
-   Retry, Fail?" would come up over the screen for a printout to a port
-   with no printer on it. A MODE redirection of LPT1 answers this for
-   the port it redirects to. */
-static wp_bool dos_printer_ready(void)
-{
-    union REGS regs;
-
-    regs.h.ah = 0x02;
-    regs.x.dx = 0;
-    int86(0x17, &regs, &regs);
-    return (wp_bool)((regs.h.ah & 0x90) == 0x90 && (regs.h.ah & 0x29) == 0);
-}
-
-/* Whether a key is waiting, from the BIOS (INT 16h AH=01h: ZF clear when
-   one is). Not kbhit(): Watcom's asks DOS (INT 21h AH=0Bh), and DOS takes
-   its own control keys out of the buffer on that call whatever BREAK
-   says -- Ctrl+C to stop the program, Ctrl+S to pause, Ctrl+P to echo
-   the screen to PRN. Ctrl+P never reached RetroWP's Print on a MiSTer
-   ao486's MS-DOS 7, and the echo into a printer port with no printer
-   froze it. (DOSBox's DOS implements none of them, so it never showed.) */
 static wp_bool key_waiting(void)
 {
-    /* INT 16h AH=01h answers in ZF, which int86's REGS does not carry
-       (its cflag is the carry alone); the C library's BIOS call reads it. */
-    return (wp_bool)(_bios_keybrd(_KEYBRD_READY) != 0);
+    return tcell_key_waiting();
 }
 
-/* DOS's BREAK setting (INT 21h AX=3300h/3301h), off while RetroWP runs
-   and put back as the writer had it: with it on, DOS treats a Ctrl+C --
-   RetroWP's Copy -- typed during any DOS call as "terminate the program",
-   and the document goes with it. */
-static u8 g_dos_break_was = 0xFF;
-
-static void dos_break_off(void)
-{
-    union REGS regs;
-
-    regs.x.ax = 0x3300;
-    int86(0x21, &regs, &regs);
-    g_dos_break_was = regs.h.dl;
-    regs.x.ax = 0x3301;
-    regs.h.dl = 0;
-    int86(0x21, &regs, &regs);
-}
-
-static void dos_break_restore(void)
-{
-    union REGS regs;
-
-    if (g_dos_break_was == 0xFF) return;
-    regs.x.ax = 0x3301;
-    regs.h.dl = g_dos_break_was;
-    int86(0x21, &regs, &regs);
-}
-
-/* M20 T20.5: DOS's own critical-error handler (INT 24h) asks "Abort,
-   Retry, Fail?" across the editor's screen, and Abort ends the program
-   with the document unsaved -- the answer a user with no floppy in A:
-   is most likely to give. RetroWP's handler answers Fail instead, so the
-   DOS call in progress fails, the file layer sees an ordinary error and
-   the document stays open; what went wrong is kept for the main loop to
-   say once the action has unwound. Fail exists from DOS 3.1; before
-   that the only answer that keeps the program is Ignore, and the
-   message is all the warning there is that the operation went wrong.
-
-   Only DOS functions 01h-0Ch and 59h may be called from inside the
-   handler, so it records and returns, nothing more. DOS puts INT 23h
-   and 24h back from the PSP when the program ends.
-
-   INT 23h (Ctrl-C/Ctrl-Break) is answered with an IRET, which tells DOS
-   to carry on: BREAK OFF (dos_break_off) only narrows the checks, and a
-   Ctrl-C seen during console I/O would otherwise end the program too. */
-static volatile unsigned g_dos_crit_deverr;
-static volatile unsigned g_dos_crit_errcode;
-static volatile wp_bool g_dos_crit_pending = WP_FALSE;
-
-static int __far dos_crit_handler(unsigned deverr, unsigned errcode, unsigned __far *devhdr)
-{
-    WP_UNUSED(devhdr);
-    g_dos_crit_deverr = deverr;
-    g_dos_crit_errcode = errcode;
-    g_dos_crit_pending = WP_TRUE;
-    if (_osmajor > 3 || (_osmajor == 3 && _osminor >= 10)) return _HARDERR_FAIL;
-    return _HARDERR_IGNORE;
-}
-
-static void __interrupt __far dos_ctrl_c_handler(void)
-{
-}
-
-static void dos_crit_install(void)
-{
-    _harderr(dos_crit_handler);
-    _dos_setvect(0x23, dos_ctrl_c_handler);
-}
-
-/* The sentence for the last critical error, or NULL if none. */
-static const char *dos_crit_take(char *buf)
-{
-    static const char *const why[] = {
-        "is write-protected", "is not known to DOS", "is not ready",
-        "did not understand a command", "had a data error (CRC)",
-        "had a bad request", "could not find the track",
-        "has an unknown disk type", "could not find the sector",
-        "is out of paper", "could not be written", "could not be read",
-        "failed"
-    };
-    unsigned code;
-
-    if (!g_dos_crit_pending) return NULL;
-    g_dos_crit_pending = WP_FALSE;
-    code = g_dos_crit_errcode & 0xFFu;
-    if (code >= sizeof(why) / sizeof(why[0])) code = sizeof(why) / sizeof(why[0]) - 1;
-    if ((g_dos_crit_deverr & 0x8000u) == 0) {
-        strcpy(buf, "Drive A: ");
-        buf[6] = (char)('A' + (g_dos_crit_deverr & 0xFFu));
-    } else {
-        strcpy(buf, "The device ");
-    }
-    strcat(buf, why[code]);
-    strcat(buf, ".");
-    return buf;
-}
-
-/* BIOS INT 16h AH=02h: bit0=RShift bit1=LShift bit2=Ctrl bit3=Alt. */
+/* Bit 0 right Shift, bit 1 left Shift, bit 2 Ctrl, bit 3 Alt. */
 static u8 get_shift_status(void)
 {
-    union REGS regs;
-
-    regs.h.ah = 0x02;
-    int86(0x16, &regs, &regs);
-    return regs.h.al;
-}
-
-/* The mouse, through the INT 33h driver every DOS mouse ships with
-   (and DOSBox provides). In text mode the driver reports virtual pixels
-   -- eight per cell both ways -- and draws its own reverse-video block
-   cursor straight into video memory, which is why redraw_screen hides
-   it before writing cells and shows it after: a cell written under the
-   driver's cursor is restored to the OLD contents when the cursor next
-   moves. No driver, no mouse: every call below is a no-op then. */
-static wp_bool g_dos_mouse = WP_FALSE;
-
-static void dos_mouse_init(void)
-{
-    union REGS regs;
-
-    regs.x.ax = 0x0000;
-    int86(0x33, &regs, &regs);
-    g_dos_mouse = (wp_bool)(regs.x.ax == 0xFFFF);
-}
-
-static void dos_mouse_show(wp_bool show)
-{
-    union REGS regs;
-
-    if (!g_dos_mouse) return;
-    regs.x.ax = show ? 0x0001 : 0x0002;
-    int86(0x33, &regs, &regs);
-}
-
-/* WP_TRUE once per press of the left button, with the cell it was
-   pressed in. Function 5 (button press information) rather than 3
-   (status): it counts presses since the last call and reports where the
-   last one was, so a click whose press and release both fall between
-   two polls -- an ordinary quick click does -- is still seen. */
-static wp_bool dos_mouse_pressed(int *col_out, int *row_out)
-{
-    union REGS regs;
-
-    if (!g_dos_mouse) return WP_FALSE;
-    regs.x.ax = 0x0005;
-    regs.x.bx = 0x0000;   /* the left button */
-    int86(0x33, &regs, &regs);
-    if (regs.x.bx == 0) return WP_FALSE;
-    *col_out = regs.x.cx / 8;
-    *row_out = regs.x.dx / 8;
-    return WP_TRUE;
-}
-
-/* Lets DOS and whatever sits under it (a TSR, the emulator's host)
-   breathe while the loop below waits for a key or a click. */
-static void dos_idle(void)
-{
-    union REGS regs;
-
-    int86(0x28, &regs, &regs);
+    return tcell_shift();
 }
 
 /* Real PC scan codes (set 1) -- the standard, universally-documented
@@ -369,7 +149,7 @@ static void dos_idle(void)
    Shift is never set (already reflected in which ASCII character
    arrived, e.g. Shift+a -> 'A' -- no scheme in this project's own
    keymaps.md needs a separate Shift+special-key dimension yet). */
-static wp_key_event dos_translate_key(u8 ascii, u8 scan, u8 shift_status)
+static wp_key_event tx_translate_key(u8 ascii, u8 scan, u8 shift_status)
 {
     u8 alt = (shift_status & 0x08) ? (u8)WP_MOD_ALT : 0;
     wp_key_event ev;
@@ -379,6 +159,11 @@ static wp_key_event dos_translate_key(u8 ascii, u8 scan, u8 shift_status)
     ev.mods = 0;
     ev._pad = 0;
 
+    /* A character past one byte, from a terminal that sends Unicode. */
+    if (ascii == 0 && scan == TCELL_SCAN_UNICODE) {
+        ev.codepoint = tcell_key_codepoint();
+        goto done;
+    }
     switch (scan) {
     case 0x01: ev.special = (u16)WP_KEY_ESCAPE; goto done;
     case 0x1C: ev.special = (u16)WP_KEY_ENTER; goto done;
@@ -403,6 +188,16 @@ static wp_key_event dos_translate_key(u8 ascii, u8 scan, u8 shift_status)
     }
     if (scan >= 0x3B && scan <= 0x44) {
         ev.special = (u16)(WP_KEY_F1 + (scan - 0x3B));
+        goto done;
+    }
+    /* F1-F10 with Shift, Ctrl or Alt: the BIOS gives each chord its own
+       code, not F1's with a shift bit (WordPerfect's Alt+F4 Block and
+       Ctrl+F4 Move, Word's Shift+F4). */
+    if (scan >= 0x54 && scan <= 0x71) {
+        static const u8 fmods[3] = { (u8)WP_MOD_SHIFT, (u8)WP_MOD_CTRL, (u8)WP_MOD_ALT };
+
+        ev.special = (u16)(WP_KEY_F1 + (scan - 0x54) % 10);
+        ev.mods = fmods[(scan - 0x54) / 10];
         goto done;
     }
 
@@ -436,19 +231,13 @@ static wp_bool             g_help_active = WP_FALSE;
 
 static const char g_sample_text[] =
     "This is " WP_APP_NAME ", the portable word processor engine, running on "
-    "real 16-bit DOS under Open Watcom. Word wrap and on-screen "
-    "rendering are driven entirely through the platform.h metrics seam "
-    "-- the engine itself has never heard of INT 10h or INT 16h.\n"
+    TEXT_SYS_SAMPLE_WHERE "\n"
     "\n"
-    "Press F1 at any time for the built-in manual -- it covers the "
+    "Press " TEXT_SYS_HELP_KEY " at any time for the built-in manual -- it covers the "
     "editing keys, formatting, and everything else. The Help menu "
     "opens the same manual at Editing Keys or Format Keys directly. "
     "File > New (Ctrl+N) starts a fresh, empty document.\n";
 
-#define WP_DOS_CONFIG_PATH "C:\\RETROWP.CFG"
-/* The recovery file (recovery.h), beside the config: what autosave
-   writes, and what the next start offers after a crash or a power cut. */
-#define WP_DOS_RECOVERY_PATH "C:\\RETROWP.REC"
 
 /* Relayouts only what actually needs it: a paragraph whose layout was
    never built (layout == NULL), one the engine marked layout_dirty (any
@@ -465,6 +254,21 @@ static void relayout_document(i32 content_width_twips)
        breaks are marked. */
     g_content_width_twips = content_width_twips;
     (void)wp_pageview_relayout(&g_doc, content_width_twips);
+}
+
+/* The screen changed size (a terminal window resized, TCELL_SCAN_RESIZE):
+   the rows and columns read again, and the document laid out to the new
+   width before the next repaint. */
+static void tx_resize(void)
+{
+    g_tx_cols = tcell_cols();
+    g_tx_rows = tcell_rows();
+    if (g_ctx.doc_loaded) relayout_document(tcell_col_to_twips(g_tx_cols));
+}
+
+static wp_bool is_resize(u8 ascii, u8 scan)
+{
+    return (wp_bool)(ascii == 0 && scan == TCELL_SCAN_RESIZE);
 }
 
 /* Replaces the currently-open document with new_doc (already built and
@@ -516,7 +320,7 @@ static int cursor_col_in_line(wp_paragraph *para, const wp_line *line, int origi
     /* The shared measurement every other backend uses, so tabs and a
        justified line's stretched gaps count here too; it used to count
        bytes, which only held while every byte was one cell. */
-    return origin_col + (int)dos_twips_to_col(
+    return origin_col + (int)tcell_twips_to_col(
         wp_line_cursor_x_twips(&g_doc, para, line, cursor_run, cursor_offset, extra_twips));
 }
 
@@ -524,7 +328,7 @@ static int cursor_col_in_line(wp_paragraph *para, const wp_line *line, int origi
    statusline.c's own append_bytes/append_decimal already established
    (that pair is file-static there too, so this is a deliberate small
    duplication, not a missed shared-helper opportunity). */
-static u32 dos_append_bytes(u8 *buf, u32 len, u32 cap, const u8 *src, u32 src_len)
+static u32 tx_append_bytes(u8 *buf, u32 len, u32 cap, const u8 *src, u32 src_len)
 {
     u32 i;
 
@@ -532,7 +336,7 @@ static u32 dos_append_bytes(u8 *buf, u32 len, u32 cap, const u8 *src, u32 src_le
     return len;
 }
 
-static u32 dos_append_decimal(u8 *buf, u32 len, u32 cap, u32 n)
+static u32 tx_append_decimal(u8 *buf, u32 len, u32 cap, u32 n)
 {
     u8 digits[10];
     u32 digit_count = 0;
@@ -556,30 +360,30 @@ static u32 dos_append_decimal(u8 *buf, u32 len, u32 cap, u32 n)
    graphics to paint the real pixels into (docs/dos-platform.md), so
    this text marker via the ordinary plat_draw_text seam every other
    line already uses IS the rendering, not a temporary stand-in for it. */
-static u32 dos_format_image_marker(u8 *buf, u32 cap, const wp_document *doc,
+static u32 tx_format_image_marker(u8 *buf, u32 cap, const wp_document *doc,
                                     const wp_image_desc *img)
 {
     u32 len = 0;
 
     if (WP_IMAGE_IS_DRAWING(img)) {   /* its extent is not a size in pixels */
-        len = dos_append_bytes(buf, len, cap, (const u8 *)"[drawing", 8);
+        len = tx_append_bytes(buf, len, cap, (const u8 *)"[drawing", 8);
         if (img->source_name.length > 0) {
-            len = dos_append_bytes(buf, len, cap, (const u8 *)": ", 2);
-            len = dos_append_bytes(buf, len, cap, wp_strpool_get(&doc->strings, img->source_name),
+            len = tx_append_bytes(buf, len, cap, (const u8 *)": ", 2);
+            len = tx_append_bytes(buf, len, cap, wp_strpool_get(&doc->strings, img->source_name),
                                    img->source_name.length);
         }
-        return dos_append_bytes(buf, len, cap, (const u8 *)"]", 1);
+        return tx_append_bytes(buf, len, cap, (const u8 *)"]", 1);
     }
-    len = dos_append_bytes(buf, len, cap, (const u8 *)"[image: ", 8);
+    len = tx_append_bytes(buf, len, cap, (const u8 *)"[image: ", 8);
     if (img->source_name.length > 0) {
         const u8 *name = wp_strpool_get(&doc->strings, img->source_name);
-        len = dos_append_bytes(buf, len, cap, name, img->source_name.length);
-        len = dos_append_bytes(buf, len, cap, (const u8 *)" ", 1);
+        len = tx_append_bytes(buf, len, cap, name, img->source_name.length);
+        len = tx_append_bytes(buf, len, cap, (const u8 *)" ", 1);
     }
-    len = dos_append_decimal(buf, len, cap, (u32)img->width_px);
-    len = dos_append_bytes(buf, len, cap, (const u8 *)"x", 1);
-    len = dos_append_decimal(buf, len, cap, (u32)img->height_px);
-    len = dos_append_bytes(buf, len, cap, (const u8 *)"]", 1);
+    len = tx_append_decimal(buf, len, cap, (u32)img->width_px);
+    len = tx_append_bytes(buf, len, cap, (const u8 *)"x", 1);
+    len = tx_append_decimal(buf, len, cap, (u32)img->height_px);
+    len = tx_append_bytes(buf, len, cap, (const u8 *)"]", 1);
     return len;
 }
 
@@ -598,26 +402,26 @@ static u32 dos_format_image_marker(u8 *buf, u32 cap, const wp_document *doc,
 
 /* The viewport's height conversion for this backend: every display
    line is one text row, whatever its point size says. */
-static i32 dos_line_rows(i32 height_twips)
+static i32 tx_line_rows(i32 height_twips)
 {
     /* A line box is at least one row; whole extra rows of spacing --
        double spacing, a 12 pt gap after a paragraph -- become blank
        rows, as text-mode word processors always showed them. Less than
        a row of spacing cannot be shown in cells and is dropped. */
-    i32 rows = dos_twips_to_row(height_twips);
+    i32 rows = tcell_twips_to_row(height_twips);
     return (rows < 1) ? 1 : rows;
 }
 
 /* The ruler bar on rows 1 and 2 (rulerbar.h), in cells: three-cell
    text buttons ("[B]") and a text ruler under them, from the column the
    document's lines start at. */
-static i32 dos_bar_twips_to_col(i32 twips) { return dos_twips_to_col(twips); }
-static i32 dos_bar_col_to_twips(i32 col)   { return dos_col_to_twips(col); }
-static void dos_rulerbar(wp_rulerbar *rb)
+static i32 tx_bar_twips_to_col(i32 twips) { return tcell_twips_to_col(twips); }
+static i32 tx_bar_col_to_twips(i32 col)   { return tcell_col_to_twips(col); }
+static void tx_rulerbar(wp_rulerbar *rb)
 {
     rb->x = 0;
-    rb->y = DOS_BAR_ROW;
-    rb->w = DOS_SCREEN_COLS;
+    rb->y = TX_BAR_ROW;
+    rb->w = TX_SCREEN_COLS;
     rb->button_w = 3;
     rb->button_h = 1;
     rb->icon_rows = 0;
@@ -626,8 +430,8 @@ static void dos_rulerbar(wp_rulerbar *rb)
     rb->bevel = WP_FALSE;
     rb->scale_h = 1;
     rb->origin_x = 0;
-    rb->twips_to_x = dos_bar_twips_to_col;
-    rb->x_to_twips = dos_bar_col_to_twips;
+    rb->twips_to_x = tx_bar_twips_to_col;
+    rb->x_to_twips = tx_bar_col_to_twips;
 }
 
 /* A paragraph's border on one display line, in code page 437's
@@ -635,7 +439,7 @@ static void dos_rulerbar(wp_rulerbar *rb)
    a top or bottom rule only where the spacing gives it a row of its own
    (DOS has no half rows), and shading as plat_fill_shade's background.
    Drawn before the line's text, which keeps the background. */
-static void dos_draw_border(plat_gc *gc, const wp_border_slice *bs, int row, int text_row,
+static void tx_draw_border(plat_gc *gc, const wp_border_slice *bs, int row, int text_row,
                             int text_c0, int text_c1)
 {
     /* single, double, thick: vertical, horizontal, four corners */
@@ -645,8 +449,8 @@ static void dos_draw_border(plat_gc *gc, const wp_border_slice *bs, int row, int
         { "\xE2\x96\x88", "\xE2\x96\x80", "\xE2\x96\x88", "\xE2\x96\x88", "\xE2\x96\x88", "\xE2\x96\x88" }
     };
     const char *const *g = glyphs[bs->kind < 3 ? bs->kind : 0];
-    int c0 = (int)dos_twips_to_col(bs->x0), c1 = (int)dos_twips_to_col(bs->x1) - 1;
-    int r0 = row + (int)dos_twips_to_row(bs->top), r1 = row + (int)dos_line_rows(bs->bottom) - 1;
+    int c0 = (int)tcell_twips_to_col(bs->x0), c1 = (int)tcell_twips_to_col(bs->x1) - 1;
+    int r0 = row + (int)tcell_twips_to_row(bs->top), r1 = row + (int)tx_line_rows(bs->bottom) - 1;
     wp_bool top = WP_FALSE, bottom = WP_FALSE;
     plat_font *font;
     int r, c;
@@ -656,7 +460,7 @@ static void dos_draw_border(plat_gc *gc, const wp_border_slice *bs, int row, int
     if (c0 > text_c0 - 1) c0 = text_c0 - 1;
     if (c1 < text_c1) c1 = text_c1;
     if (c0 < 0) c0 = 0;
-    if (c1 > DOS_SCREEN_COLS - 1) c1 = DOS_SCREEN_COLS - 1;
+    if (c1 > TX_SCREEN_COLS - 1) c1 = TX_SCREEN_COLS - 1;
     if (r0 > text_row) r0 = text_row;
     if (r1 < text_row) r1 = text_row;
     if (c1 <= c0) return;
@@ -683,18 +487,18 @@ static void dos_draw_border(plat_gc *gc, const wp_border_slice *bs, int row, int
 }
 
 /* The line walker's twips-to-rows (pageview.h): a line is at least a
-   row, as dos_line_rows has it, but an offset of 0 stays 0 -- a table
+   row, as tx_line_rows has it, but an offset of 0 stays 0 -- a table
    row's first lines are at its top. */
-static i32 dos_walk_rows(i32 twips)
+static i32 tx_walk_rows(i32 twips)
 {
-    return twips <= 0 ? 0 : dos_line_rows(twips);
+    return twips <= 0 ? 0 : tx_line_rows(twips);
 }
 
 /* A table row's cells, at its first line: each cell's shading, and its
    left and right rules as box characters down the row's rows -- not its
    top and bottom, which in text mode would cover a line of text. A
    shared edge is ruled once. */
-static void dos_draw_row(plat_gc *gc, const wp_table_row *row, int top, int rows)
+static void tx_draw_row(plat_gc *gc, const wp_table_row *row, int top, int rows)
 {
     u32 k;
 
@@ -718,8 +522,8 @@ static void dos_draw_row(plat_gc *gc, const wp_table_row *row, int top, int rows
         if (s.sides == 0 && s.shading == 0) continue;
         /* The text row passed is the row's last, so no top or bottom
            rule is drawn, and the cell's text columns are its edges. */
-        dos_draw_border(gc, &s, top, top + rows - 1,
-                        (int)dos_twips_to_col(l) + 1, (int)dos_twips_to_col(r) - 1);
+        tx_draw_border(gc, &s, top, top + rows - 1,
+                        (int)tcell_twips_to_col(l) + 1, (int)tcell_twips_to_col(r) - 1);
     }
 }
 
@@ -745,7 +549,7 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
     *cursor_row_out = top_row;
     *cursor_col_out = 0;
 
-    wp_line_walk_start_view(&walk, top_row, &g_doc, g_ctx.view.top_line, dos_walk_rows, &top_page);
+    wp_line_walk_start_view(&walk, top_row, &g_doc, g_ctx.view.top_line, tx_walk_rows, &top_page);
     for (si = 0; si < g_doc.section_count && walk.y <= bottom_row; si++) {
         wp_section *sec = wp_document_section_get(&g_doc, si);
         u32 pc = (sec != NULL) ? sec->para_count : 0;
@@ -774,19 +578,19 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     !((line->flags & WP_LINE_FRAME) && line->page == top_page)) continue;
                 /* The line's top row: the running row, or in a table its
                    row's top plus its place in the row (pageview.h). */
-                row = (int)wp_line_walk_next(&walk, line, dos_walk_rows);
+                row = (int)wp_line_walk_next(&walk, line, tx_walk_rows);
 
                 /* Indent and alignment are the layout's; the text row
                    sits below any whole rows of space before it. */
-                col = (int)dos_twips_to_col(line->cell_x0 + line->x_twips);
+                col = (int)tcell_twips_to_col(line->cell_x0 + line->x_twips);
                 if (line->cell_x1 != 0) {
                     /* Whole cells: a column clear of the cell's left
                        edge, where its rule goes, however the gap rounds. */
                     const wp_table_row *tr = wp_document_trow_get(&g_doc, para->trow);
-                    int edge = (int)dos_twips_to_col(line->cell_x0 - (tr != NULL ? tr->gap : 0));
+                    int edge = (int)tcell_twips_to_col(line->cell_x0 - (tr != NULL ? tr->gap : 0));
                     if (col <= edge) col = edge + 1;
                 }
-                text_row = row + (int)dos_twips_to_row(line->text_top_twips);
+                text_row = row + (int)tcell_twips_to_row(line->text_top_twips);
                 /* A frame line outside the view is not drawn: it may sit
                    above the text, under the bar, or below it. */
                 if ((line->flags & WP_LINE_FRAME) && (row < top_row || text_row > bottom_row)) continue;
@@ -795,8 +599,8 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     break;
                 }
                 if (line->flags & WP_LINE_ROW_FIRST) {
-                    dos_draw_row(gc, wp_document_trow_get(&g_doc, para->trow), row,
-                                 (int)wp_table_row_extent(sec, pi, dos_walk_rows));
+                    tx_draw_row(gc, wp_document_trow_get(&g_doc, para->trow), row,
+                                 (int)wp_table_row_extent(sec, pi, tx_walk_rows));
                 }
 
                 {   /* the paragraph's border and shading, under its text */
@@ -806,9 +610,9 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                                              layout->wrap_twips, &bs)) {
                         bs.x0 += line->cell_x0;
                         bs.x1 += line->cell_x0;
-                        dos_draw_border(gc, &bs, row, text_row,
-                                        (int)dos_twips_to_col(line->cell_x0 + (pstyle != NULL ? pstyle->indent_left : 0)),
-                                        (int)dos_twips_to_col(line->cell_x0 + layout->wrap_twips -
+                        tx_draw_border(gc, &bs, row, text_row,
+                                        (int)tcell_twips_to_col(line->cell_x0 + (pstyle != NULL ? pstyle->indent_left : 0)),
+                                        (int)tcell_twips_to_col(line->cell_x0 + layout->wrap_twips -
                                                               (pstyle != NULL ? pstyle->indent_right : 0)));
                     }
                 }
@@ -818,7 +622,7 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
 
                     if (img != NULL) {
                         char marker[64];
-                        u32 marker_len = dos_format_image_marker((u8 *)marker, (u32)sizeof(marker),
+                        u32 marker_len = tx_format_image_marker((u8 *)marker, (u32)sizeof(marker),
                                                                   &g_doc, img);
                         plat_font *marker_font;
 
@@ -837,7 +641,7 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                 extra_twips = wp_justify_space_extra_twips(
                     &g_doc, para, line, align, (wp_bool)(li == layout->line_count - 1),
                     line->avail_twips);
-                extra_twips = dos_col_to_twips(dos_twips_to_col(extra_twips));
+                extra_twips = tcell_col_to_twips(tcell_twips_to_col(extra_twips));
 
                 if (!cursor_found && cursor->section == si && cursor->paragraph == pi &&
                     line_contains_pos(line, cursor->run, cursor->offset)) {
@@ -864,7 +668,7 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
 
                     /* A tab is never drawn: it moves to its stop. */
                     if (frag.is_tab) {
-                        col += (int)dos_twips_to_col(frag.tab_twips);
+                        col += (int)tcell_twips_to_col(frag.tab_twips);
                         continue;
                     }
 
@@ -915,7 +719,7 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     }
 
                     if (frag_len > 0 && font != NULL && !frag.is_space) {
-                        g_dos_painted_frags++;
+                        g_tx_painted_frags++;
                         plat_draw_text(gc, font, col, text_row, bytes + frag.byte_start, frag_len,
                                         text_r, text_g, text_b);
                     }
@@ -923,8 +727,8 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     /* A cell a character, not a byte: an accented or
                        Greek letter is two bytes of UTF-8 and one cell;
                        a Japanese one three bytes and two cells. */
-                    col += (int)dos_text_cells(bytes + frag.byte_start, frag_len);
-                    if (frag.is_space) col += dos_twips_to_col(extra_twips);
+                    col += (int)tcell_text_cells(bytes + frag.byte_start, frag_len);
+                    if (frag.is_space) col += tcell_twips_to_col(extra_twips);
                 }
 
                 if (sel_here) invert_cells(text_row, sel_c0, sel_c1);
@@ -955,7 +759,7 @@ static void paint_status_line(plat_gc *gc)
 
     if (plat_font_open((const u8 *)"", 0, 240, 0, &font) == WP_OK) {
         wp_keymap_get_status_view(&g_ctx, mode_buf, (u32)sizeof(mode_buf), &view);
-        wp_statusline_paint(gc, font, 0, DOS_STATUS_ROW, DOS_SCREEN_COLS, 1, &view);
+        wp_statusline_paint(gc, font, 0, TX_STATUS_ROW, TX_SCREEN_COLS, 1, &view);
         plat_font_close(font);
     }
 }
@@ -967,9 +771,9 @@ static void paint_help(plat_gc *gc)
 
     if (plat_font_open((const u8 *)"", 0, 240, 0, &font) == WP_OK) {
         /* The manual takes the bar's rows too: it has none of its own. */
-        wp_help_view_paint(gc, font, 0, DOS_BAR_ROW, DOS_SCREEN_COLS,
-                            DOS_DOC_BOTTOM_ROW - DOS_BAR_ROW + 1,
-                            dos_col_to_twips(DOS_SCREEN_COLS), 1, 0, &g_help_view);
+        wp_help_view_paint(gc, font, 0, TX_BAR_ROW, TX_SCREEN_COLS,
+                            TX_DOC_BOTTOM_ROW - TX_BAR_ROW + 1,
+                            tcell_col_to_twips(TX_SCREEN_COLS), 1, 0, &g_help_view);
 
         {
             wp_vi_status_view view;
@@ -980,7 +784,7 @@ static void paint_help(plat_gc *gc)
             view.pending_cmd_len = 0;
             view.where_utf8 = NULL;
             view.where_len = 0;
-            wp_statusline_paint(gc, font, 0, DOS_STATUS_ROW, DOS_SCREEN_COLS, 1, &view);
+            wp_statusline_paint(gc, font, 0, TX_STATUS_ROW, TX_SCREEN_COLS, 1, &view);
         }
         plat_font_close(font);
     }
@@ -1022,12 +826,12 @@ static const u8 k_dos_menu_groups[] = {
 static const char *const k_dos_menu_titles[] = { "File", "Edit", "View", "Format", "Tools", "Help" };
 #define DOS_MENU_TITLE_COUNT ((u32)(sizeof(k_dos_menu_groups) / sizeof(k_dos_menu_groups[0])))
 
-#define DOS_ATTR_LETTER     0x7F  /* a menu's letter: bright white on grey */
-#define DOS_ATTR_LIT        0x07  /* the lit title or item: grey on black, as Edit */
-#define DOS_ATTR_LIT_LETTER 0x0F
+#define TX_ATTR_LETTER     0x7F  /* a menu's letter: bright white on grey */
+#define TX_ATTR_LIT        0x07  /* the lit title or item: grey on black, as Edit */
+#define TX_ATTR_LIT_LETTER 0x0F
 
 /* Quit is Exit on DOS, as it is in every DOS program's File menu. */
-static const char *dos_menu_label(wp_action_id id)
+static const char *tx_menu_label(wp_action_id id)
 {
     return id == WP_ACT_FILE_QUIT ? "Exit" : NULL;
 }
@@ -1036,7 +840,7 @@ static const char *dos_menu_label(wp_action_id id)
    use. The registry's Ctrl+letters are vi's (its shortcut fallback,
    keymap.c) and, for the ones Word itself binds, Word's; the other
    schemes have keys of their own, and the menu does not guess them. */
-static const char *dos_menu_hint(wp_action_id id)
+static const char *tx_menu_hint(wp_action_id id)
 {
     const wp_action *a;
 
@@ -1047,7 +851,7 @@ static const char *dos_menu_hint(wp_action_id id)
         return ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_MSWORD ||
                 (wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_ATARIWORKS) ? "Ctrl+P" : "Shift+F7";
     case WP_ACT_HELP_CONTENTS:
-        return wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id) ? "" : "F1";
+        return wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id) ? "F3" : "F1";
     case WP_ACT_FORMAT_BORDERS:       return "Alt+R";
     case WP_ACT_TOOLS_INSERTCLIPART:  return "Alt+K";
     case WP_ACT_FILE_MERGE:           return "Alt+M";
@@ -1075,21 +879,21 @@ static const char *dos_menu_hint(wp_action_id id)
     return "";
 }
 
-static void dos_menubar_init(void)
+static void tx_menubar_init(void)
 {
     wp_menubar_build(&g_menubar, k_dos_menu_groups, k_dos_menu_titles, DOS_MENU_TITLE_COUNT,
-                     dos_menu_label);
+                     tx_menu_label);
 }
 
 /* A label with its letter picked out, from col; `width` cells in all,
    padded with spaces. */
-static void dos_draw_label(int row, int col, int width, const char *label, u8 letter,
+static void tx_draw_label(int row, int col, int width, const char *label, u8 letter,
                            unsigned char attr, unsigned char letter_attr)
 {
     int i;
     wp_bool past = WP_FALSE;
 
-    for (i = 0; i < width && col + i < DOS_SCREEN_COLS; i++) {
+    for (i = 0; i < width && col + i < TX_SCREEN_COLS; i++) {
         char ch = ' ';
 
         if (!past && label[i] != '\0') ch = label[i];
@@ -1101,56 +905,54 @@ static void dos_draw_label(int row, int col, int width, const char *label, u8 le
 /* The top row: the titles, the lit one inverted; then, at the right, the
    document's file -- with a '*' while there are unsaved changes (T21.1)
    -- and the Help key. */
-static void dos_draw_menubar(void)
+static void tx_draw_menubar(void)
 {
-    char right[DOS_SCREEN_COLS + 1];
-    char name[DOS_SCREEN_COLS + 1];
+    char right[TEXT_SYS_MAX_COLS + 1];
+    char name[TEXT_SYS_MAX_COLS + 1];
     u32 t;
     int end = 0, n, rc;
 
-    for (n = 0; n < DOS_SCREEN_COLS; n++) put_char(DOS_TITLE_ROW, n, ' ', DOS_ATTR_TITLE);
+    for (n = 0; n < TX_SCREEN_COLS; n++) put_char(TX_TITLE_ROW, n, ' ', TX_ATTR_TITLE);
     for (t = 0; t < g_menubar.title_count; t++) {
         const wp_menubar_title *ti = &g_menubar.titles[t];
         wp_bool lit = (wp_bool)(g_menubar.mode != (u8)WP_MENUBAR_CLOSED && g_menubar.title == t);
         int len = (int)strlen(ti->label);
 
-        if (lit) put_char(DOS_TITLE_ROW, ti->col - 1, ' ', DOS_ATTR_LIT);
-        dos_draw_label(DOS_TITLE_ROW, ti->col, len + (lit ? 1 : 0), ti->label, ti->letter,
-                       lit ? DOS_ATTR_LIT : DOS_ATTR_TITLE, lit ? DOS_ATTR_LIT_LETTER : DOS_ATTR_LETTER);
+        if (lit) put_char(TX_TITLE_ROW, ti->col - 1, ' ', TX_ATTR_LIT);
+        tx_draw_label(TX_TITLE_ROW, ti->col, len + (lit ? 1 : 0), ti->label, ti->letter,
+                       lit ? TX_ATTR_LIT : TX_ATTR_TITLE, lit ? TX_ATTR_LIT_LETTER : TX_ATTR_LETTER);
         end = ti->col + len + 1;
     }
     wp_action_title_name(&g_ctx, name, sizeof(name));
     right[0] = '\0';
     strcat(right, name);
-    if (!wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id)) {
-        if (right[0] != '\0') strcat(right, "   ");
-        strcat(right, "F1=Help");
-    }
+    if (right[0] != '\0') strcat(right, "   ");
+    strcat(right, wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id) ? "F3=Help" : "F1=Help");
     n = (int)strlen(right);
-    rc = DOS_SCREEN_COLS - 1 - n;            /* one cell short of the edge */
+    rc = TX_SCREEN_COLS - 1 - n;            /* one cell short of the edge */
     if (rc < end + 2) {                      /* a long name: its end shows */
         int cut = end + 2 - rc;
         if (cut >= n) return;
         memmove(right, right + cut, (size_t)(n - cut + 1));
         rc = end + 2;
     }
-    draw_string(DOS_TITLE_ROW, rc, right, DOS_ATTR_TITLE);
+    draw_string(TX_TITLE_ROW, rc, right, TX_ATTR_TITLE);
 }
 
 static void redraw_screen(void)
 {
     plat_window *win;
     plat_gc *gc;
-    int cursor_row = DOS_DOC_TOP_ROW;
+    int cursor_row = TX_DOC_TOP_ROW;
     int cursor_col = 0;
 
-    dos_mouse_show(WP_FALSE);
-    dos_codepage_frame_begin();
-    clear_rows(DOS_TITLE_ROW, DOS_SCREEN_ROWS - 1, DOS_ATTR_NORMAL);
+    tcell_mouse_show(WP_FALSE);
+    tcell_frame_begin();
+    clear_rows(TX_TITLE_ROW, TX_SCREEN_ROWS - 1, TX_ATTR_NORMAL);
     /* The menu bar. Its title row used to name the program and the one
        quit key, because the menus it now holds did not exist; Exit's key
        for the scheme in use is in the File menu (quit_key_hint). */
-    dos_draw_menubar();
+    tx_draw_menubar();
 
     if (plat_window_create((const u8 *)"", 0, 0, 0, &win) != WP_OK) return;
     plat_window_get_gc(win, &gc);
@@ -1182,14 +984,14 @@ static void redraw_screen(void)
         /* The view follows the caret before the body is painted, so a
            keystroke that took the caret below the last row scrolls the
            screen rather than hiding it (viewport.h). */
-        g_ctx.view.view_h_px = DOS_DOC_BOTTOM_ROW - DOS_DOC_TOP_ROW + 1;
+        g_ctx.view.view_h_px = TX_DOC_BOTTOM_ROW - TX_DOC_TOP_ROW + 1;
         wp_viewport_follow_cursor(&g_ctx.view, &g_doc, wp_keymap_cursor(&g_ctx));
-        paint_document_body(DOS_DOC_TOP_ROW, DOS_DOC_BOTTOM_ROW, gc, &cursor_row, &cursor_col);
+        paint_document_body(TX_DOC_TOP_ROW, TX_DOC_BOTTOM_ROW, gc, &cursor_row, &cursor_col);
         {
             wp_rulerbar rb;
             plat_font *bar_font;
 
-            dos_rulerbar(&rb);
+            tx_rulerbar(&rb);
             if (plat_font_open((const u8 *)"", 0, 240, 0, &bar_font) == WP_OK) {
                 wp_rulerbar_paint(gc, bar_font, 0, &rb, &g_ctx);
                 plat_font_close(bar_font);
@@ -1201,13 +1003,13 @@ static void redraw_screen(void)
     plat_window_destroy(win);
     /* Greek on the screen loads the Greek code page into the font, and
        none puts 437 back (draw_dos.c); a change is painted again in it. */
-    if (dos_codepage_frame_end()) {
-        dos_mouse_show(WP_TRUE);
+    if (tcell_frame_end()) {
+        tcell_mouse_show(WP_TRUE);
         redraw_screen();
         return;
     }
     move_cursor(cursor_row, cursor_col);
-    dos_mouse_show(WP_TRUE);
+    tcell_mouse_show(WP_TRUE);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1222,45 +1024,60 @@ static void redraw_screen(void)
    Reads directly via the same low-level video/keyboard primitives the
    rest of this file uses -- Enter confirms, Escape cancels (returns
    WP_FALSE), Backspace edits. */
+/* The typed name, its end in view when it is longer than the row: a
+   Unix path outgrows eighty columns, and the row used to stop taking
+   letters at its edge, so the name saved was cut short. */
+static void prompt_field(int col0, const char *buf, u32 len)
+{
+    int width = TX_SCREEN_COLS - col0 - 1, c;
+    u32 start = (width > 0 && len > (u32)width) ? len - (u32)width : 0;
+
+    for (c = col0; c < TX_SCREEN_COLS; c++) {
+        u32 i = start + (u32)(c - col0);
+        put_char(TX_STATUS_ROW, c, i < len ? buf[i] : ' ', TX_ATTR_TITLE);
+    }
+    move_cursor(TX_STATUS_ROW, col0 + (int)(len - start));
+}
+
 static wp_bool prompt_for_filename(const char *prompt, char *out, u32 out_cap)
 {
     u32 len = 0;
-    int col;
+    int col0;
 
-    clear_rows(DOS_STATUS_ROW, DOS_STATUS_ROW, DOS_ATTR_TITLE);
-    draw_string(DOS_STATUS_ROW, 0, prompt, DOS_ATTR_TITLE);
-    col = (int)strlen(prompt);
-    move_cursor(DOS_STATUS_ROW, col);
+    clear_rows(TX_STATUS_ROW, TX_STATUS_ROW, TX_ATTR_TITLE);
+    draw_string(TX_STATUS_ROW, 0, prompt, TX_ATTR_TITLE);
+    col0 = (int)strlen(prompt);
+    prompt_field(col0, out, 0);
 
     for (;;) {
         unsigned char ascii, scan;
 
         read_key(&ascii, &scan);
-        if (ascii == DOS_KEY_ESC) return WP_FALSE;
-        if (ascii == DOS_KEY_ENTER) {
+        if (is_resize(ascii, scan)) {
+            tx_resize();
+            clear_rows(TX_STATUS_ROW, TX_STATUS_ROW, TX_ATTR_TITLE);
+            draw_string(TX_STATUS_ROW, 0, prompt, TX_ATTR_TITLE);
+            prompt_field(col0, out, len);
+            continue;
+        }
+        if (ascii == TX_KEY_ESC) return WP_FALSE;
+        if (ascii == TX_KEY_ENTER) {
             out[len] = '\0';
             return (wp_bool)(len > 0);
         }
-        if (ascii == DOS_KEY_BACKSPACE) {
-            if (len > 0) {
-                len--;
-                col--;
-                put_char(DOS_STATUS_ROW, col, ' ', DOS_ATTR_TITLE);
-                move_cursor(DOS_STATUS_ROW, col);
-            }
+        if (ascii == TX_KEY_BACKSPACE) {
+            if (len > 0) len--;
+        } else if (ascii >= 0x20 && ascii < 0x7F && len + 1 < out_cap) {
+            out[len++] = (char)ascii;
+        } else {
             continue;
         }
-        if (ascii >= 0x20 && ascii < 0x7F && len + 1 < out_cap && col < DOS_SCREEN_COLS) {
-            out[len++] = (char)ascii;
-            put_char(DOS_STATUS_ROW, col, (char)ascii, DOS_ATTR_TITLE);
-            col++;
-            move_cursor(DOS_STATUS_ROW, col);
-        }
+        prompt_field(col0, out, len);
     }
 }
 
 /* The status-row prompt, in the shape the shared file flow wants. */
-static wp_bool dos_pick_path(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap)
+static wp_bool tx_pick_path(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap)
 {
     char typed[WP_APP_PATH_MAX];
     u32 i, dl;
@@ -1311,8 +1128,8 @@ void app_shell_set_start_file(const char *path)
 
 /* The picture cache's naming and counter, defined with Insert Image
    below; saving reads pictures back through imgcache.h. */
-static void dos_format_image_cache_path(char *out, u32 counter);
-static u32 g_dos_image_cache_counter;
+static void tx_format_image_cache_path(char *out, u32 counter);
+static u32 g_tx_image_cache_counter;
 
 static void do_file_open(void)
 {
@@ -1324,7 +1141,7 @@ static void do_file_open(void)
     /* No picture sink: this screen shows a picture as a one-line marker,
        and a picture's bytes held while it is read can pass the 64 KB a
        block may be here. A file's pictures are dropped, as always here. */
-    (void)wp_action_file_open(&g_ctx, dos_pick_path, NULL);
+    (void)wp_action_file_open(&g_ctx, tx_pick_path, NULL);
 }
 
 static void do_file_save(wp_bool save_as)
@@ -1332,17 +1149,17 @@ static void do_file_save(wp_bool save_as)
     {   /* pictures read back from the cache, so the file keeps them */
         wp_image_source src;
         wp_image_cache_source(&src, &g_doc);
-        (void)wp_action_file_save(&g_ctx, save_as, dos_pick_path, &src);
+        (void)wp_action_file_save(&g_ctx, save_as, tx_pick_path, &src);
     }
 }
 
-static wp_bool g_dos_offload_init_attempted = WP_FALSE;
+static wp_bool g_tx_offload_init_attempted = WP_FALSE;
 
 static wp_bool ensure_offload(void)
 {
     /* offload_retry: Settings changed the link, so connect again. */
-    if (!g_dos_offload_init_attempted || g_ctx.offload_retry) {
-        g_dos_offload_init_attempted = WP_TRUE;
+    if (!g_tx_offload_init_attempted || g_ctx.offload_retry) {
+        g_tx_offload_init_attempted = WP_TRUE;
         g_ctx.offload_retry = WP_FALSE;
         offload_init(wp_settings_offload(&g_ctx)); /* result read back via offload_available() */
     }
@@ -1354,19 +1171,18 @@ static wp_bool offload_caps_supports(const offload_capabilities *caps, offload_o
     return (wp_bool)((caps->ops_supported & (1uL << (u32)op)) != 0);
 }
 
-static void dos_show_message(const char *msg)
+static void tx_show_message(const char *msg)
 {
     plat_dialog_message(NULL, PLAT_DIALOG_OK, (const u8 *)msg, (u32)strlen(msg), NULL);
 }
 
-#define WP_DOS_SPELL_DICT_PATH "C:\\WPSPELL.DIC"
 
 /* The presenter for tools.h: the same message prompt. */
-static void dos_tools_show(wp_app_ctx *ctx, const char *title, const char *msg)
+static void tx_tools_show(wp_app_ctx *ctx, const char *title, const char *msg)
 {
     WP_UNUSED(ctx);
     WP_UNUSED(title);
-    dos_show_message(msg);
+    tx_show_message(msg);
 }
 
 /* Insert Image (M15 T15.4): prompt for a source path via the same
@@ -1386,27 +1202,22 @@ static void dos_tools_show(wp_app_ctx *ctx, const char *title, const char *msg)
    the SAME plat_draw_text every other line already uses. A generous
    fixed 40-column-wide, one-row-tall box comfortably fits that marker
    regardless of which image was picked. */
-#define WP_DOS_IMAGE_MAX_FILE_SIZE 65000uL /* wire frame's own WIRE_MAX_PAYLOAD (64K) minus the 6-byte request header */
-#define WP_DOS_IMAGE_TIMEOUT_MS    60000uL
-#define WP_DOS_IMAGE_TARGET_COLORS 16u   /* matches the CGA/EGA/VGA nearest-match draw_dos.c already does for text-cell colors -- reused if a future phase ever adds real DOS graphics-mode rendering */
-#define WP_DOS_IMAGE_TARGET_MAX_W  320u  /* WP_IMAGE_MAX_WIDTH_PX -- the ST low-res ceiling every target clamps against */
-#define WP_DOS_IMAGE_TARGET_MAX_H  200u
-#define WP_DOS_IMAGE_MARKER_COLS   40u
+#define TX_IMAGE_MAX_FILE_SIZE 65000uL /* wire frame's own WIRE_MAX_PAYLOAD (64K) minus the 6-byte request header */
+#define TX_IMAGE_TIMEOUT_MS    60000uL
+#define TX_IMAGE_TARGET_COLORS 16u   /* matches the CGA/EGA/VGA nearest-match draw_dos.c already does for text-cell colors -- reused if a future phase ever adds real DOS graphics-mode rendering */
+#define TX_IMAGE_TARGET_MAX_W  320u  /* WP_IMAGE_MAX_WIDTH_PX -- the ST low-res ceiling every target clamps against */
+#define TX_IMAGE_TARGET_MAX_H  200u
+#define TX_IMAGE_MARKER_COLS   40u
 
-static u32 g_dos_image_cache_counter = 0;
+static u32 g_tx_image_cache_counter = 0;
 
 /* "C:\WPIMG###.TMP" -- 8.3-safe, counter-suffixed so a second Insert
    Image in one session can't silently overwrite the first image's
    still-referenced pixel cache file underneath it. out must be >= 16
    bytes. Wraps at 1000, a real, accepted session-scope limit. */
-static void dos_format_image_cache_path(char *out, u32 counter)
+static void tx_format_image_cache_path(char *out, u32 counter)
 {
-    u32 c = counter % 1000u;
-    memcpy(out, "C:\\WPIMG", 8);
-    out[8] = (char)('0' + (c / 100u) % 10u);
-    out[9] = (char)('0' + (c / 10u) % 10u);
-    out[10] = (char)('0' + c % 10u);
-    memcpy(out + 11, ".TMP", 5); /* includes NUL */
+    text_sys_image_cache_path(out, counter % 1000u);
 }
 
 static void do_insert_image(void)
@@ -1430,31 +1241,31 @@ static void do_insert_image(void)
         return;
     }
     if (!ensure_offload()) {
-        dos_show_message("No offload device available.");
+        tx_show_message("No offload device available.");
         return;
     }
     if (offload_query(&caps) != WP_OK || !offload_caps_supports(&caps, OFFLOAD_IMAGE)) {
-        dos_show_message("This gateway doesn't offer Insert Image.");
+        tx_show_message("This gateway doesn't offer Insert Image.");
         return;
     }
 
     if (plat_file_open(path, PLAT_FILE_READ, &f) != WP_OK) {
-        dos_show_message("Couldn't open that file.");
+        tx_show_message("Couldn't open that file.");
         return;
     }
-    if (plat_file_size(f, &size) != WP_OK || size == 0 || size > WP_DOS_IMAGE_MAX_FILE_SIZE) {
+    if (plat_file_size(f, &size) != WP_OK || size == 0 || size > TX_IMAGE_MAX_FILE_SIZE) {
         plat_file_close(f);
-        dos_show_message("That image file is too large.");
+        tx_show_message("That image file is too large.");
         return;
     }
 
     req_buf = (u8 *)mem_alloc(size + 6);
     if (req_buf == NULL) { plat_file_close(f); return; }
 
-    req_buf[0] = (u8)WP_DOS_IMAGE_TARGET_COLORS;
+    req_buf[0] = (u8)TX_IMAGE_TARGET_COLORS;
     req_buf[1] = 0; /* target_flags: color, not grayscale */
-    be_write16(req_buf + 2, (u16)WP_DOS_IMAGE_TARGET_MAX_W);
-    be_write16(req_buf + 4, (u16)WP_DOS_IMAGE_TARGET_MAX_H);
+    be_write16(req_buf + 2, (u16)TX_IMAGE_TARGET_MAX_W);
+    be_write16(req_buf + 4, (u16)TX_IMAGE_TARGET_MAX_H);
 
     if (plat_file_read(f, req_buf + 6, size, &read_len) != WP_OK) {
         mem_free(req_buf);
@@ -1466,18 +1277,18 @@ static void do_insert_image(void)
     req.op = OFFLOAD_IMAGE;
     req.payload = req_buf;
     req.payload_len = read_len + 6;
-    req.timeout_ms = (u32)WP_DOS_IMAGE_TIMEOUT_MS;
+    req.timeout_ms = (u32)TX_IMAGE_TIMEOUT_MS;
 
     if (offload_submit(&req, &resp) != WP_OK) {
         mem_free(req_buf);
-        dos_show_message("Insert Image failed or timed out.");
+        tx_show_message("Insert Image failed or timed out.");
         return;
     }
     mem_free(req_buf);
 
     if (resp.status != OFFLOAD_OK || resp.result_len < 5) {
         offload_response_free(&resp);
-        dos_show_message("The gateway couldn't convert that image.");
+        tx_show_message("The gateway couldn't convert that image.");
         return;
     }
 
@@ -1489,7 +1300,7 @@ static void do_insert_image(void)
         const u8 *packed_pixels = palette + (u32)palette_count * 3u;
         u32 row_bytes = ((u32)width_px + 1u) / 2u;
         u32 packed_len = row_bytes * (u32)height_px;
-        char cache_path[16];
+        char cache_path[WP_APP_PATH_MAX];
         wp_image_desc desc;
         wp_status st;
         u32 name_start, k;
@@ -1497,32 +1308,32 @@ static void do_insert_image(void)
         if (palette_count < 1 || palette_count > 16 ||
             resp.result_len != 5u + (u32)palette_count * 3u + packed_len) {
             offload_response_free(&resp);
-            dos_show_message("The gateway's reply was malformed.");
+            tx_show_message("The gateway's reply was malformed.");
             return;
         }
 
-        dos_format_image_cache_path(cache_path, g_dos_image_cache_counter);
+        tx_format_image_cache_path(cache_path, g_tx_image_cache_counter);
 
         if (plat_file_open(cache_path, PLAT_FILE_WRITE, &f) != WP_OK) {
             offload_response_free(&resp);
-            dos_show_message("Couldn't write the image cache file.");
+            tx_show_message("Couldn't write the image cache file.");
             return;
         }
         st = plat_file_write(f, packed_pixels, packed_len);
         plat_file_close(f);
         if (st != WP_OK) {
             offload_response_free(&resp);
-            dos_show_message("Couldn't write the image cache file.");
+            tx_show_message("Couldn't write the image cache file.");
             return;
         }
-        g_dos_image_cache_counter++;
+        g_tx_image_cache_counter++;
 
         memset(&desc, 0, sizeof(desc));
         memset(&desc, 0, sizeof(desc));   /* no field left unset, now or later */
         desc.width_px = (i32)width_px;
         desc.height_px = (i32)height_px;
-        desc.display_width_twips = dos_col_to_twips((i32)WP_DOS_IMAGE_MARKER_COLS);
-        desc.display_height_twips = dos_row_to_twips(1);
+        desc.display_width_twips = tcell_col_to_twips((i32)TX_IMAGE_MARKER_COLS);
+        desc.display_height_twips = tcell_row_to_twips(1);
         desc.palette_count = palette_count;
         memcpy(desc.palette, palette, (u32)palette_count * 3u);
         if (wp_strpool_append(&g_doc.strings, (const u8 *)cache_path,
@@ -1544,7 +1355,7 @@ static void do_insert_image(void)
         offload_response_free(&resp);
 
         if (wp_edit_insert_image(&g_doc, &g_journal, (*wp_keymap_cursor(&g_ctx)), &desc) != WP_OK) {
-            dos_show_message("Couldn't insert that image.");
+            tx_show_message("Couldn't insert that image.");
             return;
         }
         relayout_document(g_content_width_twips);
@@ -1591,16 +1402,16 @@ static void invoke_backend_action(wp_action_id id)
        the link, the dictionary's path and the message prompt. */
     case WP_ACT_TOOLS_SPELLCHECK: {
         char dict[WP_APP_PATH_MAX];   /* Settings' dictionary folder, or C:\ */
-        if (!wp_settings_data_file(&g_ctx, "WPSPELL.DIC", dict, (u32)sizeof(dict))) strcpy(dict, WP_DOS_SPELL_DICT_PATH);
-        (void)wp_tools_spell_check(&g_ctx, dict, dos_tools_show);
+        if (!wp_settings_data_file(&g_ctx, "WPSPELL.DIC", dict, (u32)sizeof(dict))) strcpy(dict, text_sys_path(TEXT_SYS_SPELL_DICT));
+        (void)wp_tools_spell_check(&g_ctx, dict, tx_tools_show);
         break;
     }
-    case WP_ACT_TOOLS_THESAURUS:    (void)ensure_offload(); (void)wp_tools_thesaurus(&g_ctx, dos_tools_show); break;
-    case WP_ACT_TOOLS_GRAMMARCHECK: (void)ensure_offload(); (void)wp_tools_grammar_check(&g_ctx, dos_tools_show); break;
-    case WP_ACT_TOOLS_CHAT:         (void)ensure_offload(); (void)wp_tools_chat(&g_ctx, dos_tools_show); break;
+    case WP_ACT_TOOLS_THESAURUS:    (void)ensure_offload(); (void)wp_tools_thesaurus(&g_ctx, tx_tools_show); break;
+    case WP_ACT_TOOLS_GRAMMARCHECK: (void)ensure_offload(); (void)wp_tools_grammar_check(&g_ctx, tx_tools_show); break;
+    case WP_ACT_TOOLS_CHAT:         (void)ensure_offload(); (void)wp_tools_chat(&g_ctx, tx_tools_show); break;
     case WP_ACT_TOOLS_DICTATE:
         if (!ensure_offload()) {
-            dos_show_message("No offload device available.");
+            tx_show_message("No offload device available.");
         } else {
             (void)wp_action_dictate(&g_ctx);
         }
@@ -1629,35 +1440,27 @@ static void invoke_action(wp_action_id id)
 
 /* The screen under the menus, kept while they are up and put back as
    each one moves or closes: every cell, character and attribute. */
-static unsigned char __far g_menu_under[DOS_SCREEN_COLS * DOS_SCREEN_ROWS * 2];
-
-static void dos_screen_keep(void)
+static void tx_screen_keep(void)
 {
-    dos_video_ptr v = video_mem();
-    unsigned i;
-
-    for (i = 0; i < (unsigned)sizeof(g_menu_under); i++) g_menu_under[i] = v[i];
+    tcell_keep(0, 0, TX_SCREEN_ROWS);
 }
 
-static void dos_screen_back(void)
+static void tx_screen_back(void)
 {
-    dos_video_ptr v = video_mem();
-    unsigned i;
-
-    for (i = 0; i < (unsigned)sizeof(g_menu_under); i++) v[i] = g_menu_under[i];
+    tcell_back(0, 0, TX_SCREEN_ROWS);
 }
 
 /* The open menu: a single-line box (code page 437's box drawing, which
    every PC's character ROM has), its items, the lit one inverted, each
    item's key at the right, and a rule over Exit. */
-static void dos_draw_dropdown(void)
+static void tx_draw_dropdown(void)
 {
     const wp_menubar_title *ti = &g_menubar.titles[g_menubar.title];
     wp_menubar_box box;
     int r, c, right, bottom;
     u32 i;
 
-    wp_menubar_box_of(&g_menubar, g_menubar.title, dos_menu_hint, DOS_SCREEN_COLS, &box);
+    wp_menubar_box_of(&g_menubar, g_menubar.title, tx_menu_hint, TX_SCREEN_COLS, &box);
     right = box.col + box.width - 1;
     bottom = box.row + box.height - 1;
     for (r = box.row; r <= bottom; r++) {
@@ -1670,24 +1473,24 @@ static void dos_draw_dropdown(void)
             } else if (c == box.col || c == right) {
                 ch = 0xB3;
             }
-            put_char(r, c, (char)ch, DOS_ATTR_TITLE);
+            put_char(r, c, (char)ch, TX_ATTR_TITLE);
         }
     }
     for (i = 0; i < ti->count; i++) {
         const wp_menubar_item *it = &g_menubar.items[ti->first + i];
         int row = (int)wp_menubar_item_row(&g_menubar, g_menubar.title, i, &box);
         wp_bool lit = (wp_bool)(g_menubar.mode == (u8)WP_MENUBAR_OPEN && g_menubar.item == i);
-        unsigned char a = lit ? DOS_ATTR_LIT : DOS_ATTR_TITLE;
-        const char *hint = dos_menu_hint((wp_action_id)it->action);
+        unsigned char a = lit ? TX_ATTR_LIT : TX_ATTR_TITLE;
+        const char *hint = tx_menu_hint((wp_action_id)it->action);
 
         if (it->rule_before) {
-            put_char(row - 1, box.col, (char)0xC3, DOS_ATTR_TITLE);
-            for (c = box.col + 1; c < right; c++) put_char(row - 1, c, (char)0xC4, DOS_ATTR_TITLE);
-            put_char(row - 1, right, (char)0xB4, DOS_ATTR_TITLE);
+            put_char(row - 1, box.col, (char)0xC3, TX_ATTR_TITLE);
+            for (c = box.col + 1; c < right; c++) put_char(row - 1, c, (char)0xC4, TX_ATTR_TITLE);
+            put_char(row - 1, right, (char)0xB4, TX_ATTR_TITLE);
         }
         put_char(row, box.col + 1, ' ', a);
-        dos_draw_label(row, box.col + 2, box.width - 3, it->label, it->letter, a,
-                       lit ? DOS_ATTR_LIT_LETTER : DOS_ATTR_LETTER);
+        tx_draw_label(row, box.col + 2, box.width - 3, it->label, it->letter, a,
+                       lit ? TX_ATTR_LIT_LETTER : TX_ATTR_LETTER);
         if (hint != NULL && hint[0] != '\0') draw_string(row, box.hint_col, hint, a);
     }
 }
@@ -1698,7 +1501,7 @@ static void dos_draw_dropdown(void)
 static wp_bool g_alt_down = WP_FALSE;
 static wp_bool g_alt_alone = WP_FALSE;
 
-static wp_bool dos_alt_tapped(void)
+static wp_bool tx_alt_tapped(void)
 {
     if (get_shift_status() & 0x08) {
         if (!g_alt_down) {
@@ -1723,7 +1526,7 @@ static wp_bool dos_alt_tapped(void)
    (keymap.h). Shift keys alone, so watched from the idle loop like Alt
    above; Alt held with a Shift is the chord, never a tap that lights
    the bar. WP_TRUE when it switched. */
-static wp_bool dos_kbd_chord(void)
+static wp_bool tx_kbd_chord(void)
 {
     static u8 last = 0;
     u8 s = get_shift_status();
@@ -1743,7 +1546,7 @@ static wp_bool dos_kbd_chord(void)
 
 /* The letter of an Alt+letter key, which the BIOS reports by its scan
    code alone (no character): the three letter rows of a PC keyboard. */
-static u8 dos_alt_letter(u8 scan)
+static u8 tx_alt_letter(u8 scan)
 {
     static const char row_q[] = "QWERTYUIOP";
     static const char row_a[] = "ASDFGHJKL";
@@ -1757,7 +1560,7 @@ static u8 dos_alt_letter(u8 scan)
 
 /* Without a document, only what makes or finds one, Help, Settings and
    Exit mean anything -- the same few the keyboard path lets through. */
-static wp_bool dos_menu_action_ok(wp_action_id id)
+static wp_bool tx_menu_action_ok(wp_action_id id)
 {
     if (g_ctx.doc_loaded) return WP_TRUE;
     return (wp_bool)(id == WP_ACT_FILE_QUIT || id == WP_ACT_FILE_OPEN ||
@@ -1767,28 +1570,28 @@ static wp_bool dos_menu_action_ok(wp_action_id id)
 /* The menus, from the bar lit (Alt, F10) or a menu open (Alt+letter, a
    click on a title), until something is chosen or they are left; then
    the screen as it was, and the choice run. WP_TRUE to quit. */
-static wp_bool dos_menu_run(void)
+static wp_bool tx_menu_run(void)
 {
     u8 chosen = 0xFF;
 
     /* The driver counts hides and shows: every hide here is matched, or
        the pointer stays gone after the menus close. Hidden while the
        screen is kept, so its block is not kept with it. */
-    dos_mouse_show(WP_FALSE);
-    dos_screen_keep();
-    dos_mouse_show(WP_TRUE);
+    tcell_mouse_show(WP_FALSE);
+    tx_screen_keep();
+    tcell_mouse_show(WP_TRUE);
     /* Entered by Alt+letter, Alt is still down: letting it go is not a tap. */
     g_alt_down = (wp_bool)((get_shift_status() & 0x08) != 0);
     g_alt_alone = WP_FALSE;
     while (g_menubar.mode != (u8)WP_MENUBAR_CLOSED) {
         int col, row;
 
-        dos_mouse_show(WP_FALSE);
-        dos_screen_back();
-        dos_draw_menubar();
-        if (g_menubar.mode == (u8)WP_MENUBAR_OPEN) dos_draw_dropdown();
-        move_cursor(DOS_SCREEN_ROWS, 0);          /* off the screen while the menus are up */
-        dos_mouse_show(WP_TRUE);
+        tcell_mouse_show(WP_FALSE);
+        tx_screen_back();
+        tx_draw_menubar();
+        if (g_menubar.mode == (u8)WP_MENUBAR_OPEN) tx_draw_dropdown();
+        move_cursor(TX_SCREEN_ROWS, 0);          /* off the screen while the menus are up */
+        tcell_mouse_show(WP_TRUE);
         for (;;) {
             if (key_waiting()) {
                 unsigned char ascii, scan;
@@ -1798,13 +1601,18 @@ static wp_bool dos_menu_run(void)
                 read_key(&ascii, &scan);
                 g_alt_alone = WP_FALSE;
                 shift = get_shift_status();
+                if (is_resize(ascii, scan)) {      /* the menus close; the screen is drawn anew */
+                    tx_resize();
+                    wp_menubar_close(&g_menubar);
+                    break;
+                }
                 if (ascii == 0 && scan == 0x44) {  /* F10 again: leave */
                     wp_menubar_close(&g_menubar);
                     break;
                 }
-                ev = dos_translate_key(ascii, scan, shift);
+                ev = tx_translate_key(ascii, scan, shift);
                 if (ascii == 0 && (shift & 0x08)) {
-                    u8 l = dos_alt_letter(scan);
+                    u8 l = tx_alt_letter(scan);
                     if (l != 0) ev.codepoint = l;
                 }
                 {
@@ -1813,9 +1621,9 @@ static wp_bool dos_menu_run(void)
                 }
                 break;
             }
-            if (dos_mouse_pressed(&col, &row)) {
+            if (tcell_mouse_pressed(&col, &row)) {
                 g_alt_alone = WP_FALSE;
-                if (row == DOS_TITLE_ROW) {
+                if (row == TX_TITLE_ROW) {
                     i32 t = wp_menubar_title_at(&g_menubar, (u32)col);
                     if (t < 0 || (g_menubar.mode == (u8)WP_MENUBAR_OPEN && g_menubar.title == (u8)t)) {
                         wp_menubar_close(&g_menubar);
@@ -1826,7 +1634,7 @@ static wp_bool dos_menu_run(void)
                     wp_menubar_box box;
                     i32 i;
 
-                    wp_menubar_box_of(&g_menubar, g_menubar.title, dos_menu_hint, DOS_SCREEN_COLS, &box);
+                    wp_menubar_box_of(&g_menubar, g_menubar.title, tx_menu_hint, TX_SCREEN_COLS, &box);
                     i = wp_menubar_item_at(&g_menubar, g_menubar.title, &box, (u32)col, (u32)row);
                     if (i >= 0) {
                         chosen = g_menubar.items[g_menubar.titles[g_menubar.title].first + (u32)i].action;
@@ -1840,17 +1648,17 @@ static wp_bool dos_menu_run(void)
                 }
                 break;
             }
-            if (dos_alt_tapped()) {                /* Alt again: leave */
+            if (tx_alt_tapped()) {                /* Alt again: leave */
                 wp_menubar_close(&g_menubar);
                 break;
             }
-            dos_idle();
+            tcell_idle();
         }
     }
-    dos_mouse_show(WP_FALSE);
-    dos_screen_back();
-    dos_mouse_show(WP_TRUE);
-    if (chosen != 0xFF && dos_menu_action_ok((wp_action_id)chosen)) {
+    tcell_mouse_show(WP_FALSE);
+    tx_screen_back();
+    tcell_mouse_show(WP_TRUE);
+    if (chosen != 0xFF && tx_menu_action_ok((wp_action_id)chosen)) {
         invoke_action((wp_action_id)chosen);
         return g_ctx.quit_requested;
     }
@@ -1869,7 +1677,7 @@ static wp_bool help_doc_ensure(void)
     g_help_doc_loaded = (wp_bool)(wp_help_doc_parse(g_help_source_retrowp,
                                                      (u32)g_help_source_retrowp_len,
                                                      &g_help_doc) == WP_OK);
-    if (!g_help_doc_loaded) dos_show_message("Not enough memory to open Help.");
+    if (!g_help_doc_loaded) tx_show_message("Not enough memory to open Help.");
     return g_help_doc_loaded;
 }
 
@@ -1904,14 +1712,14 @@ static void open_help_node(const char *node_name, u32 node_name_len)
 /* The column conversions in the viewport's own i32 -> i32 shape (int is
    16 bits under this compiler, so the shell's int-returning helper
    cannot be passed as is). */
-static i32 dos_cols_to_twips_conv(i32 cols)
+static i32 tx_cols_to_twips_conv(i32 cols)
 {
-    return dos_col_to_twips(cols);
+    return tcell_col_to_twips(cols);
 }
 
-static i32 dos_twips_to_cols_conv(i32 twips)
+static i32 tx_twips_to_cols_conv(i32 twips)
 {
-    return (i32)dos_twips_to_col(twips);
+    return (i32)tcell_twips_to_col(twips);
 }
 
 /* A press on the ruler: follow the mouse (function 3, the button's
@@ -1919,36 +1727,31 @@ static i32 dos_twips_to_cols_conv(i32 twips)
    with the marker where it would go, and apply it on release
    (rulerbar.h). A quick click is already released by the time this
    looks, and is the click it always was. */
-static void dos_ruler_drag(const wp_rulerbar *rb, int col, int row)
+static void tx_ruler_drag(const wp_rulerbar *rb, int col, int row)
 {
     wp_rulerbar_drag d;
-    union REGS regs;
     plat_window *win;
     plat_gc *gc;
     plat_font *font;
     int lc = col, lr = row;
 
     if (!wp_rulerbar_drag_begin(rb, &g_ctx, (i32)col, (i32)row, &d)) return;
-    if (g_dos_mouse && plat_window_create((const u8 *)"", 0, 0, 0, &win) == WP_OK) {
+    if (plat_window_create((const u8 *)"", 0, 0, 0, &win) == WP_OK) {
         plat_window_get_gc(win, &gc);
         if (plat_font_open((const u8 *)"", 0, 240, 0, &font) == WP_OK) {
             for (;;) {
                 int c, r;
-                regs.x.ax = 0x0003;
-                int86(0x33, &regs, &regs);
-                if (!(regs.x.bx & 1)) break;
-                c = regs.x.cx / 8;
-                r = regs.x.dx / 8;
+                if (!tcell_mouse_held(&c, &r)) break;
                 if (c != lc || r != lr) {
                     lc = c;
                     lr = r;
                     if (wp_rulerbar_drag_move(rb, &d, (i32)c, (i32)r)) {
-                        dos_mouse_show(WP_FALSE);
+                        tcell_mouse_show(WP_FALSE);
                         wp_rulerbar_paint_scale(gc, font, 0, rb, &g_ctx, &d);
-                        dos_mouse_show(WP_TRUE);
+                        tcell_mouse_show(WP_TRUE);
                     }
                 }
-                dos_idle();
+                tcell_idle();
             }
             plat_font_close(font);
         }
@@ -1957,7 +1760,7 @@ static void dos_ruler_drag(const wp_rulerbar *rb, int col, int row)
     (void)wp_rulerbar_drag_end(&g_ctx, &d);
 }
 
-static void dos_click(int col, int row)
+static void tx_click(int col, int row)
 {
     wp_pos pos;
 
@@ -1965,24 +1768,54 @@ static void dos_click(int col, int row)
 
     /* The ruler bar: a button runs its action as its shortcut would, a
        press on the ruler drags a marker or clicks a tab stop in or out. */
-    if (row == DOS_BAR_ROW || row == DOS_RULER_ROW) {
+    if (row == TX_BAR_ROW || row == TX_RULER_ROW) {
         wp_rulerbar rb;
         wp_rulerbar_hit hit;
 
-        dos_rulerbar(&rb);
+        tx_rulerbar(&rb);
         if (!wp_rulerbar_hit_test(&rb, (i32)col, (i32)row, &hit)) return;
         if (hit.kind == (u8)WP_RULERBAR_BUTTON) invoke_action(hit.action);
-        else if (hit.kind == (u8)WP_RULERBAR_RULER) dos_ruler_drag(&rb, col, row);
+        else if (hit.kind == (u8)WP_RULERBAR_RULER) tx_ruler_drag(&rb, col, row);
         return;
     }
-    if (row < DOS_DOC_TOP_ROW || row > DOS_DOC_BOTTOM_ROW) return;
+    if (row < TX_DOC_TOP_ROW || row > TX_DOC_BOTTOM_ROW) return;
     if (!wp_viewport_hit_test(&g_ctx.view, &g_doc, g_content_width_twips,
-                              (i32)col, (i32)(row - DOS_DOC_TOP_ROW),
-                              dos_cols_to_twips_conv, dos_twips_to_cols_conv, &pos)) return;
+                              (i32)col, (i32)(row - TX_DOC_TOP_ROW),
+                              tx_cols_to_twips_conv, tx_twips_to_cols_conv, &pos)) return;
     wp_keymap_click(&g_ctx, pos, (wp_bool)((get_shift_status() & 0x03) != 0));
 }
 
-static wp_bool dos_dispatch_key(void)
+#ifdef TEXT_SYS_ESC_IS_ALT
+/* A terminal with no Alt key (a VT100, a serial console) still reaches
+   WordPerfect's Alt chords: Esc, then the key, is Alt with it -- Esc F
+   the File menu, Esc = the menu bar, Esc F4 Block. Only under
+   WordPerfect, which gives Esc nothing to do outside its prompts; vi and
+   the dialogs keep it. *ascii, *scan and *shift become the chord; WP_FALSE
+   when the second key was Esc again (nothing) or the screen's size. */
+static wp_bool tx_esc_prefix(u8 *ascii, u8 *scan, u8 *shift)
+{
+    static const char hint[] = "Esc: the next key is Alt with it (Esc again cancels)";
+    u32 i;
+
+    for (i = 0; hint[i] != '\0' && (int)i < TX_SCREEN_COLS; i++) {
+        tcell_put(TX_STATUS_ROW, (int)i, (u8)hint[i], 0x70);
+    }
+    for (; (int)i < TX_SCREEN_COLS; i++) tcell_put(TX_STATUS_ROW, (int)i, ' ', 0x70);
+    read_key(ascii, scan);
+    redraw_screen();                         /* the hint goes before a menu opens over it */
+    if (is_resize(*ascii, *scan)) {
+        tx_resize();
+        return WP_FALSE;
+    }
+    if (*scan == 0x01) return WP_FALSE;
+    if (*ascii == 0 && *scan >= 0x3B && *scan <= 0x44) *scan = (u8)(*scan + 0x2D);  /* Alt+F1.. */
+    if (*ascii >= 0x20) *ascii = 0;          /* Alt+letter brings the scan code alone */
+    *shift = (u8)(get_shift_status() | 0x08);
+    return WP_TRUE;
+}
+#endif
+
+static wp_bool tx_dispatch_key(void)
 {
     unsigned char ascii, scan;
     u8 shift;
@@ -1990,8 +1823,19 @@ static wp_bool dos_dispatch_key(void)
     wp_keymap_outcome outcome;
 
     read_key(&ascii, &scan);
+    if (is_resize(ascii, scan)) {         /* repainted by the main loop, to the new size */
+        tx_resize();
+        return WP_FALSE;
+    }
     shift = get_shift_status();
-    ev = dos_translate_key(ascii, scan, shift);
+#ifdef TEXT_SYS_ESC_IS_ALT
+    if (ascii == 27 && scan == 0x01 && !g_help_active &&
+        g_ctx.keymap_id == (u8)WP_KEYMAP_WORDPERFECT &&
+        g_ctx.km.wp5.prompt_stage == (u8)WP_WP_PROMPT_NONE) {
+        if (!tx_esc_prefix(&ascii, &scan, &shift)) return WP_FALSE;
+    }
+#endif
+    ev = tx_translate_key(ascii, scan, shift);
     g_alt_alone = WP_FALSE;               /* Alt held for a key: not a tap */
 
     /* The menu bar: Alt+a title's letter opens that menu, F10 lights the
@@ -2000,11 +1844,17 @@ static wp_bool dos_dispatch_key(void)
        give way to it. */
     if (!g_help_active && ascii == 0) {
         if (shift & 0x08) {
-            u8 l = dos_alt_letter(scan);
-            if (l != 0 && wp_menubar_open_letter(&g_menubar, l)) return dos_menu_run();
+            u8 l = tx_alt_letter(scan);
+            if (l != 0 && wp_menubar_open_letter(&g_menubar, l)) return tx_menu_run();
         } else if (scan == 0x44 && !wp_keymap_claims_f10((wp_keymap_id)g_ctx.keymap_id)) {
             wp_menubar_toggle(&g_menubar);
-            return dos_menu_run();
+            return tx_menu_run();
+        }
+        /* Alt+=, WordPerfect 5.1's own key for its menu bar: the BIOS
+           gives it a code of its own, a terminal Esc and '='. */
+        if (scan == 0x83 || (scan == 0x0D && (shift & 0x08))) {
+            wp_menubar_toggle(&g_menubar);
+            return tx_menu_run();
         }
     }
 
@@ -2063,6 +1913,13 @@ static wp_bool dos_dispatch_key(void)
        that unreachable on every backend. */
     if (ev.special == (u16)WP_KEY_F1 &&
         !wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id)) {
+        open_help_node("Main", 4);
+        return WP_FALSE;
+    }
+    /* There Help is F3, as it was in WordPerfect 5.1, which this
+       scheme leaves free. */
+    if (ev.special == (u16)WP_KEY_F3 && ev.mods == 0 &&
+        wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id)) {
         open_help_node("Main", 4);
         return WP_FALSE;
     }
@@ -2133,24 +1990,22 @@ static wp_bool dos_dispatch_key(void)
 
    Inert unless the trigger file exists, so a real user's run never
    touches the disk for this. 8.3 names throughout. */
-#define WP_DOS_CI_TRIGGER  "C:\\RETROWP.CI"
-#define WP_DOS_CI_ALIVE    "C:\\RETROWP.ALV"
 
-static wp_bool g_dos_ci_active = WP_FALSE;
-static u32     g_dos_ci_events = 0;
+static wp_bool g_tx_ci_active = WP_FALSE;
+static u32     g_tx_ci_events = 0;
 
-static wp_bool dos_ci_mode(void)
+static wp_bool tx_ci_mode(void)
 {
     plat_file *f;
 
-    if (plat_file_open(WP_DOS_CI_TRIGGER, PLAT_FILE_READ, &f) != WP_OK) return WP_FALSE;
+    if (plat_file_open(text_sys_path(TEXT_SYS_CI_TRIGGER), PLAT_FILE_READ, &f) != WP_OK) return WP_FALSE;
     plat_file_close(f);
     return WP_TRUE;
 }
 
-/* No sprintf, matching this file's own existing dos_append_decimal /
+/* No sprintf, matching this file's own existing tx_append_decimal /
    statusline.c discipline. */
-static u32 dos_ci_decimal(char *out, u32 cap, u32 v)
+static u32 tx_ci_decimal(char *out, u32 cap, u32 v)
 {
     char rev[12];
     u32 rlen = 0, len = 0, i;
@@ -2164,17 +2019,17 @@ static u32 dos_ci_decimal(char *out, u32 cap, u32 v)
 /* Marker payload is "<events> <painted_fragments>\n" -- two numbers, so
    the host can require BOTH that the app is still processing events and
    that its paint loop actually put document text on screen. */
-static void dos_ci_write_alive(void)
+static void tx_ci_write_alive(void)
 {
     char buf[16];
     u32 len;
     plat_file *f;
 
-    if (plat_file_open(WP_DOS_CI_ALIVE, PLAT_FILE_WRITE, &f) != WP_OK) return;
-    len = dos_ci_decimal(buf, (u32)sizeof(buf), g_dos_ci_events);
+    if (plat_file_open(text_sys_path(TEXT_SYS_CI_ALIVE), PLAT_FILE_WRITE, &f) != WP_OK) return;
+    len = tx_ci_decimal(buf, (u32)sizeof(buf), g_tx_ci_events);
     plat_file_write(f, (const u8 *)buf, len);
     plat_file_write(f, (const u8 *)" ", 1);
-    len = dos_ci_decimal(buf, (u32)sizeof(buf), g_dos_painted_frags);
+    len = tx_ci_decimal(buf, (u32)sizeof(buf), g_tx_painted_frags);
     plat_file_write(f, (const u8 *)buf, len);
     plat_file_write(f, (const u8 *)"\n", 1);
     {   /* what the document holds, for the gates (cisummary.h) */
@@ -2189,51 +2044,51 @@ void app_shell_run(void)
 {
     wp_bool quit = WP_FALSE;
 
-    set_text_mode();
-    dos_break_off();
-    dos_crit_install();
+    text_sys_open();
+    g_tx_cols = tcell_cols();
+    g_tx_rows = tcell_rows();
 
     {
         wp_config cfg;
 
-        wp_config_load(WP_DOS_CONFIG_PATH, &cfg);
+        wp_config_load(text_sys_path(TEXT_SYS_CONFIG), &cfg);
         /* With no keymap= line, DOS starts in WordStar's keys, the word
            processor of the machine (docs/keymaps-native.md); keymap=vim
            and the rest still choose. */
-        if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_WORDSTAR;
+        if (!cfg.keymap_set) cfg.keymap_id = (u8)TEXT_SYS_KEYMAP;
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
-        g_ctx.clipart_dir = "CLIPART\\";   /* the bundled clipart, beside the program */
-        g_ctx.pick_path = dos_pick_path;   /* Mail Merge asks for its data file so */
+        g_ctx.clipart_dir = TEXT_SYS_CLIPART;   /* the bundled clipart, beside the program */
+        g_ctx.pick_path = tx_pick_path;   /* Mail Merge asks for its data file so */
         /* DOS's printer device, LPT1 unless MODE says otherwise; a
            printer on a PC takes the PC's own character set. */
-        g_ctx.printer_path = "PRN";
-        g_ctx.printer_codepage = 437;
-        g_ctx.printer_ready = dos_printer_ready;
+        g_ctx.printer_path = TEXT_SYS_PRINTER;
+        g_ctx.printer_codepage = TEXT_SYS_PRINTER_CODEPAGE;
+        g_ctx.printer_ready = text_sys_printer_ready;
         /* Its language and two-sided printing, chosen in File > Print and
            kept in the config, as a DOS word processor's printer selection. */
         g_ctx.printer_driver = cfg.printer_driver;
         g_ctx.printer_sides = cfg.printer_sides;
         g_ctx.printer_choosable = WP_TRUE;
-        g_ctx.config_path = WP_DOS_CONFIG_PATH;
+        g_ctx.config_path = text_sys_path(TEXT_SYS_CONFIG);
         /* Settings (settings.h): the writer's, over this machine's own. */
-        g_ctx.recovery_default = WP_DOS_RECOVERY_PATH;
-        g_ctx.offload_default = WP_DOS_OFFLOAD_ENDPOINT;
-        g_ctx.machine_default = "DOS";
-        g_ctx.clipart_default = "CLIPART\\";
+        g_ctx.recovery_default = text_sys_path(TEXT_SYS_RECOVERY);
+        g_ctx.offload_default = TEXT_SYS_OFFLOAD_ENDPOINT;
+        g_ctx.machine_default = TEXT_SYS_MACHINE;
+        g_ctx.clipart_default = TEXT_SYS_CLIPART;
         /* Beside the program, which DOS 3 and later name in argv[0]. */
         home_file("WPCJK.FNT", g_cjk_font_path, sizeof(g_cjk_font_path));
         home_file("WPSKK.DIC", g_kana_dict_path, sizeof(g_kana_dict_path));
         g_ctx.cjk_font_default = g_cjk_font_path;   /* retroplat wideglyph.h */
         g_ctx.kana_dict_default = g_kana_dict_path; /* kanadict.h */
-        g_ctx.path_sep = '\\';
+        g_ctx.path_sep = TEXT_SYS_PATH_SEP;
         g_ctx.settings = cfg.settings;
         wp_settings_apply(&g_ctx);
-        g_ctx.view.line_px = dos_line_rows;
+        g_ctx.view.line_px = tx_line_rows;
     }
-    dos_menubar_init();
+    tx_menubar_init();
 
-    load_sample_document(dos_col_to_twips(DOS_SCREEN_COLS));
+    load_sample_document(tcell_col_to_twips(TX_SCREEN_COLS));
     /* The last run ended with work unsaved -- a crash, a reset, the
        power (recovery.h): offer it before anything else is opened.
        Recovering wins over a file named on the command line. */
@@ -2256,42 +2111,42 @@ void app_shell_run(void)
 
     redraw_screen();
     if (wp_pageview_short_news()) {
-        dos_show_message(WP_PAGEVIEW_SHORT_MSG);
+        tx_show_message(WP_PAGEVIEW_SHORT_MSG);
         redraw_screen();
     }
 
     /* After the sample document is loaded AND the first full screen is
        painted -- so the marker's existence really does mean "the app
        came up", not merely "main() was entered". */
-    g_dos_ci_active = dos_ci_mode();
-    if (g_dos_ci_active) dos_ci_write_alive();
+    g_tx_ci_active = tx_ci_mode();
+    if (g_tx_ci_active) tx_ci_write_alive();
 
-    dos_mouse_init();
-    dos_mouse_show(WP_TRUE);
+    tcell_mouse_open();
+    tcell_mouse_show(WP_TRUE);
 
     while (!quit) {
         int col, row;
 
         /* A key or a click; otherwise yield and look again. */
         if (key_waiting()) {
-            quit = dos_dispatch_key();
-        } else if (dos_mouse_pressed(&col, &row)) {
+            quit = tx_dispatch_key();
+        } else if (tcell_mouse_pressed(&col, &row)) {
             g_alt_alone = WP_FALSE;
-            if (row == DOS_TITLE_ROW && !g_help_active) {
+            if (row == TX_TITLE_ROW && !g_help_active) {
                 /* A click on a title opens its menu. */
                 i32 t = wp_menubar_title_at(&g_menubar, (u32)col);
                 if (t >= 0) {
                     wp_menubar_open(&g_menubar, (u32)t);
-                    quit = dos_menu_run();
+                    quit = tx_menu_run();
                 }
             } else {
-                dos_click(col, row);
+                tx_click(col, row);
             }
-        } else if (!g_help_active && dos_kbd_chord()) {
+        } else if (!g_help_active && tx_kbd_chord()) {
             /* switched: the status line's mark, below */
-        } else if (dos_alt_tapped() && !g_help_active) {
+        } else if (tx_alt_tapped() && !g_help_active) {
             wp_menubar_toggle(&g_menubar);
-            quit = dos_menu_run();
+            quit = tx_menu_run();
         } else {
             /* Autosave (autosave.h) looks while nothing is happening;
                a failure it reports is a dialog over the screen. */
@@ -2301,27 +2156,27 @@ void app_shell_run(void)
             wp_image_cache_source(&src, &g_doc);
             (void)wp_autosave_poll(&g_ctx, &src);
             if (g_ctx.autosave.told && !told) redraw_screen();
-            dos_idle();
+            tcell_idle();
             continue;
         }
         {
             char why[64];
-            const char *msg = dos_crit_take(why);
+            const char *msg = text_sys_error(why);
 
-            if (msg != NULL) dos_show_message(msg);
+            if (msg != NULL) tx_show_message(msg);
         }
         redraw_screen();
         /* After a repaint, never inside one (pageview.h): a relayout
            that ran out of memory is told once, not left a blank page. */
         if (wp_pageview_short_news()) {
-            dos_show_message(WP_PAGEVIEW_SHORT_MSG);
+            tx_show_message(WP_PAGEVIEW_SHORT_MSG);
             redraw_screen();
         }
         /* After dispatch and repaint, never before: a dispatch or paint
            that crashes or wedges must not get to bump the count first. */
-        if (g_dos_ci_active && !quit) {
-            g_dos_ci_events++;
-            dos_ci_write_alive();
+        if (g_tx_ci_active && !quit) {
+            g_tx_ci_events++;
+            tx_ci_write_alive();
         }
     }
 
@@ -2333,10 +2188,9 @@ void app_shell_run(void)
     }
     help_doc_release();
 
-    clear_rows(0, DOS_SCREEN_ROWS - 1, DOS_ATTR_NORMAL);
-    dos_codepage_reset();      /* DOS gets its own font back */
+    clear_rows(0, TX_SCREEN_ROWS - 1, TX_ATTR_NORMAL);
     move_cursor(0, 0);
-    dos_break_restore();
+    text_sys_close();
 }
 
 /* T14.2's own selfcheck, mirroring wp_atari_layout_selfcheck's/
@@ -2345,7 +2199,7 @@ void app_shell_run(void)
    only check WIDTH BOUNDS, since a real GDOS/diskfont/QuickDraw font's
    exact per-character advances aren't known ahead of time), DOS's fixed
    monospace cell makes every width an EXACTLY computable multiple of
-   DOS_CELL_WIDTH_TWIPS, so this checks precise hand-computed values --
+   TCELL_CELL_WIDTH_TWIPS, so this checks precise hand-computed values --
    a stronger proof than the other three backends could manage, made
    possible by the very same "no real proportional font" limitation
    that is otherwise this backend's own honest, documented gap. */
@@ -2356,7 +2210,7 @@ wp_bool wp_dos_layout_selfcheck(void)
     wp_paragraph *para;
     wp_paragraph_layout *layout;
     static const char text[] = "The quick brown fox jumps over the lazy dog\n";
-    const i32 content_width_twips = dos_col_to_twips(20); /* narrow enough to force >1 line */
+    const i32 content_width_twips = tcell_col_to_twips(20); /* narrow enough to force >1 line */
     wp_bool ok = WP_TRUE;
 
     if (format_txt_import((const u8 *)text, (u32)strlen(text), &doc) != WP_OK) return WP_FALSE;
@@ -2380,9 +2234,9 @@ wp_bool wp_dos_layout_selfcheck(void)
        twips) / "jumps over the lazy" (19 chars, 2736 twips) / "dog"
        (3 chars, 432 twips) -- three lines, exact widths, not bounds. */
     if (layout->line_count != 3) ok = WP_FALSE;
-    if (ok && layout->lines[0].width_twips != 19 * DOS_CELL_WIDTH_TWIPS) ok = WP_FALSE;
-    if (ok && layout->lines[1].width_twips != 19 * DOS_CELL_WIDTH_TWIPS) ok = WP_FALSE;
-    if (ok && layout->lines[2].width_twips != 3 * DOS_CELL_WIDTH_TWIPS) ok = WP_FALSE;
+    if (ok && layout->lines[0].width_twips != 19 * TCELL_CELL_WIDTH_TWIPS) ok = WP_FALSE;
+    if (ok && layout->lines[1].width_twips != 19 * TCELL_CELL_WIDTH_TWIPS) ok = WP_FALSE;
+    if (ok && layout->lines[2].width_twips != 3 * TCELL_CELL_WIDTH_TWIPS) ok = WP_FALSE;
 
     wp_document_free(&doc);
 
@@ -2394,7 +2248,7 @@ wp_bool wp_dos_layout_selfcheck(void)
        actually unique to this backend: DOS never reads blob_path back,
        it only ever paints the bracketed text marker, so the marker
        text itself (not pixels) is what gets asserted here, byte for
-       byte against dos_format_image_marker's real output. */
+       byte against tx_format_image_marker's real output. */
     if (ok) {
         wp_document img_doc;
         u32 img_sec_idx, img_para_idx;
@@ -2412,8 +2266,8 @@ wp_bool wp_dos_layout_selfcheck(void)
             memset(&desc, 0, sizeof(desc));
             desc.width_px = 320;
             desc.height_px = 200;
-            desc.display_width_twips = dos_col_to_twips((i32)WP_DOS_IMAGE_MARKER_COLS);
-            desc.display_height_twips = dos_row_to_twips(1);
+            desc.display_width_twips = tcell_col_to_twips((i32)TX_IMAGE_MARKER_COLS);
+            desc.display_height_twips = tcell_row_to_twips(1);
             desc.palette_count = 2;
             desc.palette[0][0] = 0;   desc.palette[0][1] = 0;   desc.palette[0][2] = 0;
             desc.palette[1][0] = 255; desc.palette[1][1] = 255; desc.palette[1][2] = 255;
@@ -2435,7 +2289,7 @@ wp_bool wp_dos_layout_selfcheck(void)
                     img_para->image = handle;
                     img_para->style = img_doc.default_pstyle;
 
-                    if (wp_paragraph_relayout(&img_doc, img_para, dos_col_to_twips(80)) != WP_OK) {
+                    if (wp_paragraph_relayout(&img_doc, img_para, tcell_col_to_twips(80)) != WP_OK) {
                         ok = WP_FALSE;
                     } else {
                         img_layout = (wp_paragraph_layout *)img_para->layout;
@@ -2449,7 +2303,7 @@ wp_bool wp_dos_layout_selfcheck(void)
                         u32 marker_len;
                         const wp_image_desc *img = wp_document_image_get(&img_doc, handle);
 
-                        marker_len = dos_format_image_marker((u8 *)marker, (u32)sizeof(marker), &img_doc, img);
+                        marker_len = tx_format_image_marker((u8 *)marker, (u32)sizeof(marker), &img_doc, img);
                         if (marker_len != (u32)(sizeof(expected_marker) - 1)) ok = WP_FALSE;
                         else if (memcmp(marker, expected_marker, marker_len) != 0) ok = WP_FALSE;
                     }
@@ -2537,7 +2391,7 @@ wp_bool wp_dos_transport_selfcheck(void)
     int cycle;
 
     for (cycle = 0; cycle < 2; cycle++) {
-        if (plat_transport_open(WP_DOS_OFFLOAD_ENDPOINT, 2000, &t) != WP_OK) return WP_FALSE;
+        if (plat_transport_open(TEXT_SYS_OFFLOAD_ENDPOINT, 2000, &t) != WP_OK) return WP_FALSE;
 
         /* Exercised for real (proves it doesn't hang/crash), but not
            asserted WP_OK -- see the comment above. */
@@ -2555,7 +2409,7 @@ wp_bool wp_dos_transport_selfcheck(void)
     }
 
     before = plat_ticks_ms();
-    st = offload_init(WP_DOS_OFFLOAD_ENDPOINT);
+    st = offload_init(TEXT_SYS_OFFLOAD_ENDPOINT);
     after = plat_ticks_ms();
     elapsed = after - before;
 
@@ -2571,7 +2425,7 @@ wp_bool wp_dos_transport_selfcheck(void)
     return ok;
 }
 
-/* T14.5: proves dos_translate_key's scan-code table against real PC
+/* T14.5: proves tx_translate_key's scan-code table against real PC
    scan-code-set-1 values (Ralf Brown's Interrupt List / any standard PC
    keyboard reference -- not hand-waved from memory), mirroring
    wp_amiga_key_translate_selfcheck's exact shape. */
@@ -2586,13 +2440,17 @@ wp_bool wp_dos_key_translate_selfcheck(void)
         { 27, 0x01, 0x08, (u16)WP_KEY_ESCAPE, (u8)WP_MOD_ALT },  /* Alt+Escape */
         { 0, 0x48, 0x08, (u16)WP_KEY_UP, (u8)WP_MOD_ALT },       /* Alt+Up -- a different special key */
         { 0, 0x3B, 0x08, (u16)WP_KEY_F1, (u8)WP_MOD_ALT },       /* Alt+F1 */
+        { 0, 0x55, 0x02, (u16)WP_KEY_F2, (u8)WP_MOD_SHIFT },     /* Shift+F2 */
+        { 0, 0x61, 0x04, (u16)WP_KEY_F4, (u8)WP_MOD_CTRL },      /* Ctrl+F4 */
+        { 0, 0x6B, 0x08, (u16)WP_KEY_F4, (u8)WP_MOD_ALT },       /* Alt+F4 */
+        { 0, 0x71, 0x08, (u16)WP_KEY_F10, (u8)WP_MOD_ALT },      /* Alt+F10 */
         { 0x1B, 0x1A, 0x00, (u16)WP_KEY_NONE, (u8)WP_MOD_CTRL }, /* Ctrl+[ -- scan differs from Escape's 0x01, must NOT be treated as Escape */
         { 'a', 0x1E, 0x00, (u16)WP_KEY_NONE, 0 }                 /* plain 'a', no modifiers */
     };
     u32 i;
 
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
-        wp_key_event ev = dos_translate_key(cases[i].ascii, cases[i].scan, cases[i].shift);
+        wp_key_event ev = tx_translate_key(cases[i].ascii, cases[i].scan, cases[i].shift);
 
         if (ev.special != cases[i].special) return WP_FALSE;
         if (ev.mods != cases[i].mods) return WP_FALSE;
@@ -2623,15 +2481,15 @@ wp_bool wp_dos_config_selfcheck(void)
         plat_file *f;
         wp_config cfg;
 
-        if (plat_file_open(WP_DOS_CONFIG_PATH, PLAT_FILE_WRITE, &f) != WP_OK) { ok = WP_FALSE; continue; }
+        if (plat_file_open(text_sys_path(TEXT_SYS_CONFIG), PLAT_FILE_WRITE, &f) != WP_OK) { ok = WP_FALSE; continue; }
         if (plat_file_write(f, (const u8 *)cases[i].content, (u32)strlen(cases[i].content)) != WP_OK) ok = WP_FALSE;
         plat_file_close(f);
 
-        wp_config_load(WP_DOS_CONFIG_PATH, &cfg);
+        wp_config_load(text_sys_path(TEXT_SYS_CONFIG), &cfg);
         if (cfg.keymap_id != cases[i].expected) ok = WP_FALSE;
     }
 
-    plat_file_delete(WP_DOS_CONFIG_PATH);
+    plat_file_delete(text_sys_path(TEXT_SYS_CONFIG));
     return ok;
 }
 
@@ -2667,13 +2525,13 @@ wp_bool wp_dos_menu_selfcheck(void)
     u32 i;
 
     if (!wp_menu_model_selfcheck()) return WP_FALSE;
-    dos_menubar_init();
+    tx_menubar_init();
     for (i = 0; i < (u32)WP_KEYMAP_COUNT; i++) {
         wp_bool ok;
 
         saved_keymap = g_ctx.keymap_id;
         g_ctx.keymap_id = (u8)i;          /* the hints differ by scheme */
-        ok = wp_menubar_selfcheck(&g_menubar, dos_menu_hint, DOS_SCREEN_COLS, DOS_SCREEN_ROWS);
+        ok = wp_menubar_selfcheck(&g_menubar, tx_menu_hint, TX_SCREEN_COLS, TX_SCREEN_ROWS);
         g_ctx.keymap_id = saved_keymap;
         if (!ok) return WP_FALSE;
     }
@@ -2764,7 +2622,7 @@ wp_bool wp_dos_help_selfcheck(void)
 
     if (plat_font_open((const u8 *)"", 0, 240, 0, &font) != WP_OK) return WP_FALSE;
     row_count = wp_help_wrap_line(font, (const u8 *)sample, (u32)strlen(sample),
-                                   dos_col_to_twips(40), starts, lens, 8);
+                                   tcell_col_to_twips(40), starts, lens, 8);
     plat_font_close(font);
 
     if (row_count < 2 || row_count > 8) return WP_FALSE;

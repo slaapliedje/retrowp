@@ -834,7 +834,7 @@ DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os
 # moved with the file: endian.h now lives in $(RETROPLAT)/include, which
 # is still ahead of $(DOS_TOOLROOT)/h below, which is what matters. Never
 # reorder $(DOS_TOOLROOT)/h earlier.
-DOS_INCLUDES       = -i=engine/include -i=$(RETROPLAT)/include -i=$(RETROPLAT)/backends/dos -i=platform/dos -i=platform/common -i=offload/transport -i=$(GENERATED) -i=$(DOS_TOOLROOT)/h -i=services/spell -i=services/grammar
+DOS_INCLUDES       = -i=engine/include -i=$(RETROPLAT)/include -i=$(RETROPLAT)/backends/textcell -i=$(RETROPLAT)/backends/dos -i=platform/text -i=platform/dos -i=platform/common -i=offload/transport -i=$(GENERATED) -i=$(DOS_TOOLROOT)/h -i=services/spell -i=services/grammar
 
 DOS_BUILD = build/dos
 DOS_BIN   = bin/dos
@@ -860,10 +860,13 @@ DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(PLA
 # Two roots now: the app shell stays here (it IS the word processor), the
 # backend comes from retroplat. Both map into the same object directory,
 # so the link lines below are unchanged.
+# M28: the shell itself is platform/text, shared with Unix, and the
+# backend's cell metrics and dialogs retroplat's backends/textcell.
 DOS_PLATFORM_SRC = $(filter-out platform/dos/main.c,$(wildcard platform/dos/*.c)) \
+                     $(wildcard platform/text/*.c) \
+                     $(wildcard $(RETROPLAT)/backends/textcell/*.c) \
                      $(wildcard $(RETROPLAT)/backends/dos/*.c)
-DOS_PLATFORM_OBJ = $(patsubst platform/dos/%.c,$(DOS_BUILD)/app/%.o,\
-                     $(patsubst $(RETROPLAT)/backends/dos/%.c,$(DOS_BUILD)/app/%.o,$(DOS_PLATFORM_SRC)))
+DOS_PLATFORM_OBJ = $(addprefix $(DOS_BUILD)/app/,$(notdir $(DOS_PLATFORM_SRC:.c=.o)))
 
 # dos-engine-check mirrors atari-engine-check/amiga-engine-check/
 # mac-engine-check exactly: a link-free portability check of the SAME
@@ -940,6 +943,14 @@ $(DOS_BUILD)/app/%.o: platform/dos/%.c | $(DOS_BUILD)/app
 	@$(call dos_depfix,$(@:.o=.d))
 
 $(DOS_BUILD)/app/%.o: $(RETROPLAT)/backends/dos/%.c | $(DOS_BUILD)/app
+	env $(DOS_ENV) $(DOSCC) $(DOS_RELAXED_CFLAGS) $(DOS_INCLUDES) $(DOS_DEPFLAGS) -fo=$@ $<
+	@$(call dos_depfix,$(@:.o=.d))
+
+$(DOS_BUILD)/app/%.o: platform/text/%.c | $(DOS_BUILD)/app
+	env $(DOS_ENV) $(DOSCC) $(DOS_RELAXED_CFLAGS) $(DOS_INCLUDES) $(DOS_DEPFLAGS) -fo=$@ $<
+	@$(call dos_depfix,$(@:.o=.d))
+
+$(DOS_BUILD)/app/%.o: $(RETROPLAT)/backends/textcell/%.c | $(DOS_BUILD)/app
 	env $(DOS_ENV) $(DOSCC) $(DOS_RELAXED_CFLAGS) $(DOS_INCLUDES) $(DOS_DEPFLAGS) -fo=$@ $<
 	@$(call dos_depfix,$(@:.o=.d))
 
@@ -1364,7 +1375,8 @@ UNIX_INC      = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/
 UNIX_CFLAGS   = -m68030 -m68881 -O1 -std=c89 -pedantic -Wall -Wextra -Werror -MMD \
                 -U__MINT__ -U__atarist__ -Uatarist -Uatari $(UNIX_INC)
 UNIX_HOST     = $(filter-out %/timer_host.c %/transport_host.c,$(wildcard $(RETROPLAT)/backends/host/*.c))
-UNIX_TEST_SRC = $(ENGINE_SRC) $(UNIX_HOST) $(wildcard $(RETROPLAT)/backends/unix/*.c) \
+UNIX_TEST_SRC = $(ENGINE_SRC) $(UNIX_HOST) \
+                $(RETROPLAT)/backends/unix/timer_unix.c $(RETROPLAT)/backends/unix/transport_unix.c \
                 $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
                 $(wildcard services/*/*.c) \
                 $(filter-out %/gateway_harness.c,$(wildcard host/tests/*.c)) $(wildcard host/unix/*.c)
@@ -1391,3 +1403,68 @@ $(UNIX_BIN)/wptests: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
 	@mkdir -p $(UNIX_BIN)
 	$(UNIX_LD) -o $@ $^ -lsocket
 -include $(wildcard $(UNIX_BUILD)/*.d)
+
+# ---- RetroWP itself on a Unix terminal (M28 T28.2) ---------------------
+# The text-mode shell DOS runs (platform/text), on curses: retroplat's
+# backends/unix with its text-cell screen, the shared cell metrics and
+# dialogs (backends/textcell), and the host backend's memory and
+# clipboard, which are plain C. Two builds of the same sources:
+#   make unix       bin/unix/retrowp, static, for AMIX and Atari System V
+#                   (SVR4.0's curses is libtermlib.a; -lsocket for the
+#                   gateway's TCP)
+#   make unix-host  bin/unixhost/retrowp, with this machine's cc and
+#                   ncursesw, to try a change in a terminal at once
+UNIXAPP_DIRS  = engine/src $(RETROPLAT)/src platform/common offload/transport \
+                services/spell services/grammar platform/text platform/unix \
+                $(RETROPLAT)/backends/textcell $(RETROPLAT)/backends/unix
+UNIXAPP_SRC   = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+                $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(wildcard platform/unix/*.c) \
+                $(wildcard $(RETROPLAT)/backends/textcell/*.c) $(wildcard $(RETROPLAT)/backends/unix/*.c) \
+                $(RETROPLAT)/backends/host/mem_host.c $(RETROPLAT)/backends/host/clipboard_host.c
+UNIXAPP_INC   = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/textcell \
+                -I$(RETROPLAT)/backends/unix -I$(RETROPLAT)/backends/host -Iplatform/text \
+                -Iplatform/unix -Iplatform/common -Ioffload/transport -I$(GENERATED) \
+                -Iservices/spell -Iservices/grammar
+UNIXAPP_NAMES = $(addsuffix .o,$(basename $(notdir $(UNIXAPP_SRC))))
+
+UNIXAPP_BUILD  = $(BUILD)/unixapp
+UNIXAPP_OBJ    = $(addprefix $(UNIXAPP_BUILD)/,$(UNIXAPP_NAMES))
+UNIXAPP_CFLAGS = -m68030 -m68881 -O1 -std=c89 -pedantic -Wall -Wextra -Werror -MMD \
+                 -U__MINT__ -U__atarist__ -Uatarist -Uatari $(UNIXAPP_INC)
+
+.PHONY: unix unix-host
+unix: $(UNIX_BIN)/retrowp
+$(UNIX_BIN)/retrowp: $(UNIXAPP_OBJ) $(UNIX_BUILD)/sysv_rt.o
+	@mkdir -p $(UNIX_BIN)
+	$(UNIX_LD) -o $@ $^ -ltermlib -lsocket
+$(UNIXAPP_OBJ): | $(GENERATED)/help_retrowp.h
+define unixapp_rule
+$$(UNIXAPP_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(UNIXAPP_BUILD)
+	$$(UNIX_CC) $$(UNIXAPP_CFLAGS) -c $$< -o $$@
+endef
+$(foreach d,$(UNIXAPP_DIRS),$(eval $(call unixapp_rule,$(d))))
+$(UNIXAPP_BUILD)/mem_host.o $(UNIXAPP_BUILD)/clipboard_host.o: $(UNIXAPP_BUILD)/%.o: $(RETROPLAT)/backends/host/%.c
+	@mkdir -p $(UNIXAPP_BUILD)
+	$(UNIX_CC) $(UNIXAPP_CFLAGS) -c $< -o $@
+-include $(wildcard $(UNIXAPP_BUILD)/*.d)
+
+UNIXHOST_BUILD  = $(BUILD)/unixhost
+UNIXHOST_OBJ    = $(addprefix $(UNIXHOST_BUILD)/,$(UNIXAPP_NAMES))
+UNIXHOST_CFLAGS = -O1 -g -std=c89 -pedantic -Wall -Wextra -Werror -MMD -DRP_CURSES_WIDE \
+                  $(UNIXAPP_INC)
+unix-host: $(BIN)/unixhost/retrowp
+$(BIN)/unixhost/retrowp: $(UNIXHOST_OBJ)
+	@mkdir -p $(BIN)/unixhost
+	$(CC) -o $@ $^ -lncursesw
+$(UNIXHOST_OBJ): | $(GENERATED)/help_retrowp.h
+define unixhost_rule
+$$(UNIXHOST_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(UNIXHOST_BUILD)
+	$$(CC) $$(UNIXHOST_CFLAGS) -c $$< -o $$@
+endef
+$(foreach d,$(UNIXAPP_DIRS),$(eval $(call unixhost_rule,$(d))))
+$(UNIXHOST_BUILD)/mem_host.o $(UNIXHOST_BUILD)/clipboard_host.o: $(UNIXHOST_BUILD)/%.o: $(RETROPLAT)/backends/host/%.c
+	@mkdir -p $(UNIXHOST_BUILD)
+	$(CC) $(UNIXHOST_CFLAGS) -c $< -o $@
+-include $(wildcard $(UNIXHOST_BUILD)/*.d)
