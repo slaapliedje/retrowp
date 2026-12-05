@@ -6,7 +6,7 @@ runs on. Each program in it has its own name:
 
 | program | what | state |
 |---|---|---|
-| **RetroWP** | word processor | runs on all four machines (this README) |
+| **RetroWP** | word processor | runs on the Atari ST, Amiga, Mac, DOS and Unix (this README) |
 | RetroSS | spreadsheet | planned |
 | RetroDB | database | planned |
 | RetrWrks | the launcher: a new document, spreadsheet or database? | planned |
@@ -15,12 +15,24 @@ runs on. Each program in it has its own name:
 
 An open-source, portable word processor for vintage platforms, built around
 a single, platform-independent document model written in strict, portable
-C89. One engine, one document model, four real vintage backends — no
+C89. One engine, one document model, one backend per machine — no
 per-platform forks of the logic, ever.
 
 **Primary target:** Atari ST (1MB, plain TOS).
-**Also runs on:** Amiga (MUI), Mac Classic (Toolbox/QuickDraw), and DOS
-(text-mode, Open Watcom).
+**Also runs on:** Amiga (MUI), Mac Classic (Toolbox/QuickDraw), DOS
+(text-mode, Open Watcom), and a Unix terminal: Amiga UNIX (AMIX) and Atari
+System V on the TT030, and any curses for trying it out on Linux. The Atari
+8-bit (through [gem4xe](https://github.com/slaapliedje/gem4xe)) runs it too,
+not yet released.
+
+It writes in English and the Western European languages, **Greek,
+Cyrillic (Russian, Ukrainian, Belarusian) and Japanese** (kana typed by
+romaji and turned into Kanji), on screen, on paper and in its files.
+
+Each machine starts with the keys of the word processor its owners knew —
+Atari Works on the ST, Final Writer on the Amiga, WordStar on DOS,
+WordPerfect on Unix — and any of seven schemes (those, plus vi, Emacs and
+Word) is a line in the settings.
 
 A companion "offload" service (Raspberry Pi + local LLM, or any modern
 machine) handles heavy features — grammar checking, large-dictionary
@@ -87,11 +99,11 @@ is structural, not just documented.
 ## Status
 
 Every milestone through **M19 (paragraph styles, footnotes, columns)** is
-complete: document model, editing, layout/pagination, all four platform
-backends, five switchable keybinding schemes (vi, Emacs, WordStar,
+complete: document model, editing, layout/pagination, the four original
+platform backends, switchable keybinding schemes (vi, Emacs, WordStar,
 WordPerfect, MS Word–style), find & replace, RTF/Markdown/ODT/PDF/TXT
 import-export, offload transport with grammar/spell/thesaurus/chat/image
-ops, and pictures on every backend. Since then:
+ops, and pictures on every backend. Along the way:
 
 - **M16, page furniture:** paragraph borders and shading, tables, frames,
   vector drawings (GEM and Windows metafiles read on the machine), bitmaps
@@ -106,11 +118,38 @@ ops, and pictures on every backend. Since then:
   columns, layout measured as it will print, 21 paper sizes, envelopes,
   CD/DVD labels, label sheets, and scroll bars and a UI scale everywhere.
 
+And since M19:
+
+- **M20, hardening:** an audit of the engine, the shells, the platform
+  library and the gateway, each fix with a test shown to fail without it.
+- **M21, never lose a document:** an unsaved marker, safe saves,
+  autosave to a recovery file offered after a crash, settings, a DOS menu
+  bar, and storing documents on the Pi.
+- **M24, Greek:** Word (`.docx`) documents in and out through the
+  gateway, a Greek font on the bitmap screens, code page 737 on DOS, and
+  a Greek keyboard layout.
+- **M25, the Pi's AI:** grammar checking and chat answered by a small
+  local LLM on the Raspberry Pi itself.
+- **M26, Cyrillic:** Russian, Ukrainian and Belarusian shown, typed
+  (ЙЦУКЕН), printed and saved on every machine; Bulgarian and Serbian show
+  and print.
+- **M27, Japanese:** kana and Kanji on every screen (a 16×16 Kanji font
+  read from disk, so the 1MB ST can afford it), lines broken without
+  spaces, kana typed by romaji and converted to Kanji from a dictionary on
+  the machine or on the Pi, a second font on DOS, Japanese on paper, and
+  Shift-JIS/EUC text, RTF and `.docx` files.
+- **M28, Unix on the 68k (in progress):** the host test suite passes on
+  AMIX and Atari System V, and RetroWP runs there as a curses program —
+  the DOS shell, now shared through a text-cell layer — with menus, Help,
+  opening, saving, printing through `lp`, and windows that resize where
+  ncurses can say so.
+
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
-Released (binaries in the [v0.21.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.21.0)):
-the Atari ST, Amiga, Mac Classic and DOS. In progress: the Atari 8-bit,
-the Apple IIGS and the Commodore 900.
+Released (binaries in the [v0.21.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.21.0),
+which carries M20, M21 and M24): the Atari ST, Amiga, Mac Classic and
+DOS. Cyrillic, Japanese and the Unix build are on `master`, not yet in a
+release.
 
 | Backend | Status | Rendering |
 | --- | --- | --- |
@@ -118,9 +157,31 @@ the Apple IIGS and the Commodore 900.
 | Amiga (MUI) | ✅ released | Real graphics.library text + indexed-bitmap blit |
 | Mac Classic | ✅ released | Real QuickDraw text + dithered 1-bit blit |
 | DOS (text-mode) | ✅ released | Real B800 text; images shown as a bracketed marker (no addressable graphics exist in text mode) |
+| Unix terminal (AMIX, Atari System V; Linux for testing) | 🚧 runs on both, not yet packaged | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
 | Atari 8-bit ([gem4xe](https://github.com/slaapliedje/gem4xe)) | 🚧 runs on the machine, not yet released | The ST's GEM shell, on GEM for a 65816-accelerated XL/XE — see [`docs/gem4xe-port.md`](docs/gem4xe-port.md) |
 | Apple IIGS | 🚧 engine compiles (ORCA/C); backend not started | — |
-| Commodore 900 | 🚧 planned; compiler not yet confirmed | — |
+| Commodore 900 | 🚧 planned; will share the Unix terminal backend | — |
+
+### What's planned
+
+- **M28, Unix:** automated runs on AMIX and Atari System V beside the
+  other emulator matrices and a `pkgadd` package (T28.3), then an X11R4
+  version with windows, menus and the mouse (T28.4).
+- **The Pi's AI end to end:** grammar check and chat from a real TT030
+  over serial (T25.3), and Whisper dictation on the Hailo accelerator if
+  it can be had (T25.4).
+- **Never lose a document, the rest:** syncing the Pi's store to cloud
+  and network storage through rclone (T21.8), and Help > Keyboard
+  Shortcuts for the scheme in use (T21.9).
+- **The manual, written in RetroWP:** a PDF device beside the PostScript
+  one, and the manual as a RetroWP document rendered by RetroWP (M22).
+- **RetrWrks, the suite:** RetroSS (spreadsheet), RetroDB (database) and
+  the launcher that asks which kind of document you want (M23).
+- **More scripts:** Bulgarian and Serbian keyboard layouts; more
+  scripts after, built as data tables the way Greek, Cyrillic and Japanese
+  were ([`docs/multilingual.md`](docs/multilingual.md)).
+- **More machines:** the Apple IIGS (GS/OS 6) and the Commodore 900
+  (Coherent), and a release of the Atari 8-bit build.
 
 ## Repository Layout
 
@@ -133,7 +194,10 @@ platform/
   atari/    Atari ST backend (GEM/VDI, m68k-atari-mint-gcc)
   amiga/    Amiga backend (MUI, m68k-amigaos-gcc)
   mac/      Mac Classic backend (Toolbox/QuickDraw, Retro68)
-  dos/      DOS backend (text-mode, Open Watcom)
+  text/     The text-mode shell DOS and Unix share, on retroplat's
+            text-cell seam
+  dos/      DOS: what differs from Unix (paths, printer, text mode)
+  unix/     Unix terminal: the same, for AMIX, Atari System V and curses
 services/   Standalone algorithmic modules (spell, grammar) -- pure C,
             data-driven, no UI, no platform calls. Shared everywhere.
 offload/    The gateway (Pi or any modern machine) + the wire protocol
@@ -202,6 +266,20 @@ host/tools/ci_dos.sh
 host/tools/ci_dos_matrix.sh      # across cga/ega/svga_s3 profiles
 ```
 
+### Unix terminal (AMIX, Atari System V)
+
+`make unix` needs an SVR4 cross toolchain and AMIX's headers and
+libraries copied off an AMIX system, which can't be shipped here (see
+[`docs/unix-platform.md`](docs/unix-platform.md)). `make unix-host` builds
+the same program with this machine's `cc` and ncursesw, to try it in any
+terminal:
+
+```sh
+make unix                   # -> bin/unix/retrowp, static, for AMIX and ASV
+make unix-host              # -> bin/unixhost/retrowp, for Linux
+bin/unixhost/retrowp sheet.rtf
+```
+
 ### Offload gateway
 
 ```sh
@@ -245,10 +323,12 @@ expensive way on real machines.
 - [`docs/layout.md`](docs/layout.md) — word wrap, pagination, paragraph
   kinds.
 - [`docs/editing.md`](docs/editing.md), [`docs/vimode.md`](docs/vimode.md),
-  [`docs/keymaps.md`](docs/keymaps.md) — editing model and the five
+  [`docs/keymaps.md`](docs/keymaps.md) — editing model and the
   keybinding schemes.
 - [`docs/multilingual.md`](docs/multilingual.md) — scripts beyond Latin:
-  Greek today, and what the next script needs.
+  Greek, Cyrillic and Japanese, and what the next script needs.
+- [`docs/keymaps-native.md`](docs/keymaps-native.md) — each machine's
+  default keys, taken from its own word processor's manual.
 - [`docs/formats/`](docs/formats) — RTF, Markdown, ODT, TXT, PDF, the offload wire
   protocol, and the vintage-native readers: WordStar (implemented) and
   Atari Works (researched, not yet built).
@@ -260,7 +340,7 @@ expensive way on real machines.
   per keybinding scheme to `build/generated/keycards/`, generated from
   `docs/keymaps.md` and the action registry so they cannot drift.
 - [`docs/milestones.md`](docs/milestones.md) — the complete task-by-task
-  build history, M0 through M15.
+  build history, M0 through M28.
 
 ## Licence
 
