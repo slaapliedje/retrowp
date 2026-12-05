@@ -87,6 +87,22 @@ documentation; this paragraph is that acknowledgement.  Other parts of
 MiNTLib are GPLv2.  Both are compatible with this program's own licence.
 
 
+The system's own libraries — AMIX and Atari System V
+-----------------------------------------------------
+The Unix package carries no linked program. It carries RetroWP's code as
+one relocatable object, which also holds the small run-time shim
+sysv_rt.c (from the author's manx project, GPL-2.0, adapted from OpenUA)
+and libgcc (GCC Runtime Library Exception). Its postinstall links the
+program on the machine it is installed on, with that machine's own
+linker, start-up files, C library, curses and sockets: those are the
+operating system's (Commodore's, Atari's), and none of them is in the
+package. So linking needs the system's C Development Set.
+
+The test builds the gates run (bin/unix/wptests, bin/unix/retrowp) are
+linked statically against AMIX's libraries on the build host; they stay
+on the build machine and the test systems and are never distributed.
+
+
 Toolchain runtimes on the other targets
 ---------------------------------------
 Each backend links its own toolchain's C runtime, and a compiler's

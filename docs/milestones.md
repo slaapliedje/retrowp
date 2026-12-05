@@ -3899,7 +3899,8 @@ or run.
       and AMIX reporting POLLERR without POLLIN after a reset while the data is
       still readable (transport_unix.c reads on a hang-up or error). Open, for
       T28.3 and not settled here: what static linking against AMIX's libc (and
-      later X) permits in a shipped package -- nothing is shipped yet.
+      later X) permits in a shipped package -- settled in T28.3 by linking on
+      the machine as the package installs.
 - [x] T28.2 The terminal backend and shell (curses).
       AC: retroplat backends/unix (file, memory, timer, serial and TCP; gethostbyname)
       and a curses draw and key layer; an app shell sharing what it can with the DOS
@@ -3924,12 +3925,39 @@ or run.
       WordPerfect's Alt+F4 Block, Ctrl+F4 Move, Shift/Alt+F2 and Shift+F10,
       and Word's Shift+F4, had done nothing on DOS. Open: the serial device
       name on AMIX and ASV; no mouse.
-- [ ] T28.3 Gates and a package.
+- [x] T28.3 Gates and a package.
       AC: an automated run on ASV under Hatari and on AMIX under an emulator, beside
       the other matrices; a pkgadd package with its licences.
-- [ ] T28.4 X11.
-      AC: X11R4 only; windows, menus, dialogs, mouse, selection; Greek, Cyrillic and
-      Japanese from retroplat's own glyphs; native feel settled with the user first.
+      Done (2026-12-05): host/tools/ci_unix_matrix.sh, UNIX MATRIX 2 passed: on
+      each machine the suite (ASV 790/790, AMIX 791/791), the app check (the
+      character sheet on a VT100, three keys, F7; the same summary line as the
+      other machines) and the package round trip (the machine's own pkgmk and
+      pkgtrans, pkgadd, the app check again as /usr/bin/retrowp, pkgrm leaving
+      nothing). host/tools/unix_ci.py logs in over telnet or the serial console
+      and moves files by ftp; AMIX's files go in through a slot written while
+      the image is off. The package links on the machine (the user's call): it
+      carries retrowp.o (`make unix-objs`: our code, manx's sysv_rt.o, libgcc)
+      and its postinstall runs link.sh with the system's own ld, start-up
+      files, libc, curses and sockets -- none of AMIX's or ASV's code is in it,
+      and on ASV the program is a native one (dist/NOTICE.txt). It needs the C
+      Development Set; the AMIX gate puts it on its base image from segment 04
+      of the tape. Found on the way: Amiberry drops the serial carrier when its
+      client goes, which hangs AMIX's line up until init gives up on it
+      (serial_hold.py holds the port open); pkgadd and pkgrm on AMIX's serial
+      console break the line (the gate runs them from at); AMIX's pkgadd asks
+      about scripts whatever the admin file says, its pkgrm cannot be answered
+      about a removal script and its installf -f dies of a bus error, so the
+      linked program is a volatile file of the package, over a placeholder.
+      docs/unix-platform.md. Nothing released yet. Open: sysv_rt.c is GPL-2.0
+      only (manx), so the Unix build as a whole is GPL-2.0.
+- [ ] T28.4 X11 and Motif.
+      AC: the Motif 1.1 API only (the user's call, 2026-12-05: Motif is what a
+      Unix word processor of the day looked like): ASV's own Motif 1.1, amigaux's
+      Motif 2.3.8 on AMIX (and on ASV through apkg), Open Motif 2.3.8 on Linux;
+      stock AMIX 2.1, which has no Motif, keeps the terminal version. Windows,
+      menus, dialogs, mouse, selection; Greek, Cyrillic and Japanese from
+      retroplat's own glyphs; linked on the machine against its libXm, as the
+      terminal package is.
 
 ---
 

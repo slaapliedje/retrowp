@@ -137,6 +137,100 @@ counted from where each code width began, not from the file's start (gzip
 -d is the check), and AMIX's `tar` will not read a pipe, so `zcat` to a
 file first.
 
+## The gate (T28.3)
+
+`host/tools/ci_unix_matrix.sh` does all of the above unattended, beside
+the other emulator matrices, and prints `UNIX MATRIX: N passed, M failed,
+K skipped`. On each machine:
+
+- **tests**: `wptests`, every case passing and at least
+  `WP_UNIX_MIN_CASES` (780) of them run;
+- **app**: `retrowp` opens the character sheet on a VT100, takes three
+  keys, quits on F7, and its CI marker must name the same document as on
+  the other machines (`doc paras=87 pictures=0 drawings=2 rows=16
+  frames=1`), with the title bar seen on the terminal;
+- **pkg**: the package (below) made by the machine's own pkgmk and
+  pkgtrans, installed by pkgadd, the app check again as
+  `/usr/bin/retrowp`, and pkgrm leaving nothing behind.
+
+`host/tools/unix_ci.py` is the hands: telnet and serial-console logins,
+ftp both ways, the app check (`unix_ci.py app local DIR FILE` tries it in
+a pty here). Every outside piece -- the images, the AMIX kernel, the
+Kickstart, the patched Hatari and Amiberry, xdftool, ufs1.py, ASV's
+password files -- is a variable at the top of the script, and a machine
+missing one is skipped with its name. Each run boots a copy; the work
+goes in `WP_UNIX_CI_DIR` (`build/unixci`, about 800 MB).
+
+Files reach ASV by ftp. AMIX gets none over its network in the
+emulator, and its console moves 1 KB/s, so the gate keeps a base copy of
+the image, made with two boots (again when the image or kernel is newer,
+or the copy lacks either piece): the kernel in AmigaBoot, a 12 MB
+`/home/rwpci.slot` that AMIX wrote itself, and the C Development Set,
+which the stock image lacks (it has `ld` alone) and the package needs to
+link: segment 04 of the AMIX 2.1 tape (`AMIX_TAPE`), a cpio archive of the
+files from `/`, written over the slot and unpacked by AMIX. Each run then
+writes the tar over the slot's blocks while the image is off
+(`ufs1.py replace`) and AMIX untars it.
+
+What the runs taught:
+
+- An SVR4 terminal takes 256 characters to a line, so longer steps are
+  scripts (`platform/unix/pkg/pkgci.sh`), not typed.
+- SVR4.0's pkgtrans takes an output name it cannot find for a device, so
+  the file is made empty first.
+- AMIX has no `nocheck` admin file, so the package brings its own
+  (`platform/unix/pkg/admin`), and its pkgadd asks before running a
+  package's scripts whatever that file says (pkgci.sh answers y).
+- Amiberry drops its serial port's carrier whenever the TCP client goes.
+  That hangs AMIX's line up: the shell dies, init restarts the console's
+  ttymon, which is hung up in turn while nobody is connected, and after
+  enough of that init gives up on the line ("Command is respawning too
+  rapidly") and nothing answers it for minutes. `host/tools/serial_hold.py`
+  holds the port open for the whole run and relays it to each command
+  (`AMIX_RELAY`, the serial port + 1), so the shell lives from one to the
+  next.
+- pkgadd and pkgrm run on AMIX's serial console leave the line broken --
+  output garbled, input never read -- though the package installs. The
+  gate runs them from `at now`, with no terminal, and polls for their
+  result, as it does the suite.
+
+## The package
+
+`make unix-pkg` lays out an SVR4 package in `build/unixpkg`
+(`platform/unix/pkg/mkpkg.sh`): `pkginfo` (PKG=RetroWP), `prototype`, the
+`copyright` pkgadd shows, and the files, at fixed paths -- AMIX's pkgadd
+would not take a relocatable one without asking for a base directory,
+whatever its admin file said:
+
+| | |
+|---|---|
+| `/opt/RetroWP/lib/retrowp.o`, `link.sh` | RetroWP as one relocatable object (`make unix-objs`: our objects, `sysv_rt.o` and libgcc, by `ld -r`), and the script that links it |
+| `/opt/RetroWP/lib/retrowp` | the program, made by the postinstall, with WPCJK.FNT, WPSKK.DIC, WPJIS.TBL and `clipart/` beside it, where it looks |
+| `/opt/RetroWP/bin/retrowp` | `exec /opt/RetroWP/lib/retrowp "$@"` |
+| `/usr/bin/retrowp` | a symbolic link to that |
+| `/opt/RetroWP/doc` | COPYING, NOTICE.txt, `dist/unix/README.txt`, a sample retrowp.cfg |
+
+The program is linked as the package installs: the postinstall runs
+`link.sh`, which finishes the object with the machine's own `/usr/ccs/bin/ld`,
+start-up files (`crt1.o`, `crti.o`, `values-Xa.o`, `crtn.o`), curses (or
+termlib), sockets and C library, over a placeholder the package lists as
+a volatile file, so `pkgrm` removes it with no script (AMIX's pkgrm cannot
+be answered about a removal script, and its stock `installf -f` dies of a
+bus error). So the package holds none of AMIX's or Atari System V's code
+(dist/NOTICE.txt), and on ASV the program is a native ASV one -- dynamic
+against ASV's `libc.so.1`, `libsocket`, `libnsl` -- not an AMIX one through
+the amx module. Linked that way on ASV the suite passed 790/790 and the app
+check opened the character sheet. It needs the C Development Set; without it
+`link.sh` says so and pkgadd fails, leaving the package partly installed
+until the set is added and pkgadd run again. The stock AMIX test image has
+`ld` but not the rest of that set.
+
+The datastream is made on the machine, by its own tools, as the gate
+does: `sh platform/unix/pkg/pkgci.sh make` in a directory holding
+`build/unixpkg`; `pkgadd -d retrowp.pkg RetroWP` installs it. The gate
+brings ASV's copy back as `$WP_UNIX_CI_DIR/retrowp.pkg`. Nothing is
+released yet.
+
 ## What the first runs found
 
 - The undo fuzz failed on ASV and passed on Linux: SVR4's `rand` drew a

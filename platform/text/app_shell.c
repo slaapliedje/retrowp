@@ -1103,6 +1103,7 @@ static const char *g_start_file = NULL;
 static char g_home[128];
 static char g_cjk_font_path[144];
 static char g_kana_dict_path[144];
+static char g_clipart_path[144];
 
 void app_shell_set_home(const char *program)
 {
@@ -2058,7 +2059,10 @@ void app_shell_run(void)
         if (!cfg.keymap_set) cfg.keymap_id = (u8)TEXT_SYS_KEYMAP;
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
-        g_ctx.clipart_dir = TEXT_SYS_CLIPART;   /* the bundled clipart, beside the program */
+        /* The bundled clipart, beside the program (a package puts the
+           program and its files in one folder: dist/unix). */
+        home_file(TEXT_SYS_CLIPART, g_clipart_path, sizeof(g_clipart_path));
+        g_ctx.clipart_dir = g_clipart_path;
         g_ctx.pick_path = tx_pick_path;   /* Mail Merge asks for its data file so */
         /* DOS's printer device, LPT1 unless MODE says otherwise; a
            printer on a PC takes the PC's own character set. */
@@ -2075,7 +2079,7 @@ void app_shell_run(void)
         g_ctx.recovery_default = text_sys_path(TEXT_SYS_RECOVERY);
         g_ctx.offload_default = TEXT_SYS_OFFLOAD_ENDPOINT;
         g_ctx.machine_default = TEXT_SYS_MACHINE;
-        g_ctx.clipart_default = TEXT_SYS_CLIPART;
+        g_ctx.clipart_default = g_clipart_path;
         /* Beside the program, which DOS 3 and later name in argv[0]. */
         home_file("WPCJK.FNT", g_cjk_font_path, sizeof(g_cjk_font_path));
         home_file("WPSKK.DIC", g_kana_dict_path, sizeof(g_kana_dict_path));

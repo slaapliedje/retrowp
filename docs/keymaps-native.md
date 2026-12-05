@@ -84,9 +84,11 @@ before binding.
 
 Sources: the *Final Writer* User Manual (SoftWood 1993, release 1) and the
 Release 3 addendum (scans, archive.org), plus typed copies of the Release 2
-and Release 4 manuals from their docs disks. Nothing for Final Writer 5 or 97
-(which shipped an older manual with addenda). **Release 4 is the baseline:**
-the latest documented.
+and Release 4 manuals from their docs disks, and (2026-12-05) the user's own
+printed Release 4 manual (SoftWood 1995, 418 pages, scanned), whose
+Appendix A (cursor keys) and Appendix B (keyboard shortcuts) agree with
+everything below. Nothing for Final Writer 5 or 97 (which shipped an older
+manual with addenda). **Release 4 is the baseline:** the latest documented.
 
 From the manual:
 - **Cursor (the same table in R1 and R4, App. A):**
@@ -108,11 +110,15 @@ From the manual:
   - Project: N New, O Open, S Save, W Save As, P Print, Q Quit.
   - Edit: Z Undo, X Cut, C Copy, V Paste, D Clear, A Select All, 0/1 Copy and
     Paste Ruler.
-  - View: G Go To Page.
+  - View: G Go To Page. (The printed Appendix B gives T, which is Type's
+    key; the View menu's own screenshot on 6-5 shows G: a misprint.)
   - Layout: T Type, `.` Paragraph, L Page Break; the insert and update items
     on digits 3 5 7 8 4 6 9.
   - Graphics: 2 Import, J Bring to Front, K Send to Back.
   - Tools: F Find, R Replace, [ Speller, ] Thesaurus.
+- **Not bound, for want of the command in RetroWP:** Copy and Paste Ruler
+  (0, 1), Go To Page (G), the insert and update date, time, page number and
+  merge field items (digits), Bring to Front and Send to Back (J, K).
 - **Styles have no keys in R4** (it has no Text menu; bold, italic and
   underline are strip buttons). In R1, Right-Amiga+B was *Normal* and +I was
   *StrikeThru*. A modern Amiga user expects RA+B/I/U bold, italic and

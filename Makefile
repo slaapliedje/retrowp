@@ -1468,3 +1468,27 @@ $(UNIXHOST_BUILD)/mem_host.o $(UNIXHOST_BUILD)/clipboard_host.o: $(UNIXHOST_BUIL
 	@mkdir -p $(UNIXHOST_BUILD)
 	$(CC) $(UNIXHOST_CFLAGS) -c $< -o $@
 -include $(wildcard $(UNIXHOST_BUILD)/*.d)
+
+# The program and the tests as one relocatable object each (ld -r): ours,
+# manx's run-time pieces and the gcc helpers they call, with nothing of
+# the system's. The machine's own ld finishes them against its own start-
+# up files and libraries (platform/unix/pkg/link.sh), so a package carries
+# no AMIX or ASV code (dist/NOTICE.txt).
+UNIX_LIBGCC = $(lastword $(wildcard $(ASV_CROSS)/lib/gcc-lib/m68k-cbm-sysv4/*/libgcc.a))
+.PHONY: unix-objs
+unix-objs: $(UNIX_BIN)/retrowp.o $(UNIX_BIN)/wptests.o
+$(UNIX_BIN)/retrowp.o: $(UNIXAPP_OBJ) $(UNIX_BUILD)/sysv_rt.o
+	@mkdir -p $(UNIX_BIN)
+	$(ASV_CROSS)/bin/m68k-cbm-sysv4-ld -r -o $@ $^ $(UNIX_LIBGCC)
+$(UNIX_BIN)/wptests.o: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
+	@mkdir -p $(UNIX_BIN)
+	$(ASV_CROSS)/bin/m68k-cbm-sysv4-ld -r -o $@ $^ $(UNIX_LIBGCC)
+
+# The SVR4 package's files (M28 T28.3; platform/unix/pkg/mkpkg.sh says
+# what goes where): pkginfo, prototype and the tree under build/unixpkg.
+# The datastream, retrowp.pkg, is made on AMIX or ASV by their own pkgmk
+# and pkgtrans, which host/tools/ci_unix_matrix.sh runs and checks.
+UNIX_PKG_VERSION ?= $(shell git describe --tags 2>/dev/null | sed 's/^v//')
+.PHONY: unix-pkg
+unix-pkg: $(UNIX_BIN)/retrowp.o $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC $(BUILD)/WPJIS.TBL
+	sh platform/unix/pkg/mkpkg.sh $(BUILD)/unixpkg $(or $(UNIX_PKG_VERSION),0)

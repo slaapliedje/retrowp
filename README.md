@@ -142,7 +142,9 @@ And since M19:
   AMIX and Atari System V, and RetroWP runs there as a curses program —
   the DOS shell, now shared through a text-cell layer — with menus, Help,
   opening, saving, printing through `lp`, and windows that resize where
-  ncurses can say so.
+  ncurses can say so. Both machines have an automated gate beside the
+  other emulators', and a `pkgadd` package that links RetroWP as it
+  installs, against the system's own libraries.
 
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
@@ -157,16 +159,15 @@ release.
 | Amiga (MUI) | ✅ released | Real graphics.library text + indexed-bitmap blit |
 | Mac Classic | ✅ released | Real QuickDraw text + dithered 1-bit blit |
 | DOS (text-mode) | ✅ released | Real B800 text; images shown as a bracketed marker (no addressable graphics exist in text mode) |
-| Unix terminal (AMIX, Atari System V; Linux for testing) | 🚧 runs on both, not yet packaged | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
+| Unix terminal (AMIX, Atari System V; Linux for testing) | 🚧 runs on both; a `pkgadd` package, not yet released | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
 | Atari 8-bit ([gem4xe](https://github.com/slaapliedje/gem4xe)) | 🚧 runs on the machine, not yet released | The ST's GEM shell, on GEM for a 65816-accelerated XL/XE — see [`docs/gem4xe-port.md`](docs/gem4xe-port.md) |
 | Apple IIGS | 🚧 engine compiles (ORCA/C); backend not started | — |
 | Commodore 900 | 🚧 planned; will share the Unix terminal backend | — |
 
 ### What's planned
 
-- **M28, Unix:** automated runs on AMIX and Atari System V beside the
-  other emulator matrices and a `pkgadd` package (T28.3), then an X11R4
-  version with windows, menus and the mouse (T28.4).
+- **M28, Unix:** a Motif version with windows, menus and the mouse
+  (T28.4): Motif 1.1 on Atari System V, amigaux's Motif on AMIX.
 - **The Pi's AI end to end:** grammar check and chat from a real TT030
   over serial (T25.3), and Whisper dictation on the Hailo accelerator if
   it can be had (T25.4).
@@ -278,7 +279,17 @@ terminal:
 make unix                   # -> bin/unix/retrowp, static, for AMIX and ASV
 make unix-host              # -> bin/unixhost/retrowp, for Linux
 bin/unixhost/retrowp sheet.rtf
+make unix-objs              # -> bin/unix/retrowp.o, linked on the machine
+make unix-pkg               # -> build/unixpkg, an SVR4 package's files
+host/tools/ci_unix_matrix.sh     # tests, app and package on ASV and AMIX
 ```
+
+The package carries `retrowp.o` and links it as it installs, against the
+system's own C library, curses and sockets, so it needs the system's C
+Development Set. The matrix needs the two systems' disk images, the patched
+emulators and the AMIX 2.1 tape (for AMIX's C Development Set); each piece
+is a variable at the top of the script, and a machine missing one is
+skipped.
 
 ### Offload gateway
 
