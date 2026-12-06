@@ -94,9 +94,10 @@ one relocatable object, which also holds the small run-time shim
 sysv_rt.c (from the author's manx project, GPL-2.0, adapted from OpenUA)
 and libgcc (GCC Runtime Library Exception). Its postinstall links the
 program on the machine it is installed on, with that machine's own
-linker, start-up files, C library, curses and sockets: those are the
-operating system's (Commodore's, Atari's), and none of them is in the
-package. So linking needs the system's C Development Set.
+linker, start-up files, C library, curses and sockets -- and, for the
+window version (xretrowp), its Motif, Xt and Xlib: those are the
+operating system's (Commodore's, Atari's, or amigaux's Motif on AMIX),
+and none of them is in the package. So linking needs the system's C Development Set.
 
 The test builds the gates run (bin/unix/wptests, bin/unix/retrowp) are
 linked statically against AMIX's libraries on the build host; they stay

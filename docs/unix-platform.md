@@ -3,8 +3,8 @@
 RetroWP on Amiga UNIX (AMIX 2.1, SVR4.0 for the A3000 and A4000) and
 Atari System V (ASV, SVR4.0 for the TT030), as ONE program: a static AMIX
 executable, which ASV runs through the amx module of its service pack
-(github.com/slaapliedje/atari-sysv-sp1). A text version first (curses),
-then X11 (R4).
+(github.com/slaapliedje/atari-sysv-sp1). A text version (curses),
+and a window version on Motif 1.1 and X11R4.
 
 ## Building
 
@@ -97,6 +97,84 @@ block, F7 back to the shell); recovery offered
 after a killed session. AMIX (A4000 in Amiberry, its 9600-baud serial
 console): typing, the Format menu, a save read back, the quit. The image
 here has no printer configured, so nothing reached a real spooler.
+
+## RetroWP in a window: Motif (T28.4)
+
+`make motif-host` builds `bin/motifhost/retrowp` with this machine's cc
+and Open Motif 2.3.8 (Arch's `openmotif`), to try a change at once;
+`make motif-objs` builds `bin/unix/retrowp-x.o` for AMIX and ASV, one
+relocatable object as the terminal version's is, which the machine links
+against its own Motif, Xt and Xlib: `sh link.sh retrowp-x.o retrowp motif`
+(`platform/unix/pkg/link.sh`). X's own options work (`-display`,
+`-geometry`); what follows them is a document to open.
+
+**The API is Motif 1.1's and X11R4's, nothing later** -- what Atari System
+V ships (its `libXm` has no 1.2 call in it: no tear-off menus, no drag and
+drop, no `XmStringCreateLocalized`), and what every later Motif still
+takes. So the m68k object is compiled against ASV's own headers, copied
+off an ASV system into `ASV_X11_INC` (default `~/opt/asv-motif/include`:
+`X11/` from `/home/rootshadow/include`, `Xm/` from `/home/X-distr/includeXm`)
+and **never put in this repository**. Compiling against them is what
+caught the keypad's `XK_KP_*` names, which came with X11R6. Where 1.1 and
+2.x declare a type differently (the clipboard's ids, `int` then `long`)
+`motif_internal.h` keeps both.
+
+| | Motif |
+|---|---|
+| Atari System V | its own 1.1, with mwm (`/usr/lib/libXm.so`; Xt and Xlib under `/home/X-distr/ulib`) |
+| AMIX 2.1 with amigaux | amigaux's Motif 2.3.8 package; installable on ASV too, through apkg |
+| stock AMIX 2.1 | none (Commodore shipped Open Look): the terminal version |
+| Linux | Open Motif 2.3.8 |
+
+**The shell**, `platform/motif/app_shell.c`, follows the Mac's step for
+step -- both are windows of square pixels with a point to the pixel. A
+main window: the menu bar, built from the shared registry by
+`wp_menubar_build` (menubar.h), so every title and item has the same
+letter it has on DOS and the terminal, here Motif's mnemonic (Alt and the
+letter); Help sits at the right, where Motif puts it. Beside each item the
+key that does it under the scheme in use, as the terminal shell shows them.
+Under it a drawing area the document is painted into, through a pixmap
+copied to the window whole (no flicker on a TT's monochrome screen), with
+the window's scroll bars at the right and the bottom; the ruler bar, the
+ruler, page view and the status line are the shared ones. The keys are
+WordPerfect's, as on the terminal: F3 is Help (WordPerfect's F1 is
+Undelete), F7 Exit, and F10 -- which posts a Motif menu bar -- is left to
+WordPerfect's Save under that scheme (`XmNmenuAccelerator` is cleared while
+the scheme claims F10). The settings are the terminal version's files
+(`~/.retrowp.cfg`, or `retrowp.cfg` in `RETROWP_HOME`), so the two share
+them.
+
+**The backends**, in retroplat: `backends/x11` draws and measures through
+Xlib -- core fonts by XLFD name in ISO-8859-1, a point to the pixel, the
+nearest bitmap size of a family or a scalable one at the size asked for, a
+missing bold drawn twice a pixel apart, Greek, Cyrillic and Japanese from
+retroplat's own glyphs (glyphrun.h), greys as stipples on a one-bit screen.
+`backends/motif` adds the seam's dialogs (form dialogs, application-modal:
+the question and a button per answer; a form of text fields and option
+menus; focus starts on the default answer, since Space presses the focused
+button and Motif 1.1 has no `XmNinitialFocus`) and the clipboard, through
+Motif's own (`XmClipboard*`, STRING, so it pastes to and from an xterm),
+keeping the UTF-8 for a paste back into RetroWP. Files, the timer and the
+transport are `backends/unix`'s.
+
+Tried on this PC under mwm on Xvfb (24-bit TrueColor and 8-bit
+PseudoColor): the menus by mouse and by Alt, typing, the unsaved-changes
+question, the Settings form, Help, and the character sheet with its
+tables, frames and banner. On Atari System V (Hatari, TT030): linked there
+by `link.sh ... motif`, dynamic against ASV's `libXm.so`, `libXt.so`,
+`libX11.so`, `libsocket`, `libnsl` and `libc.so.1`, and run with its
+display on an Xvfb here over the emulated network (`DISPLAY=192.168.30.1:N`,
+the slirp host): the window was up 4 seconds after it started, in Motif
+1.1's own colours, and took a click and keys. ASV's `libXm.so` takes
+`regcmp` and `regex` from `libgen` without naming it, so the link adds
+`-lgen` where there is one.
+
+The package carries both versions: `retrowp` on a terminal, and `xretrowp`
+in a window, which the postinstall links only where there is a Motif (its
+placeholder says so otherwise, and pkgadd still succeeds).
+
+Not done yet: a gate for it (the run above was by hand), and AMIX with
+amigaux's Motif.
 
 ## The backend: retroplat `backends/unix`
 

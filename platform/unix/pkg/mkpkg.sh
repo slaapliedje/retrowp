@@ -26,6 +26,11 @@
 #                                clipart beside it (where it looks)
 #   /opt/RetroWP/bin/retrowp     a two-line sh that runs it by that path
 #   /usr/bin/retrowp             a symbolic link to the line above
+#   /opt/RetroWP/lib/retrowp-x.o the window version's object (`make
+#                                motif-objs`), and lib/xretrowp, linked from
+#                                it against the machine's Motif when it has
+#                                one (Atari System V; AMIX with amigaux's);
+#                                bin/xretrowp and /usr/bin/xretrowp as above
 #   /opt/RetroWP/doc             COPYING, NOTICE.txt, README.txt, a sample
 #                                retrowp.cfg
 # Run from the repository's top, after `make unix-objs` and the data files.
@@ -39,8 +44,12 @@ R="$OUT/root/opt/RetroWP"
 mkdir -p "$R/bin" "$R/lib/clipart" "$R/doc"
 
 cp bin/unix/retrowp.o "$R/lib/retrowp.o"
+cp bin/unix/retrowp-x.o "$R/lib/retrowp-x.o"
 cp platform/unix/pkg/link.sh "$R/lib/link.sh"
 printf '#!/bin/sh\necho "RetroWP was not linked when it was installed: it needs the C"\necho "Development Set. Install that, then pkgadd RetroWP again."\nexit 1\n' >"$R/lib/retrowp"
+printf '#!/bin/sh\necho "The window version of RetroWP needs Motif, which this system did not"\necho "have when RetroWP was installed; retrowp, on a terminal, works without."\nexit 1\n' >"$R/lib/xretrowp"
+printf '#!/bin/sh\nexec /opt/RetroWP/lib/xretrowp "$@"\n' >"$R/bin/xretrowp"
+chmod 755 "$R/bin/xretrowp" "$R/lib/xretrowp"
 cp build/WPCJK.FNT build/WPSKK.DIC build/WPJIS.TBL "$R/lib/"
 cp clipart/*.WMF clipart/CLIPART.TXT clipart/README.txt "$R/lib/clipart/"
 printf '#!/bin/sh\nexec /opt/RetroWP/lib/retrowp "$@"\n' >"$R/bin/retrowp"
@@ -74,9 +83,13 @@ EOF
 # with no script of its own: a package with a removal script makes AMIX's
 # pkgrm ask about it from a child process that cannot be answered, and
 # its stock installf -f dies of a bus error.
+# The window version only where there is a Motif to link it against; its
+# placeholder says so otherwise, and the terminal version is installed
+# either way.
 cat >"$OUT/postinstall" <<'EOF'
 L=/opt/RetroWP/lib
 sh $L/link.sh $L/retrowp.o $L/retrowp || exit 1
+sh $L/link.sh $L/retrowp-x.o $L/xretrowp motif || echo "xretrowp, the window version, is not linked."
 exit 0
 EOF
 
@@ -90,7 +103,7 @@ EOF
     (cd "$OUT/root" && find opt/RetroWP -mindepth 1 | sort) | while IFS= read -r p; do
         if [ -d "$OUT/root/$p" ]; then
             echo "d none /$p 0755 bin bin"
-        elif [ "$p" = opt/RetroWP/lib/retrowp ]; then
+        elif [ "$p" = opt/RetroWP/lib/retrowp ] || [ "$p" = opt/RetroWP/lib/xretrowp ]; then
             echo "v none /$p 0755 bin bin"
         elif [ -x "$OUT/root/$p" ]; then
             echo "f none /$p 0755 bin bin"
@@ -99,5 +112,6 @@ EOF
         fi
     done
     echo "s none /usr/bin/retrowp=/opt/RetroWP/bin/retrowp"
+    echo "s none /usr/bin/xretrowp=/opt/RetroWP/bin/xretrowp"
 } >"$OUT/prototype"
 echo "$OUT: RetroWP $VERSION, $(grep -c '^f ' "$OUT/prototype") files"

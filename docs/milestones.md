@@ -3958,6 +3958,15 @@ or run.
       menus, dialogs, mouse, selection; Greek, Cyrillic and Japanese from
       retroplat's own glyphs; linked on the machine against its libXm, as the
       terminal package is.
+      Progress (2026-12-05): retroplat backends/x11 (Xlib drawing, core-font
+      metrics) and backends/motif (dialogs, XmClipboard), check-x11 and
+      check-motif; platform/motif's shell, `make motif-host` (Open Motif) and
+      `make motif-objs` (m68k, against ASV's own X11R4/Motif 1.1 headers,
+      ASV_X11_INC, never in the repo); link.sh's `motif`; the package's
+      xretrowp, linked where there is a Motif. Runs on this PC under mwm
+      (TrueColor and PseudoColor) and on ASV: linked there against its libXm
+      and shown over the network. Left: the gate, AMIX with amigaux.
+      docs/unix-platform.md.
 
 ---
 

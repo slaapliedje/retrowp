@@ -1469,6 +1469,73 @@ $(UNIXHOST_BUILD)/mem_host.o $(UNIXHOST_BUILD)/clipboard_host.o: $(UNIXHOST_BUIL
 	$(CC) $(UNIXHOST_CFLAGS) -c $< -o $@
 -include $(wildcard $(UNIXHOST_BUILD)/*.d)
 
+# ---- RetroWP under Motif (M28 T28.4) -----------------------------------
+# platform/motif's shell on retroplat's X11 backend (drawing, core-font
+# metrics) and Motif backend (dialogs, clipboard), with the Unix backend's
+# files, timer and transport. Written to X11R4's and Motif 1.1's API, which
+# Atari System V ships; AMIX has no Motif of its own and takes amigaux's.
+#   make motif-host   bin/motifhost/retrowp, this machine's cc, Xm/Xt/X11
+#                     (Open Motif 2.3), to try a change at once
+#   make motif-objs   bin/unix/retrowp-x.o, one relocatable object (ld -r)
+#                     compiled against ASV's own X11R4 and Motif 1.1 headers
+#                     (ASV_X11_INC, taken from an ASV system and never in
+#                     this repository); the machine's ld finishes it against
+#                     its own libXm, libXt and libX11 (platform/unix/pkg)
+ASV_X11_INC  ?= $(HOME)/opt/asv-motif/include
+MOTIF_DIRS    = engine/src $(RETROPLAT)/src platform/common offload/transport \
+                services/spell services/grammar platform/motif \
+                $(RETROPLAT)/backends/x11 $(RETROPLAT)/backends/motif $(RETROPLAT)/backends/unix
+MOTIF_SRC     = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+                $(wildcard services/*/*.c) $(wildcard platform/motif/*.c) \
+                $(wildcard $(RETROPLAT)/backends/x11/*.c) $(wildcard $(RETROPLAT)/backends/motif/*.c) \
+                $(RETROPLAT)/backends/unix/file_unix.c $(RETROPLAT)/backends/unix/timer_unix.c \
+                $(RETROPLAT)/backends/unix/transport_unix.c $(RETROPLAT)/backends/host/mem_host.c
+MOTIF_INC     = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/x11 \
+                -I$(RETROPLAT)/backends/motif -I$(RETROPLAT)/backends/host -Iplatform/motif \
+                -Iplatform/common -Ioffload/transport -I$(GENERATED) -Iservices/spell -Iservices/grammar
+MOTIF_NAMES   = $(addsuffix .o,$(basename $(notdir $(MOTIF_SRC))))
+
+MOTIFHOST_BUILD  = $(BUILD)/motifhost
+MOTIFHOST_OBJ    = $(addprefix $(MOTIFHOST_BUILD)/,$(MOTIF_NAMES))
+MOTIFHOST_CFLAGS = -O1 -g -std=c89 -pedantic -Wall -Wextra -Werror -MMD $(MOTIF_INC)
+.PHONY: motif-host motif-objs
+motif-host: $(BIN)/motifhost/retrowp
+$(BIN)/motifhost/retrowp: $(MOTIFHOST_OBJ)
+	@mkdir -p $(BIN)/motifhost
+	$(CC) -o $@ $^ -lXm -lXt -lX11
+$(MOTIFHOST_OBJ): | $(GENERATED)/help_retrowp.h
+define motifhost_rule
+$$(MOTIFHOST_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(MOTIFHOST_BUILD)
+	$$(CC) $$(MOTIFHOST_CFLAGS) -c $$< -o $$@
+endef
+$(foreach d,$(MOTIF_DIRS),$(eval $(call motifhost_rule,$(d))))
+$(MOTIFHOST_BUILD)/mem_host.o: $(RETROPLAT)/backends/host/mem_host.c
+	@mkdir -p $(MOTIFHOST_BUILD)
+	$(CC) $(MOTIFHOST_CFLAGS) -c $< -o $@
+-include $(wildcard $(MOTIFHOST_BUILD)/*.d)
+
+# The X headers last, after AMIX's own, so libc's are never shadowed.
+MOTIFAPP_BUILD  = $(BUILD)/motifapp
+MOTIFAPP_OBJ    = $(addprefix $(MOTIFAPP_BUILD)/,$(MOTIF_NAMES))
+MOTIFAPP_CFLAGS = -m68030 -m68881 -O1 -std=c89 -pedantic -Wall -Wextra -Werror -MMD \
+                  -U__MINT__ -U__atarist__ -Uatarist -Uatari $(MOTIF_INC) -idirafter $(ASV_X11_INC)
+motif-objs: $(UNIX_BIN)/retrowp-x.o
+$(UNIX_BIN)/retrowp-x.o: $(MOTIFAPP_OBJ) $(UNIX_BUILD)/sysv_rt.o
+	@mkdir -p $(UNIX_BIN)
+	$(ASV_CROSS)/bin/m68k-cbm-sysv4-ld -r -o $@ $^ $(UNIX_LIBGCC)
+$(MOTIFAPP_OBJ): | $(GENERATED)/help_retrowp.h
+define motifapp_rule
+$$(MOTIFAPP_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(MOTIFAPP_BUILD)
+	$$(UNIX_CC) $$(MOTIFAPP_CFLAGS) -c $$< -o $$@
+endef
+$(foreach d,$(MOTIF_DIRS),$(eval $(call motifapp_rule,$(d))))
+$(MOTIFAPP_BUILD)/mem_host.o: $(RETROPLAT)/backends/host/mem_host.c
+	@mkdir -p $(MOTIFAPP_BUILD)
+	$(UNIX_CC) $(MOTIFAPP_CFLAGS) -c $< -o $@
+-include $(wildcard $(MOTIFAPP_BUILD)/*.d)
+
 # The program and the tests as one relocatable object each (ld -r): ours,
 # manx's run-time pieces and the gcc helpers they call, with nothing of
 # the system's. The machine's own ld finishes them against its own start-
@@ -1490,5 +1557,5 @@ $(UNIX_BIN)/wptests.o: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
 # and pkgtrans, which host/tools/ci_unix_matrix.sh runs and checks.
 UNIX_PKG_VERSION ?= $(shell git describe --tags 2>/dev/null | sed 's/^v//')
 .PHONY: unix-pkg
-unix-pkg: $(UNIX_BIN)/retrowp.o $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC $(BUILD)/WPJIS.TBL
+unix-pkg: $(UNIX_BIN)/retrowp.o $(UNIX_BIN)/retrowp-x.o $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC $(BUILD)/WPJIS.TBL
 	sh platform/unix/pkg/mkpkg.sh $(BUILD)/unixpkg $(or $(UNIX_PKG_VERSION),0)
