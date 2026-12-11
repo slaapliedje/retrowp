@@ -216,9 +216,15 @@ pkg_step() {
         fi
         return ;;
     esac
+    # Every poll is a login, and on AMIX's serial console every logout
+    # ends the ttymon init runs there (inittab's "ser", respawn); restarted
+    # more than about ten times in two minutes, init gives up on it for
+    # minutes ("Command is respawning too rapidly") and nothing answers.
+    # Polling every 10 s did exactly that while pkgadd ran -- what looked
+    # like pkgadd breaking the line. Every 30 s, as the suite polls.
     _pe=$(( $(date +%s) + 900 ))
     while [ "$(date +%s)" -lt "$_pe" ]; do
-        sleep 10
+        sleep 30
         _po="$($TOOL run "$1" 60 "cat $2/pkg.res 2>/dev/null" 2>/dev/null)"
         case "$_po" in *pkgci-end*) echo "$_po"; return ;; esac
     done

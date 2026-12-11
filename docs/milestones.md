@@ -3978,8 +3978,12 @@ or run.
       without them the package is the terminal version alone. Left: AMIX.
       And at (2026-12-10): SVR4.0's at refuses `at now` ("too late": now is
       the start of the minute), so pkgadd had never run from at; queued for
-      now + 1 minute it does, and AMIX's pkgadd installs the package, but the
-      serial console answers nothing afterwards: AMIX's pkg check is open.
+      now + 1 minute it does. AMIX's console then still went silent: not
+      pkgadd, but the gate polling every 10 s, each poll a login whose
+      logout ends inittab's respawned ttymon, until init gave up on it
+      ("respawning too rapidly", seen on AMIX's screen with the machine
+      held). Polled every 30 s, AMIX passes app and pkg (UNIX_CI_SKIP_TESTS=1
+      run; the suite passed 791/791 earlier the same day).
       UNIX_CI_SKIP_TESTS=1 leaves the suite out of a diagnostic run.
 
 ---

@@ -277,18 +277,20 @@ What the runs taught:
   holds the port open for the whole run and relays it to each command
   (`AMIX_RELAY`, the serial port + 1), so the shell lives from one to the
   next.
-- pkgadd and pkgrm run on AMIX's serial console leave the line broken --
-  output garbled, input never read -- though the package installs. The
-  gate runs them from `at now`, with no terminal, and polls for their
-  result, as it does the suite -- for the next minute: SVR4.0's `at`
-  takes `now` as the start of the current minute and answers "too late",
-  so every `at now` was refused, on ASV and AMIX alike, and the step ran
-  on the console after all. Where `at` still refuses, ASV runs the step
-  directly on its telnet login, which pkgadd does not break; AMIX fails.
-  **Open (2026-12-10):** queued properly, AMIX's pkgadd installs the
-  package, and still nothing answers the serial console afterwards (not
-  even noise), so the check of the installed program and pkgrm fail there.
-  Not yet known what in pkgadd or the postinstall does it.
+- AMIX's serial login is init's (`/etc/inittab`'s `ser`, a `ttymon -g`
+  init respawns; the port monitor's own `ser` is disabled), and every
+  command the gate sends is a login of its own, whose logout ends that
+  ttymon. Restarted more than about ten times in two minutes, init gives
+  up on it for minutes ("Command is respawning too rapidly", on AMIX's
+  screen) and nothing answers the line. The package step polled every
+  10 s while pkgadd ran, and so turned the console off -- which looked,
+  for a while, like pkgadd breaking the line. It polls every 30 s, as the
+  suite always did. pkgadd and pkgrm still run from `at` (nothing holds a
+  login open while they work), queued for the next minute: SVR4.0's `at`
+  takes `now` as the start of the current minute and answers "too late".
+  Where `at` refuses, ASV runs the step directly on its telnet login; AMIX
+  fails. Found by holding the machine (UNIX_CI_HOLD=1) and logging in on
+  its own screen, where the console still answered.
 
 ## The package
 
