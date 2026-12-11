@@ -44,12 +44,18 @@ R="$OUT/root/opt/RetroWP"
 mkdir -p "$R/bin" "$R/lib/clipart" "$R/doc"
 
 cp bin/unix/retrowp.o "$R/lib/retrowp.o"
-cp bin/unix/retrowp-x.o "$R/lib/retrowp-x.o"
 cp platform/unix/pkg/link.sh "$R/lib/link.sh"
 printf '#!/bin/sh\necho "RetroWP was not linked when it was installed: it needs the C"\necho "Development Set. Install that, then pkgadd RetroWP again."\nexit 1\n' >"$R/lib/retrowp"
-printf '#!/bin/sh\necho "The window version of RetroWP needs Motif, which this system did not"\necho "have when RetroWP was installed; retrowp, on a terminal, works without."\nexit 1\n' >"$R/lib/xretrowp"
-printf '#!/bin/sh\nexec /opt/RetroWP/lib/xretrowp "$@"\n' >"$R/bin/xretrowp"
-chmod 755 "$R/bin/xretrowp" "$R/lib/xretrowp"
+# The window version, when it was built (`make motif-objs`, which needs
+# Atari System V's X headers): its object, its placeholder and its links.
+X=
+if [ -f bin/unix/retrowp-x.o ]; then
+    X=1
+    cp bin/unix/retrowp-x.o "$R/lib/retrowp-x.o"
+    printf '#!/bin/sh\necho "The window version of RetroWP needs Motif, which this system did not"\necho "have when RetroWP was installed; retrowp, on a terminal, works without."\nexit 1\n' >"$R/lib/xretrowp"
+    printf '#!/bin/sh\nexec /opt/RetroWP/lib/xretrowp "$@"\n' >"$R/bin/xretrowp"
+    chmod 755 "$R/bin/xretrowp" "$R/lib/xretrowp"
+fi
 cp build/WPCJK.FNT build/WPSKK.DIC build/WPJIS.TBL "$R/lib/"
 cp clipart/*.WMF clipart/CLIPART.TXT clipart/README.txt "$R/lib/clipart/"
 printf '#!/bin/sh\nexec /opt/RetroWP/lib/retrowp "$@"\n' >"$R/bin/retrowp"
@@ -89,7 +95,7 @@ EOF
 cat >"$OUT/postinstall" <<'EOF'
 L=/opt/RetroWP/lib
 sh $L/link.sh $L/retrowp.o $L/retrowp || exit 1
-sh $L/link.sh $L/retrowp-x.o $L/xretrowp motif || echo "xretrowp, the window version, is not linked."
+[ -f $L/retrowp-x.o ] && { sh $L/link.sh $L/retrowp-x.o $L/xretrowp motif || echo "xretrowp, the window version, is not linked."; }
 exit 0
 EOF
 
@@ -112,6 +118,6 @@ EOF
         fi
     done
     echo "s none /usr/bin/retrowp=/opt/RetroWP/bin/retrowp"
-    echo "s none /usr/bin/xretrowp=/opt/RetroWP/bin/xretrowp"
+    [ -n "$X" ] && echo "s none /usr/bin/xretrowp=/opt/RetroWP/bin/xretrowp"
 } >"$OUT/prototype"
 echo "$OUT: RetroWP $VERSION, $(grep -c '^f ' "$OUT/prototype") files"

@@ -88,6 +88,40 @@ not the pad. If the pad beeps and the pin doesn't, it isn't soldered.
 
 Do this before debugging anything else.
 
+## The network link
+
+A machine with no serial port -- a Vampire V4 Standalone -- reaches the Pi
+over TCP instead, through whatever stack it has (on the Amiga,
+`bsdsocket.library`: Roadshow, AmiTCP, Miami, an emulator's). Every
+gateway takes `--tcp-listen HOST:PORT`, alone or beside the serial line:
+
+```sh
+python3 offload/gateway/odt_gateway.py \
+    --serial-rx /dev/ttyAMA0 --serial-tx /dev/ttyAMA0 --serial-baud 9600 \
+    --tcp-listen 0.0.0.0:5150
+```
+
+It serves one client after another, each connection in a thread of its
+own, so a client gone quiet (its session ends after two idle minutes)
+keeps no one else waiting; the requests themselves are taken one at a
+time, so the serial line and a network client never drive the document
+store or the model at once. On stdout it says `tcp HOST PORT` once it is
+listening (`PORT` 0 lets the system choose one, as the tests do).
+
+On the machine, Settings' **Pi link** offers **Network** whenever a TCP
+stack is there, and a **Network address**, `HOST:PORT` (`192.168.1.50:5150`;
+there is no default port, 5150 is only this page's choice); or in the
+settings file:
+
+```
+offload=tcp:192.168.1.50:5150
+```
+
+**The protocol has no login and no encryption.** Anyone who can reach the
+port can use the Pi's model and read and write its document store. Listen
+on the LAN only (an address of the Pi's own on it, not `0.0.0.0`, if the
+Pi has another network), never forward the port to the internet.
+
 ## Atari-specific serial notes
 
 - The **Falcon030's DB9 is SCC channel B**, reached as `Bconmap` device

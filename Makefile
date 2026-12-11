@@ -1557,5 +1557,8 @@ $(UNIX_BIN)/wptests.o: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
 # and pkgtrans, which host/tools/ci_unix_matrix.sh runs and checks.
 UNIX_PKG_VERSION ?= $(shell git describe --tags 2>/dev/null | sed 's/^v//')
 .PHONY: unix-pkg
-unix-pkg: $(UNIX_BIN)/retrowp.o $(UNIX_BIN)/retrowp-x.o $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC $(BUILD)/WPJIS.TBL
+# The window version goes in only where ASV's X headers are, to compile it
+# against; without them the package is the terminal version alone.
+UNIX_PKG_X := $(if $(wildcard $(ASV_X11_INC)/Xm/Xm.h),$(UNIX_BIN)/retrowp-x.o)
+unix-pkg: $(UNIX_BIN)/retrowp.o $(UNIX_PKG_X) $(BUILD)/WPCJK.FNT $(BUILD)/WPSKK.DIC $(BUILD)/WPJIS.TBL
 	sh platform/unix/pkg/mkpkg.sh $(BUILD)/unixpkg $(or $(UNIX_PKG_VERSION),0)

@@ -13,6 +13,14 @@
 #          again as /usr/bin/retrowp, and pkgrm takes it all out. ASV's
 #          copy comes back as $CI_DIR/retrowp.pkg (never released from
 #          here: dist/NOTICE.txt, AMIX's C library)
+#   xapp   on ASV, inside pkg: /usr/bin/xretrowp, the Motif version the
+#          postinstall linked against ASV's own Motif, opens the character
+#          sheet in a window on an Xvfb here (ASV reaches it over the
+#          emulated network as 192.168.30.1:N), its CI marker names the
+#          same document, it takes a click and End, and quits on F7; the
+#          window is kept as $CI_DIR/asv-xretrowp.png. Only when the
+#          package has the window version (Atari System V's X headers at
+#          ASV_X11_INC when it was built).
 #
 # Nothing of either system is in this repository: the disk images, the
 # AMIX kernel and sysroot, the Kickstart, the patched emulators and the
@@ -21,7 +29,8 @@
 # absent toolchain. Each run boots a copy; the image named is never written.
 #
 # Prints "UNIX MATRIX: N passed, M failed, K skipped"; exits non-zero on a
-# failure. UNIX_CI_ONLY=asv|amix runs one machine; UNIX_CI_HOLD=1 keeps
+# failure. UNIX_CI_ONLY=asv|amix runs one machine; UNIX_CI_SKIP_TESTS=1
+# leaves out the suite (to look at the other checks); UNIX_CI_HOLD=1 keeps
 # each machine up after its checks until $WP_UNIX_CI_DIR/release exists,
 # to look around in it (unix_ci.py run telnet:127.0.0.1:2454 or serial:5575).
 set -u
@@ -46,6 +55,9 @@ ASV_TELNET="${ASV_TELNET:-2454}"
 ASV_FTP="${ASV_FTP:-2451}"
 export UNIX_CI_ROOT_PASS="${UNIX_CI_ROOT_PASS:-$HOME/dev/asv/.asvpass}"
 export UNIX_CI_DEV_PASS="${UNIX_CI_DEV_PASS:-$HOME/dev/asv/.asvpass-dev}"
+# xretrowp's display: Liberation's faces under the core X names the
+# document asks for (Times, Helvetica, Courier).
+X_FONTS_SRC="${X_FONTS_SRC:-/usr/share/fonts/liberation}"
 
 # AMIX: an image that boots with AMIX_KERNEL in its AmigaBoot partition,
 # the 53C770-patched Amiberry, an A4000 Kickstart, amitools' xdftool (to
@@ -75,7 +87,7 @@ FAILED=""
 ok()   { echo "PASS: $1"; PASS=$((PASS + 1)); }
 bad()  {   # one machine counts once, however many of its checks fail
     echo "FAIL: $1 -- $2"
-    _bm="${1%-pkg}"
+    _bm="${1%-pkg}"; _bm="${_bm%-x}"
     case " $FAILED " in *" $_bm "*) ;; *) FAIL=$((FAIL + 1)); FAILED="$FAILED $_bm" ;; esac
 }
 skip() { echo "SKIP: $1 -- $2"; SKIP=$((SKIP + 1)); }
@@ -186,10 +198,24 @@ run_app() {     # $1 target, $2 dir, $3 label, [$4 program, $5 document]
 # pkgrm run from at(1), with no terminal: run on AMIX's serial console
 # they leave the line broken (output garbled, input never read, the
 # console's ttymon hung up until init gives up on it), where the suite,
-# started in the background and polled, never did.
+# started in the background and polled, never did. When at refuses, its
+# words are shown; on ASV (a telnet login, which pkgadd does not break) the
+# step then runs directly, on AMIX it fails.
 pkg_step() {
-    $TOOL run "$1" 60 "cd $2 && rm -f pkg.res && echo 'cd $2 && sh platform/unix/pkg/pkgci.sh $3 >pkg.res 2>&1; echo pkgci-end >>pkg.res' | at now >/dev/null 2>&1 && echo queued" \
-        | grep -q queued || { echo "at would not take the $3 step"; return; }
+    _q="$($TOOL run "$1" 60 "cd $2 && sh platform/unix/pkg/pkgci.sh queue $3" 2>&1)"
+    case "$_q" in
+    *queued*) ;;
+    *)
+        echo "(at would not take the $3 step:" >&2
+        echo "$_q" | sed 's/^/    /' >&2
+        if [ "${4:-}" = direct ]; then
+            echo " run directly)" >&2
+            $TOOL run "$1" 900 "cd $2 && sh platform/unix/pkg/pkgci.sh $3"
+        else
+            echo ")" >&2
+        fi
+        return ;;
+    esac
     _pe=$(( $(date +%s) + 900 ))
     while [ "$(date +%s)" -lt "$_pe" ]; do
         sleep 10
@@ -204,83 +230,112 @@ run_pkg() {     # $1 target, $2 dir, $3 label
     if ! $TOOL run "$1" 600 "cd $2 && $_s make" | tee "$CI_DIR/pkg.out" | grep -q '^made'; then
         cat "$CI_DIR/pkg.out"; bad "$3" "pkgmk or pkgtrans failed"; return 1
     fi
-    if ! pkg_step "$1" "$2" add | tee "$CI_DIR/pkg.out" | grep -q '^installed'; then
+    _how=""
+    case "$3" in asv*) _how=direct ;; esac
+    if ! pkg_step "$1" "$2" add $_how | tee "$CI_DIR/pkg.out" | grep -q '^installed'; then
         cat "$CI_DIR/pkg.out"; bad "$3" "pkgadd did not install it"; return 1
     fi
     $TOOL run "$1" 60 "rm -rf $2/inst; mkdir $2/inst" >/dev/null
     _r=0
     run_app "$1" "$2/inst" "$3-pkg" /usr/bin/retrowp "$2/host/tests/fixtures/CHARSHT.RTF" || _r=1
-    if ! pkg_step "$1" "$2" rm | tee "$CI_DIR/pkg.out" | grep -q '^removed'; then
+    run_xapp "$1" "$2" "$3-x" || _r=1
+    if ! pkg_step "$1" "$2" rm $_how | tee "$CI_DIR/pkg.out" | grep -q '^removed'; then
         cat "$CI_DIR/pkg.out"; bad "$3" "pkgrm left files behind"; return 1
     fi
     return $_r
 }
-run_suite() {   # $1 target, $2 dir, $3 label
-    _go="cd $2 && rm -f out.txt && (nohup ./wptests > out.txt 2>&1 &) && echo started"
-    $TOOL run "$1" 60 "$_go" | grep -q started || $TOOL run "$1" 60 "$_go" | grep -q started || {
-        bad "$3" "the suite would not start"; return 1; }
-    _end=$(( $(date +%s) + TEST_SECS ))
-    _last=""
-    while [ "$(date +%s)" -lt "$_end" ]; do
-        sleep 30
-        _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
-        case "$_last" in *"test cases passed"*) break ;; esac
-        if [ "$($TOOL run "$1" 60 "ps -e | grep -c wptests" 2>/dev/null | tail -1)" = "0" ]; then
-            _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
-            break
+
+# ---- xretrowp, the window version, on an X display here -------------------
+# make_x_fonts: $CI_DIR/x11fonts, Liberation by the core names; 1 if the
+# faces are not there.
+make_x_fonts() {
+    _f="$CI_DIR/x11fonts"
+    [ -f "$_f/fonts.dir" ] && return 0
+    [ -f "$X_FONTS_SRC/LiberationSerif-Regular.ttf" ] || return 1
+    mkdir -p "$_f"
+    for _t in Serif Sans Mono; do
+        for _s in Regular Bold Italic BoldItalic; do
+            ln -sf "$X_FONTS_SRC/Liberation$_t-$_s.ttf" "$_f/Liberation$_t-$_s.ttf"
+        done
+    done
+    cat >"$_f/fonts.scale" <<'EOF'
+12
+LiberationSerif-Regular.ttf -misc-times-medium-r-normal--0-0-0-0-p-0-iso8859-1
+LiberationSerif-Bold.ttf -misc-times-bold-r-normal--0-0-0-0-p-0-iso8859-1
+LiberationSerif-Italic.ttf -misc-times-medium-i-normal--0-0-0-0-p-0-iso8859-1
+LiberationSerif-BoldItalic.ttf -misc-times-bold-i-normal--0-0-0-0-p-0-iso8859-1
+LiberationSans-Regular.ttf -misc-helvetica-medium-r-normal--0-0-0-0-p-0-iso8859-1
+LiberationSans-Bold.ttf -misc-helvetica-bold-r-normal--0-0-0-0-p-0-iso8859-1
+LiberationSans-Italic.ttf -misc-helvetica-medium-o-normal--0-0-0-0-p-0-iso8859-1
+LiberationSans-BoldItalic.ttf -misc-helvetica-bold-o-normal--0-0-0-0-p-0-iso8859-1
+LiberationMono-Regular.ttf -misc-courier-medium-r-normal--0-0-0-0-m-0-iso8859-1
+LiberationMono-Bold.ttf -misc-courier-bold-r-normal--0-0-0-0-m-0-iso8859-1
+LiberationMono-Italic.ttf -misc-courier-medium-o-normal--0-0-0-0-m-0-iso8859-1
+LiberationMono-BoldItalic.ttf -misc-courier-bold-o-normal--0-0-0-0-m-0-iso8859-1
+EOF
+    cp "$_f/fonts.scale" "$_f/fonts.dir"
+}
+
+# X_NUM / X_HOST: the display the machine draws on (its number, as the
+# machine reaches it over slirp) and its name here; empty, no window check.
+X_NUM=""
+X_HOST=""
+
+# run_xapp $1 target, $2 dir, $3 label: after pkgadd.
+run_xapp() {
+    [ -n "$X_NUM" ] || { echo "$3: no X display here, the window check is not run"; return 0; }
+    if ! $TOOL run "$1" 60 "test -f /opt/RetroWP/lib/retrowp-x.o && echo has" | grep -q has; then
+        echo "$3: the package has no window version (no ASV_X11_INC when it was built)"
+        return 0
+    fi
+    _h="$2/xinst"
+    $TOOL run "$1" 60 "cd $2 && sh platform/unix/pkg/pkgci.sh xstart $X_NUM" \
+        | grep -q started || { bad "$3" "xretrowp would not start"; return 1; }
+    _a=""
+    _xe=$(( $(date +%s) + 300 ))
+    while [ "$(date +%s)" -lt "$_xe" ]; do
+        sleep 10
+        _a="$($TOOL run "$1" 60 "cat $_h/retrowp.alv 2>/dev/null" 2>/dev/null)"
+        case "$_a" in *"doc paras="*) break ;; esac
+    done
+    _got="$(echo "$_a" | grep '^doc paras=' | tail -1)"
+    if [ -z "$_got" ]; then
+        $TOOL run "$1" 60 "cat $_h/x.log"
+        bad "$3" "xretrowp opened no window in 300 s"; return 1
+    fi
+    echo "$3 window: $_got"
+    _ev0="$(echo "$_a" | sed -n '1s/ .*//p')"
+    _win="$(DISPLAY="$X_HOST" xdotool search --name '^RetroWP' 2>/dev/null | head -1)"
+    if [ -z "$_win" ]; then
+        bad "$3" "its window is not on $X_HOST"; return 1
+    fi
+    DISPLAY="$X_HOST" xdotool mousemove --window "$_win" 300 300 click 1
+    sleep 5
+    DISPLAY="$X_HOST" xdotool key End
+    sleep 15
+    DISPLAY="$X_HOST" import -window root "$CI_DIR/$3-xretrowp.png" 2>/dev/null
+    _a="$($TOOL run "$1" 60 "cat $_h/retrowp.alv 2>/dev/null" 2>/dev/null)"
+    _ev1="$(echo "$_a" | sed -n '1s/ .*//p')"
+    DISPLAY="$X_HOST" xdotool key F7
+    _gone=0
+    _xe=$(( $(date +%s) + 120 ))
+    while [ "$(date +%s)" -lt "$_xe" ]; do
+        sleep 10
+        if [ "$($TOOL run "$1" 60 "ps -e | grep -c xretrowp" 2>/dev/null | tail -1)" = "0" ]; then
+            _gone=1; break
         fi
     done
-    echo "$3 tests: ${_last:-no result}"
-    _n="$(echo "$_last" | sed -n 's#^\([0-9]*\)/\([0-9]*\) test cases passed.*#\1#p')"
-    _m="$(echo "$_last" | sed -n 's#^\([0-9]*\)/\([0-9]*\) test cases passed.*#\2#p')"
-    if [ -z "$_n" ]; then
-        bad "$3" "the suite stopped or ran past $TEST_SECS s without a result"
-        return 1
-    fi
-    if [ "$_n" != "$_m" ]; then
-        $TOOL run "$1" 60 "grep FAIL $2/out.txt | head -20"
-        bad "$3" "$_n of $_m cases passed"
-        return 1
-    fi
-    if [ "$_m" -lt "$MIN_CASES" ]; then
-        bad "$3" "only $_m cases ran (at least $MIN_CASES expected)"
-        return 1
-    fi
-    return 0
-}
-
-run_app() {     # $1 target, $2 dir, $3 label, [$4 program, $5 document]
-    _out="$($TOOL app "$1" "$2" "${5:-host/tests/fixtures/CHARSHT.RTF}" ${4:+"$4"} 2>&1)"
-    _st=$?
-    echo "$_out" | sed "s#^#$3 #"
-    _got="$(echo "$_out" | grep '^doc paras=' | tail -1)"
-    if [ "$_st" -ne 0 ]; then
-        bad "$3" "RetroWP did not come up, take keys and quit"
-        return 1
-    fi
+    echo "$3 window: events $_ev0 -> ${_ev1:-?}, $CI_DIR/$3-xretrowp.png"
     if [ "$_got" != "$EXPECT" ]; then
-        bad "$3" "it opened \"$_got\""
-        return 1
+        bad "$3" "xretrowp opened \"$_got\""; return 1
+    fi
+    if [ -z "$_ev1" ] || [ "$_ev1" -le "${_ev0:-0}" ]; then
+        bad "$3" "xretrowp took no input"; return 1
+    fi
+    if [ "$_gone" -ne 1 ]; then
+        bad "$3" "xretrowp did not quit on F7"; return 1
     fi
     return 0
-}
-
-# The package, made, installed, run and removed on the machine.
-run_pkg() {     # $1 target, $2 dir, $3 label
-    _s="sh platform/unix/pkg/pkgci.sh"
-    if ! $TOOL run "$1" 600 "cd $2 && $_s make" | tee "$CI_DIR/pkg.out" | grep -q '^made'; then
-        cat "$CI_DIR/pkg.out"; bad "$3" "pkgmk or pkgtrans failed"; return 1
-    fi
-    if ! $TOOL run "$1" 600 "cd $2 && $_s add" | tee "$CI_DIR/pkg.out" | grep -q '^installed'; then
-        cat "$CI_DIR/pkg.out"; bad "$3" "pkgadd did not install it"; return 1
-    fi
-    $TOOL run "$1" 60 "rm -rf $2/inst; mkdir $2/inst" >/dev/null
-    _r=0
-    run_app "$1" "$2/inst" "$3-pkg" /usr/bin/retrowp "$2/host/tests/fixtures/CHARSHT.RTF" || _r=1
-    if ! $TOOL run "$1" 600 "cd $2 && $_s rm" | tee "$CI_DIR/pkg.out" | grep -q '^removed'; then
-        cat "$CI_DIR/pkg.out"; bad "$3" "pkgrm left files behind"; return 1
-    fi
-    return $_r
 }
 
 # ---- Atari System V (Hatari, TT030) --------------------------------------
@@ -297,6 +352,24 @@ run_asv() {
     Xvfb "$_d" -screen 0 1024x768x24 >/dev/null 2>&1 &
     _xvfb=$!
     sleep 1
+    # The display xretrowp draws on: TCP, open to the emulated network,
+    # with mwm when there is one (focus, and Motif as it is meant to look).
+    _xs=""
+    _wm=""
+    if make_x_fonts; then
+        X_HOST="$(wp_free_display 700)"
+        Xvfb "$X_HOST" -listen tcp -ac -screen 0 1024x768x24 -fp "built-ins,$CI_DIR/x11fonts" \
+            >"$_w/xvfb-x.log" 2>&1 &
+        _xs=$!
+        sleep 1
+        X_NUM="${X_HOST#:}"
+        if command -v mwm >/dev/null 2>&1; then
+            DISPLAY="$X_HOST" mwm >/dev/null 2>&1 &
+            _wm=$!
+        fi
+    else
+        echo "asv: no Liberation fonts at $X_FONTS_SRC, the window check is not run"
+    fi
     DISPLAY="$_d" HOME="$_w/home" HATARI="$HATARI_ASV" SDL_AUDIODRIVER=dummy \
         sh "$ASV_LAUNCH" "$_w/asv.img" 16 --scsi-net \
         "4=slirp,net=192.168.30.0/24,host=192.168.30.1,guest=192.168.30.20,hostfwd=tcp:127.0.0.1:$ASV_TELNET-:23,hostfwd=tcp:127.0.0.1:$ASV_FTP-:21" \
@@ -314,7 +387,7 @@ run_asv() {
     elif ! $TOOL run "$_t" 300 "cd $_dir && tar xf rwpci.tar && rm -f rwpci.tar && chown -R dev . && echo unpacked" >/dev/null; then
         bad asv "the files did not unpack"; _ok=0
     else
-        run_suite "$_t" "$_dir" asv || _ok=0
+        [ "${UNIX_CI_SKIP_TESTS:-0}" = 1 ] || run_suite "$_t" "$_dir" asv || _ok=0
         run_app "$_t" "$_dir" asv || _ok=0
         if run_pkg "$_t" "$_dir" asv; then
             $TOOL get "$ASV_FTP" rwpci/retrowp.pkg "$CI_DIR/retrowp.pkg" && \
@@ -327,6 +400,11 @@ run_asv() {
     hold asv
     kill "$_emu" 2>/dev/null; wait "$_emu" 2>/dev/null
     kill "$_xvfb" 2>/dev/null; wait "$_xvfb" 2>/dev/null
+    # The X server first: mwm ignores SIGTERM, and goes with its display.
+    [ -n "$_xs" ] && { kill "$_xs" 2>/dev/null; wait "$_xs" 2>/dev/null; }
+    [ -n "$_wm" ] && { kill -9 "$_wm" 2>/dev/null; wait "$_wm" 2>/dev/null; }
+    X_NUM=""
+    X_HOST=""
     rm -f "$_w/asv.img"
 }
 
@@ -468,7 +546,7 @@ run_amix() {
     elif ! $TOOL run "$_t" 300 "rm -rf $_dir; mkdir $_dir && cd $_dir && tar xf /home/rwpci.slot && echo unpacked" >/dev/null; then
         bad amix "the files did not unpack"; _ok=0
     else
-        run_suite "$_t" "$_dir" amix || _ok=0
+        [ "${UNIX_CI_SKIP_TESTS:-0}" = 1 ] || run_suite "$_t" "$_dir" amix || _ok=0
         run_app "$_t" "$_dir" amix || _ok=0
         run_pkg "$_t" "$_dir" amix || _ok=0
         [ "$_ok" -eq 1 ] && ok amix

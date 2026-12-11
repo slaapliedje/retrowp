@@ -103,7 +103,13 @@ wp_status gateway_start_bin(const char *binary, const char *const *extra_args, g
             handle->endpoint[0] = '\0';
             return WP_OK;
         }
-        handle->port = atoi(line);
+        /* --tcp-listen says "tcp HOST PORT": the port is the last word. */
+        if (strncmp(line, "tcp ", 4) == 0) {
+            const char *sp = strrchr(line, ' ');
+            handle->port = atoi(sp + 1);
+        } else {
+            handle->port = atoi(line);
+        }
         if (handle->port <= 0) {
             gateway_kill(handle);
             return WP_ERR;

@@ -27,6 +27,7 @@ import stat
 import struct
 import sys
 import termios
+import threading
 import time
 
 WIRE_MAGIC0 = 0x57
@@ -473,6 +474,15 @@ def parse_gateway_args(description=None, extra_args=None):
                              '("serial:aux:19200:hard") selects the same thing, and '
                              'a mismatch silently wedges the link. No XON/XOFF '
                              'option exists -- this protocol is binary.')
+    parser.add_argument('--tcp-listen', metavar='HOST:PORT',
+                        help='also (or only) serve clients over the network: listen '
+                             'at HOST:PORT (HOST empty or 0.0.0.0 for every address; '
+                             'PORT 0 lets the system choose and prints it) and serve '
+                             'one session after another, each connection its own. '
+                             'For a machine with no serial port (a Vampire). The '
+                             'protocol has no login or encryption: anyone who can '
+                             'reach the port can use the gateway, so keep it to a '
+                             'trusted LAN.')
     parser.add_argument('--hello-timeout-ms', type=int, default=5000)
     parser.add_argument('--lenient-handshake', action='store_true',
                         help='serve a request that arrives where a HELLO was expected '
@@ -494,6 +504,19 @@ def run_gateway_with_args(args, handle_request, ops_supported, gateway_name):
     listen socket (printing the OS-assigned port as one line on stdout
     first, the same convention host/tests/gateway_harness.c and
     mock_gateway.c already share), then hands off to serve()."""
+    # --tcp-listen: sessions may now overlap (the serial line, and each
+    # network client in a thread of its own), so the requests themselves
+    # are taken one at a time -- the document store and the model behind
+    # handle_request were only ever driven by one session.
+    tcp_listen = getattr(args, 'tcp_listen', None)
+    handler = handle_request
+    if tcp_listen:
+        lock = threading.Lock()
+
+        def handler(op, payload):
+            with lock:
+                return handle_request(op, payload)
+
     if args.serial_rx and args.serial_tx:
         baud = getattr(args, 'serial_baud', None)
         flow = getattr(args, 'serial_flow', 'none')
@@ -527,20 +550,38 @@ def run_gateway_with_args(args, handle_request, ops_supported, gateway_name):
         # The speed every session starts at, and the one noise at a raised
         # speed sends the line back to (_serve's next_frame).
         base_baud = _tty_speed(rx_fd) if rx_fd == tx_fd and os.isatty(rx_fd) else None
-        if getattr(args, 'serial_once', False):
+        if getattr(args, 'serial_once', False) and not tcp_listen:
             return serve(rx_fd, tx_fd, args.hello_timeout_ms, ops_supported, gateway_name,
-                         handle_request, lenient=True, max_baud=args.serial_max_baud,
+                         handler, lenient=True, max_baud=args.serial_max_baud,
                          base_baud=base_baud)
 
-        cycle = 0
-        while True:
-            cycle += 1
-            print('serial: waiting for HELLO (cycle %d)' % cycle,
+        def serial_forever():
+            cycle = 0
+            while True:
+                cycle += 1
+                print('serial: waiting for HELLO (cycle %d)' % cycle,
+                      file=sys.stderr, flush=True)
+                rc = serve(rx_fd, tx_fd, args.hello_timeout_ms, ops_supported,
+                           gateway_name, handler, lenient=True, max_baud=args.serial_max_baud,
+                           base_baud=base_baud)
+                print('serial: session ended rc=%d' % rc, file=sys.stderr, flush=True)
+
+        if not tcp_listen:
+            serial_forever()
+        serial_thread = threading.Thread(target=serial_forever, name='serial', daemon=True)
+        serial_thread.start()
+        try:
+            return _tcp_forever(tcp_listen, args, ops_supported, gateway_name, handler)
+        except OSError as exc:
+            # The network is the extra here: an address gone or a port
+            # taken must not take the serial line down with it.
+            print('tcp: cannot listen at %s (%s); serial only' % (tcp_listen, exc),
                   file=sys.stderr, flush=True)
-            rc = serve(rx_fd, tx_fd, args.hello_timeout_ms, ops_supported,
-                       gateway_name, handle_request, lenient=True, max_baud=args.serial_max_baud,
-                       base_baud=base_baud)
-            print('serial: session ended rc=%d' % rc, file=sys.stderr, flush=True)
+            serial_thread.join()
+            return 1
+
+    if tcp_listen:
+        return _tcp_forever(tcp_listen, args, ops_supported, gateway_name, handler)
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -552,6 +593,43 @@ def run_gateway_with_args(args, handle_request, ops_supported, gateway_name):
     fd = conn.fileno()
     return serve(fd, fd, args.hello_timeout_ms, ops_supported, gateway_name, handle_request,
                  lenient=getattr(args, 'lenient_handshake', False))
+
+
+def _tcp_forever(spec, args, ops_supported, gateway_name, handler):
+    """--tcp-listen HOST:PORT: accept clients for ever, each session in a
+    thread of its own, so one client gone quiet (the session's own idle
+    timeout ends it) never keeps another waiting. Prints "tcp HOST PORT"
+    on stdout once listening -- PORT the one the system chose, for 0."""
+    host, _, port = spec.rpartition(':')
+    host = host or '0.0.0.0'
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind((host, int(port)))
+    srv.listen(8)
+    print('tcp %s %d' % (host, srv.getsockname()[1]), flush=True)
+    lenient = getattr(args, 'lenient_handshake', False)
+
+    def session(conn, peer):
+        print('tcp: session from %s:%d' % peer, file=sys.stderr, flush=True)
+        rc = 1
+        try:
+            fd = conn.fileno()
+            rc = serve(fd, fd, args.hello_timeout_ms, ops_supported, gateway_name,
+                       handler, lenient=lenient)
+        except Exception as exc:   # one client's failure is not the gateway's
+            print('tcp: session from %s:%d failed: %r' % (peer[0], peer[1], exc),
+                  file=sys.stderr, flush=True)
+        finally:
+            conn.close()
+        print('tcp: session from %s:%d ended rc=%d' % (peer[0], peer[1], rc),
+              file=sys.stderr, flush=True)
+
+    while True:
+        try:
+            conn, peer = srv.accept()
+        except InterruptedError:
+            continue
+        threading.Thread(target=session, args=(conn, peer[:2]), daemon=True).start()
 
 
 def run_gateway(handle_request, ops_supported, gateway_name, description=None):

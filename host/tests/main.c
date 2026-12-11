@@ -945,6 +945,8 @@ void test_offload_submit_fails_after_gateway_killed(void);
 
 /* offload/gateway/odt_gateway.py (M7 T7.2) */
 void test_convert_odt_import_via_gateway(void);
+void test_gateway_tcp_serves_one_client_after_another(void);
+void test_gateway_tcp_a_silent_client_blocks_no_one(void);
 void test_convert_print_needs_a_printer(void);
 void test_convert_print_to_a_folder(void);
 void test_convert_print_through_lp(void);
@@ -1841,6 +1843,8 @@ static const test_case g_cases[] = {
     { "offload_endless_reply_hits_the_cap", test_offload_endless_reply_hits_the_cap },
     { "offload_submit_fails_after_gateway_killed", test_offload_submit_fails_after_gateway_killed },
     { "convert_odt_import_via_gateway", test_convert_odt_import_via_gateway },
+    { "gateway_tcp_serves_one_client_after_another", test_gateway_tcp_serves_one_client_after_another },
+    { "gateway_tcp_a_silent_client_blocks_no_one", test_gateway_tcp_a_silent_client_blocks_no_one },
     { "convert_print_needs_a_printer", test_convert_print_needs_a_printer },
     { "convert_print_to_a_folder", test_convert_print_to_a_folder },
     { "convert_print_through_lp", test_convert_print_through_lp },

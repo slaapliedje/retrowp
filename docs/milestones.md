@@ -3967,6 +3967,55 @@ or run.
       (TrueColor and PseudoColor) and on ASV: linked there against its libXm
       and shown over the network. Left: the gate, AMIX with amigaux.
       docs/unix-platform.md.
+      Gate (2026-12-09): ci_unix_matrix.sh's xapp check on ASV, from the
+      package: xretrowp linked by the postinstall against ASV's Motif opens
+      the character sheet on an Xvfb here, the same summary line, takes a
+      click and End, quits on F7. UNIX_CI_ONLY=asv: tests 790/790, app, pkg,
+      xapp, PASS. The run also found the committed T28.3 gate had its suite,
+      app and package functions twice, the older copies last, so pkgadd ran
+      on the console and not from at; removed, and where at refuses (ASV)
+      the step runs directly. `make unix-pkg` no longer needs ASV's X headers:
+      without them the package is the terminal version alone. Left: AMIX.
+      And at (2026-12-10): SVR4.0's at refuses `at now` ("too late": now is
+      the start of the minute), so pkgadd had never run from at; queued for
+      now + 1 minute it does, and AMIX's pkgadd installs the package, but the
+      serial console answers nothing afterwards: AMIX's pkg check is open.
+      UNIX_CI_SKIP_TESTS=1 leaves the suite out of a diagnostic run.
+
+---
+
+## M29 — The Amiga's other toolkits: ReAction, then GadTools
+Goal: RetroWP's Amiga version built for a toolkit other than MUI, chosen at
+build time: `make amiga-app AMIGA_UI=reaction` (bin/amiga-reaction/RETROWP),
+MUI staying the default. The user (2026-12-06), after retroplat's README listed
+the toolkits each backend would serve: "maybe we can build that up"; after the
+Motif work (T28.4) and the forum screenshots.
+
+Survey (2026-12-06): backends/amiga holds no MUI (graphics.library drawing into
+the RastPort the shell hands it, diskfont metrics), and no dialogs, which are MUI
+requesters in RetroWP's shell. Of platform/amiga/app_shell.c's 3,455 lines,
+about 700-800 are MUI's own (the main loop, the menu strip, the editor class's
+event, setup and size methods, the dialogs); the painting, the keys, the ASL
+requester and the actions are not. The toolchain's NDK has ReAction's headers
+(classes/window.h, classes/requester.h, gadgets/layout.h) and GadTools'. A 3.2
+machine to run it on: the user's A4000 setup has Kickstart 47.115 and an OS
+3.2.3 install image (work/HD0.post-01-os323.img, from before the keys went
+on), used as a copy in scratch, never committed.
+
+- [ ] T29.1 Split the Amiga shell.
+      AC: platform/amiga's toolkit-free part apart from ui_mui.c; the MUI build
+      byte-for-byte the same in behaviour, the Amiga gate and charsheet gate green.
+- [ ] T29.2 ReAction dialogs in retroplat (backends/reaction).
+      AC: plat_dialog_message/choice by requester.class, plat_dialog_form by a
+      window.class window of string and chooser gadgets; check-reaction.
+- [ ] T29.3 The ReAction shell.
+      AC: AMIGA_UI=reaction: a window.class window, layout.gadget, scroller.gadget
+      scroll bars, the document area, Intuition menus built by GadTools, the
+      scheme's keys; runs on AmigaOS 3.2 (and 3.5/3.9, which ship ReAction) and
+      opens the character sheet with the charsheet gate's summary line.
+- [ ] T29.4 GadTools, for any Workbench 2.04+.
+      AC: AMIGA_UI=gadtools, sharing ReAction's menus and most of its shell.
+      OS4 (PowerPC, its own compiler) is not in this milestone.
 
 ---
 

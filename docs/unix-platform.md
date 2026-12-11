@@ -173,8 +173,10 @@ The package carries both versions: `retrowp` on a terminal, and `xretrowp`
 in a window, which the postinstall links only where there is a Motif (its
 placeholder says so otherwise, and pkgadd still succeeds).
 
-Not done yet: a gate for it (the run above was by hand), and AMIX with
-amigaux's Motif.
+The gate's xapp check (below) does the same unattended on ASV, from the
+installed package. Not done yet: AMIX with amigaux's Motif, which needs that
+package on the AMIX image and a display there (its network does not come
+up in Amiberry, so AMIX's own X server on the emulated screen).
 
 ## The backend: retroplat `backends/unix`
 
@@ -229,7 +231,15 @@ K skipped`. On each machine:
   frames=1`), with the title bar seen on the terminal;
 - **pkg**: the package (below) made by the machine's own pkgmk and
   pkgtrans, installed by pkgadd, the app check again as
-  `/usr/bin/retrowp`, and pkgrm leaving nothing behind.
+  `/usr/bin/retrowp`, and pkgrm leaving nothing behind;
+- **xapp**, on ASV, inside pkg: `/usr/bin/xretrowp`, which the postinstall
+  linked against ASV's own Motif, opens the character sheet in a window on
+  an Xvfb here under mwm (ASV reaches it as `192.168.30.1:N`, the slirp
+  host; Liberation's faces under the core names Times, Helvetica and
+  Courier, `X_FONTS_SRC`). Its CI marker must name the same document, it
+  must take a click and End, and quit on F7; the window is kept as
+  `$WP_UNIX_CI_DIR/asv-x-xretrowp.png`. Run only when the package has the
+  window version (ASV's X headers at `ASV_X11_INC` when it was built).
 
 `host/tools/unix_ci.py` is the hands: telnet and serial-console logins,
 ftp both ways, the app check (`unix_ci.py app local DIR FILE` tries it in
@@ -270,7 +280,15 @@ What the runs taught:
 - pkgadd and pkgrm run on AMIX's serial console leave the line broken --
   output garbled, input never read -- though the package installs. The
   gate runs them from `at now`, with no terminal, and polls for their
-  result, as it does the suite.
+  result, as it does the suite -- for the next minute: SVR4.0's `at`
+  takes `now` as the start of the current minute and answers "too late",
+  so every `at now` was refused, on ASV and AMIX alike, and the step ran
+  on the console after all. Where `at` still refuses, ASV runs the step
+  directly on its telnet login, which pkgadd does not break; AMIX fails.
+  **Open (2026-12-10):** queued properly, AMIX's pkgadd installs the
+  package, and still nothing answers the serial console afterwards (not
+  even noise), so the check of the installed program and pkgrm fail there.
+  Not yet known what in pkgadd or the postinstall does it.
 
 ## The package
 
