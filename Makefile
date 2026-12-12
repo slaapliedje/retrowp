@@ -612,7 +612,11 @@ $(AMIGA_BUILD)/services/%.o: services/grammar/%.c | $(AMIGA_BUILD)/services
 # Two roots now: the app shell stays here (it IS the word processor), the
 # backend comes from retroplat. Both map into the same object directory,
 # so the link lines below are unchanged.
-AMIGA_PLATFORM_SRC = $(filter-out platform/amiga/main.c,$(wildcard platform/amiga/*.c)) \
+# The shell's toolkit half (M29, platform/amiga/amiga_ui.h): ui_$(AMIGA_UI).c,
+# MUI unless AMIGA_UI says otherwise.
+AMIGA_UI ?= mui
+AMIGA_PLATFORM_SRC = $(filter-out platform/amiga/main.c platform/amiga/ui_%.c,$(wildcard platform/amiga/*.c)) \
+                     platform/amiga/ui_$(AMIGA_UI).c \
                      $(wildcard $(RETROPLAT)/backends/amiga/*.c)
 AMIGA_PLATFORM_OBJ = $(patsubst platform/amiga/%.c,$(AMIGA_BUILD)/app/%.o,\
                      $(patsubst $(RETROPLAT)/backends/amiga/%.c,$(AMIGA_BUILD)/app/%.o,$(AMIGA_PLATFORM_SRC)))

@@ -7,7 +7,6 @@
 #include <intuition/classes.h>
 #include <intuition/screens.h>
 #include <utility/tagitem.h>
-#include <libraries/mui.h>
 #include <libraries/asl.h>
 #include <devices/inputevent.h>
 #include <devices/printer.h>
@@ -19,13 +18,13 @@
 #include <proto/intuition.h>
 #include <proto/graphics.h>
 #include <proto/utility.h>
-#include <proto/muimaster.h>
 #include <proto/keymap.h>
 #include <proto/asl.h>
 
 #include "platform.h"
 #include "app_shell.h"
 #include "app_shell_internal.h"
+#include "amiga_ui.h"
 #include "docmodel.h"
 #include "layout.h"
 #include "devout.h"
@@ -114,9 +113,6 @@ wp_bool wp_amiga_file_clipboard_selfcheck(void)
    Class1.c example passes plain tag values. */
 #define IPTR ULONG
 
-#ifndef MAKE_ID
-#define MAKE_ID(a,b,c,d) ((ULONG)(a)<<24 | (ULONG)(b)<<16 | (ULONG)(c)<<8 | (ULONG)(d))
-#endif
 
 /* Library bases: unlike dos.library/exec.library (pre-opened by Kickstart
    for every process, confirmed by the Phase 0 muitest probe needing no
@@ -146,14 +142,6 @@ struct Library *AslBase = NULL;
 
 static wp_bool open_libraries(void)
 {
-    /* MUIMASTER_VMIN (mui.h's own suggested minimum, 20) is newer than
-       the actually-installed MUI 3.8's library version (19, per the
-       aminet mui38usr.lha Install-MUI script's own "current_libver 19")
-       -- OpenLibrary with that minimum fails on this real fixture.
-       Version 0 (accept whatever is installed) is what the Phase 0
-       muitest probe already proved works. */
-    MUIMasterBase = OpenLibrary((CONST_STRPTR)MUIMASTER_NAME, 0);
-    if (MUIMasterBase == NULL) return WP_FALSE;
     IntuitionBase = (struct IntuitionBase *)OpenLibrary((CONST_STRPTR)"intuition.library", 37);
     GfxBase       = (struct GfxBase *)OpenLibrary((CONST_STRPTR)"graphics.library", 37);
     UtilityBase   = OpenLibrary((CONST_STRPTR)"utility.library", 37);
@@ -176,28 +164,14 @@ static void close_libraries(void)
     if (UtilityBase)   CloseLibrary(UtilityBase);
     if (GfxBase)        CloseLibrary(GfxBase);
     if (IntuitionBase) CloseLibrary(IntuitionBase);
-    if (MUIMasterBase) CloseLibrary(MUIMasterBase);
 }
 
-/* Dispatcher calling convention for a custom BOOPSI class under plain
-   GCC/m68k (not MorphOS/AROS, which need a trampoline): verified against
-   the real, compilable MUI SDK example sources on this machine
-   (Examples/Class1.c + Examples/SDI_hook.h's non-MorphOS/non-AROS
-   branch), not assembled from memory -- struct IClass, Object and Msg
-   are passed in registers a0, a2 and a1 respectively; __saveds preserves
-   the caller's A4 (data segment register). */
-#define WP_DISPATCHER(name) \
-    __saveds ULONG name(struct IClass *cl __asm("a0"), \
-                         Object *obj __asm("a2"), Msg msg __asm("a1"))
 
 /* -- Application state (mirrors platform/atari/app_shell.c's g_doc/g_ctx) */
 
 static wp_document      g_amiga_doc;
 static wp_undo_journal  g_amiga_journal;
 static wp_app_ctx        g_ctx;
-static Object           *g_app;
-static Object           *g_win;
-static Object           *g_editor;
 
 /* Raw ASCII byte for the current keystroke, in the SAME byte space
    actions.h's shortcut_ascii documents (printable ASCII, or a Ctrl-
@@ -213,7 +187,7 @@ static u8 g_last_raw_ascii = 0;
    g_help_doc/g_help_doc_loaded/g_help_view/g_help_active exactly.
    g_help_active is a whole separate UI mode: while set,
    amiga_dispatch_key routes every key to wp_help_view_feed_key instead
-   of vi-mode, and editor_draw paints the pager instead of the document
+   of vi-mode, and amiga_core_paint paints the pager instead of the document
    -- see paint_help_amiga() and the g_help_active checks in both.
    Reachable via F1 (amiga_dispatch_key) or the real Help menu action
    (do_help_contents, below) -- unlike Atari, which only ever wired F1
@@ -233,11 +207,11 @@ static wp_bool           g_help_active = WP_FALSE;
    once the Application/Window is actually opened) -- so relaying out
    eagerly right after loading a document, the way Atari's
    replace_document does, isn't possible here. The first relayout
-   happens lazily, on the first editor_draw that sees a real width.
+   happens lazily, on the first amiga_core_paint that sees a real width.
 
    There used to be a companion g_needs_relayout flag meaning "the
    document itself is new". It was removed with the stale-layout fix in
-   editor_draw: it only ever tracked whole-document REPLACEMENT, so it
+   amiga_core_paint: it only ever tracked whole-document REPLACEMENT, so it
    was blind to keystroke edits -- which is precisely how that bug got
    in. para->layout_dirty, which the engine already maintains per
    paragraph, subsumes it and covers edits too (a freshly imported
@@ -262,7 +236,7 @@ static const char g_sample_text[] =
 
 /* Relayouts every paragraph at content_width_twips, mirroring platform/
    atari/app_shell.c's relayout_document exactly -- see docs/layout.md.
-   Records the width used so editor_draw can tell a real resize (width
+   Records the width used so amiga_core_paint can tell a real resize (width
    changed) apart from "nothing to do" without re-relayouting every
    single redraw. */
 static void relayout_document(i32 content_width_twips)
@@ -279,7 +253,7 @@ static void relayout_document(i32 content_width_twips)
 /* Rebuilds the layout of whatever the engine just marked dirty, to be
    called after ANY edit and before the repaint that follows it.
 
-   This is deliberately NOT done inside editor_draw. Doing it there is
+   This is deliberately NOT done inside amiga_core_paint. Doing it there is
    what platform/dos/app_shell.c does (its paint is a plain text-cell
    write with no toolkit underneath), but on Amiga it crashed the app
    outright: RETROWP died with "Program failed (error #80000004)" --
@@ -291,8 +265,8 @@ static void relayout_document(i32 content_width_twips)
    painter, which is what MUI expects of it.
 
    Safe to call before the first real draw: g_content_width_twips is 0
-   until editor_draw has seen a real object width, and this no-ops in
-   that case (editor_draw does that first layout itself). */
+   until amiga_core_paint has seen a real object width, and this no-ops in
+   that case (amiga_core_paint does that first layout itself). */
 static void amiga_relayout_after_edit(void)
 {
     if (!g_ctx.doc_loaded) return;
@@ -340,11 +314,10 @@ static wp_bool run_asl_file_requester(wp_bool save_mode, char *out_path, u32 out
        one with a NULL base is a wild jump, not a failed call -- this
        guard is the whole reason the library can safely be optional. */
     if (AslBase == NULL) {
-        MUI_Request(g_app, g_win, 0, (CONST_STRPTR)WP_APP_NAME,
-                     (CONST_STRPTR)"OK",
-                     (CONST_STRPTR)"asl.library is not available on this system,\n"
-                                    "so the file requester cannot be opened.\n"
-                                    "Everything else still works.");
+        (void)amiga_ui_request(WP_APP_NAME, "OK",
+                               "asl.library is not available on this system,\n"
+                               "so the file requester cannot be opened.\n"
+                               "Everything else still works.");
         return WP_FALSE;
     }
 
@@ -381,7 +354,7 @@ static wp_bool amiga_pick_path(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap
 
 /* The window title carries the document's name, so the writer knows
    where Save will go, and a '*' while there are unsaved changes (T21.1).
-   MUI keeps the pointer, not a copy, so the shown buffer is static and
+   The toolkit keeps the pointer, not a copy (MUI does), so the shown buffer is static and
    only rewritten when the title changes, which also spares a redraw.
    Two static buffers rather than stack ones: a RUN-launched program has
    a 4 KB stack. */
@@ -399,7 +372,7 @@ static void amiga_show_document_name(void)
     }
     if (strcmp(title, want) == 0) return;
     strcpy(title, want);
-    if (g_win != NULL) set(g_win, MUIA_Window_Title, (IPTR)title);
+    amiga_ui_set_title(title);
 }
 
 /* The picture cache's naming and counter, defined with Insert Image
@@ -478,28 +451,22 @@ static void do_help_contents(void)
    Mirrors platform/atari/app_shell.c's own do_thesaurus/do_chat/
    do_grammar_check in spirit: same offload_client.c API, same lazy-once
    ensure_offload() pattern, same plain-text extraction helpers -- only
-   the display mechanism differs (MUI_Request here, GEM's form_alert()
+   the display mechanism differs (amiga_ui_request here, GEM's form_alert()
    there). Grammar Check is intentionally NOT a full port: Atari's
    version is an interactive per-issue Accept/Skip/Cancel loop with
    byte-offset-shifting bookkeeping across edits (~200 lines) -- this
    backend reports what was found (a count plus the first issue's
-   message/suggestion) via one MUI_Request instead of ever applying
+   message/suggestion) via one requester instead of ever applying
    anything automatically. A real, honestly-scoped-down gap versus
    Atari's feature, not a silent one -- see docs/amiga-platform.md.
 
-   MUI_Request's `format` parameter is NOT a plain display string -- it
-   is a real printf-style format that MUI itself expands (`%s`/`%d`
-   substitutions against the varargs that follow). Every message below
-   that contains real document/gateway text (never fully caller-
-   controlled, unlike do_help_contents' fixed literal above) is passed
-   through a literal "%s" format with the actual text as the vararg,
-   never interpolated into the format string directly -- otherwise a
-   stray '%' in a word, a gateway's reply, or a grammar message would be
-   misinterpreted as a format specifier by MUI_Request itself. */
+   A requester's body is shown as it is: a '%' in a word, a gateway's
+   reply or a grammar message is a '%' on the screen. MUI_Request and
+   EasyRequest both take a printf format, so ui_mui.c passes the text as
+   the argument to a literal "%s" (amiga_ui.h), and so must every UI. */
 static void show_message(const char *title, const char *msg)
 {
-    MUI_Request(g_app, g_win, 0, (CONST_STRPTR)title, (CONST_STRPTR)"Ok",
-                (CONST_STRPTR)"%s", (CONST_STRPTR)msg);
+    (void)amiga_ui_request(title, "Ok", msg);
 }
 
 
@@ -615,7 +582,7 @@ static void amiga_format_image_cache_path(char *out, u32 counter)
     strcpy(out + 16, ".TMP");
 }
 
-/* Real, runtime-queried screen depth this app's MUI window actually
+/* Real, runtime-queried screen depth this app's window actually
    opened on (M9's own finding: MUI opens on whatever the user's real
    Workbench screen depth is, never fixed at compile time) -- clamped
    to 16, the most colors any packed-4-bit response can ever carry
@@ -623,7 +590,7 @@ static void amiga_format_image_cache_path(char *out, u32 counter)
    to a conservative 4 if the screen/bitmap isn't queryable for any
    reason, rather than failing the request outright.
 
-   Queries via GetAttr(MUIA_Window_Screen, ...), NOT the _screen(obj)
+   amiga_ui_screen(). Under MUI it queries GetAttr(MUIA_Window_Screen, ...), NOT the _screen(obj)
    convenience macro -- that macro reads muiRenderInfo(obj)->mri_Screen,
    valid only "between MUIM_Setup/Cleanup" for the SPECIFIC object whose
    own Setup populated it (confirmed via libraries/mui.h's own comment);
@@ -635,8 +602,7 @@ static void amiga_format_image_cache_path(char *out, u32 counter)
    of custom-class Setup/Cleanup state. */
 static u32 amiga_screen_color_count(void)
 {
-    struct Screen *scr = NULL;
-    GetAttr(MUIA_Window_Screen, g_win, (ULONG *)&scr);
+    struct Screen *scr = amiga_ui_screen();
     if (scr == NULL || scr->BitMap.Depth < 1) return 4u;
     if (scr->BitMap.Depth >= 4) return 16u;
     return (u32)(1uL << (u32)scr->BitMap.Depth);
@@ -649,9 +615,9 @@ static i32 g_ui_scale = 0;
 
 static i32 amiga_ui_scale(void)
 {
-    struct Screen *scr = NULL;
+    struct Screen *scr;
     if (g_ui_scale > 0) return g_ui_scale;
-    if (g_win != NULL) GetAttr(MUIA_Window_Screen, g_win, (ULONG *)&scr);
+    scr = amiga_ui_screen();
     if (scr == NULL) return 1;
     g_ui_scale = wp_rulerbar_ui_scale((i32)scr->Width, g_ui_scale_setting);
     return g_ui_scale;
@@ -1099,72 +1065,6 @@ static wp_bool amiga_dispatch_key(wp_key_event ev)
     return g_ctx.quit_requested;
 }
 
-/* -- Custom Area subclass: the document body. AskMinMax/Draw give it a
-   size and a (deliberately minimal -- see docs/amiga-platform.md) plain-
-   text render of the document via direct RastPort calls, bypassing
-   plat_draw_text/plat_measure_text entirely: those don't exist yet
-   (T9.2's job, per the M9 plan's own phasing), and T9.1b's real AC is
-   "menu, a document window, vi-mode Normal-mode movement, clean quit" --
-   not wrapped layout. Setup/Cleanup register/deregister an event handler
-   for IDCMP_RAWKEY (MUIM_HandleEvent), the verified real path for raw
-   keyboard input in a custom MUI class (guide/MUIdev.guide node
-   CSC_HANDLEEVENT). */
-
-struct wp_editor_data {
-    struct MUI_EventHandlerNode ehn;
-};
-
-static WP_DISPATCHER(wp_editor_dispatch);
-
-static struct MUI_CustomClass *g_editor_class;
-
-static ULONG editor_new(struct IClass *cl, Object *obj, struct opSet *msg)
-{
-    struct wp_editor_data *data;
-
-    obj = (Object *)DoSuperMethodA(cl, obj, (Msg)msg);
-    if (obj == NULL) return 0;
-    data = (struct wp_editor_data *)INST_DATA(cl, obj);
-    memset(data, 0, sizeof(*data));
-    return (ULONG)obj;
-}
-
-static ULONG editor_setup(struct IClass *cl, Object *obj, Msg msg)
-{
-    struct wp_editor_data *data = (struct wp_editor_data *)INST_DATA(cl, obj);
-
-    if (!DoSuperMethodA(cl, obj, msg)) return 0;
-
-    data->ehn.ehn_Object = obj;
-    data->ehn.ehn_Class = cl;
-    data->ehn.ehn_Priority = 0;
-    data->ehn.ehn_Flags = MUI_EHF_GUIMODE;
-    /* Keys; clicks to place the caret; moves, for a drag on the ruler
-       (ignored while none is on). */
-    data->ehn.ehn_Events = IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS | IDCMP_MOUSEMOVE;
-    DoMethod(_win(obj), MUIM_Window_AddEventHandler, &data->ehn);
-    return 1;
-}
-
-static ULONG editor_cleanup(struct IClass *cl, Object *obj, Msg msg)
-{
-    struct wp_editor_data *data = (struct wp_editor_data *)INST_DATA(cl, obj);
-
-    DoMethod(_win(obj), MUIM_Window_RemEventHandler, &data->ehn);
-    return DoSuperMethodA(cl, obj, msg);
-}
-
-static ULONG editor_askminmax(struct IClass *cl, Object *obj, struct MUIP_AskMinMax *msg)
-{
-    DoSuperMethodA(cl, obj, (Msg)msg);
-    msg->MinMaxInfo->MinWidth  += 300;
-    msg->MinMaxInfo->DefWidth  += 600;
-    msg->MinMaxInfo->MaxWidth  += MUI_MAXMAX;
-    msg->MinMaxInfo->MinHeight += 100;
-    msg->MinMaxInfo->DefHeight += 350;
-    msg->MinMaxInfo->MaxHeight += MUI_MAXMAX;
-    return 0;
-}
 
 /* Left margin reserved for the cursor-line marker plus a small gap
    before text starts; matches the fixed 4px text inset the pre-T9.2
@@ -1231,9 +1131,9 @@ static i32 amiga_font_line_height_px(i32 size_twips)
    bigger with a UI scale. */
 static i32 amiga_status_twips(void)
 {
-    struct Screen *scr = NULL;
+    struct Screen *scr;
     i32 t = 160;
-    if (g_win != NULL) GetAttr(MUIA_Window_Screen, g_win, (ULONG *)&scr);
+    scr = amiga_ui_screen();
     if (scr != NULL && scr->Font != NULL) {
         i32 s = amiga_px_to_twips_y((i32)scr->Font->ta_YSize);
         if (s > t) t = s;
@@ -1250,14 +1150,14 @@ static i32 amiga_status_twips(void)
 static i32 pv_twips_to_x(i32 t) { return wp_pagecanvas_zx(&g_ctx.canvas, t); }
 static i32 pv_x_to_twips(i32 x) { return wp_pagecanvas_tx(&g_ctx.canvas, x); }
 
-static wp_bool amiga_rulerbar(Object *obj, wp_rulerbar *rb)
+static wp_bool amiga_rulerbar(const amiga_area *area, wp_rulerbar *rb)
 {
     i32 tall = (amiga_twips_to_px_y(1440) * 4 < amiga_twips_to_px_x(1440) * 3);
-    i32 obj_h = (i32)(_mbottom(obj) - _mtop(obj) + 1);
+    i32 obj_h = (i32)(area->bottom - area->top + 1);
 
-    rb->x = _mleft(obj) + 2;
-    rb->y = _mtop(obj) + 2;
-    rb->w = (i32)(_mright(obj) - _mleft(obj) + 1) - 4;
+    rb->x = area->left + 2;
+    rb->y = area->top + 2;
+    rb->w = (i32)(area->right - area->left + 1) - 4;
     rb->icon_rows = tall ? 8 : 16;
     /* A 16-colour screen or deeper gets the panel look (rulerbar.h). */
     rb->colors = (i32)amiga_screen_color_count();
@@ -1266,7 +1166,7 @@ static wp_bool amiga_rulerbar(Object *obj, wp_rulerbar *rb)
     rb->button_w = ((rb->colors >= 16) ? 22 : 20) * rb->scale;
     rb->button_h = (rb->icon_rows + ((rb->colors >= 16) ? 4 : 2)) * rb->scale;
     rb->scale_h = amiga_font_line_height_px(WP_AMIGA_STATUSLINE_SIZE_TWIPS) + 4 * rb->scale;
-    rb->origin_x = _mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX;
+    rb->origin_x = area->left + WP_EDITOR_LEFT_MARGIN_PX;
     rb->twips_to_x = amiga_twips_to_px_x;
     rb->x_to_twips = amiga_px_to_twips_x;
     if (g_ctx.page_view && g_ctx.canvas.page_count > 0) {
@@ -1274,7 +1174,7 @@ static wp_bool amiga_rulerbar(Object *obj, wp_rulerbar *rb)
         const wp_pos *cur = wp_keymap_cursor(&g_ctx);
         const wp_section *sec = &g_amiga_doc.sections[cur->section < g_amiga_doc.section_count ? cur->section : 0];
         i32 pw = wp_pagecanvas_zx(&g_ctx.canvas, sec->page_width);
-        rb->origin_x = _mleft(obj) + (g_ctx.canvas.canvas_w - pw) / 2 - g_ctx.canvas.scroll_x +
+        rb->origin_x = area->left + (g_ctx.canvas.canvas_w - pw) / 2 - g_ctx.canvas.scroll_x +
                        wp_pagecanvas_zx(&g_ctx.canvas, sec->margin_left);
         rb->twips_to_x = pv_twips_to_x;
         rb->x_to_twips = pv_x_to_twips;
@@ -1283,16 +1183,16 @@ static wp_bool amiga_rulerbar(Object *obj, wp_rulerbar *rb)
 }
 
 /* Where the document's first line goes: below the bar, if there is one. */
-static i32 amiga_doc_top(Object *obj)
+static i32 amiga_doc_top(const amiga_area *area)
 {
     wp_rulerbar rb;
-    i32 top = _mtop(obj) + WP_EDITOR_TOP_MARGIN_PX;
+    i32 top = area->top + WP_EDITOR_TOP_MARGIN_PX;
 
-    if (amiga_rulerbar(obj, &rb)) top += wp_rulerbar_height(&rb) + 2;
+    if (amiga_rulerbar(area, &rb)) top += wp_rulerbar_height(&rb) + 2;
     return top;
 }
 
-static void paint_status_line_amiga(amiga_gc *gc, Object *obj, i32 bar_h_px)
+static void paint_status_line_amiga(amiga_gc *gc, const amiga_area *area, i32 bar_h_px)
 {
     plat_font *font;
     wp_vi_status_view view;
@@ -1310,30 +1210,30 @@ static void paint_status_line_amiga(amiga_gc *gc, Object *obj, i32 bar_h_px)
     wp_keymap_get_status_view(&g_ctx, mode_buf, (u32)sizeof(mode_buf), &view);
 
     wp_statusline_paint((plat_gc *)gc, font,
-                         (i32)_mleft(obj),
-                         (i32)(_mbottom(obj) - bar_h_px + 1),
-                         (i32)(_mright(obj) - _mleft(obj) + 1),
+                         (i32)area->left,
+                         (i32)(area->bottom - bar_h_px + 1),
+                         (i32)(area->right - area->left + 1),
                          bar_h_px, &view);
     plat_font_close(font);
 }
 
 /* Paints the help pager full-object (replacing the document body
-   entirely while g_help_active is set -- see editor_draw's own check)
+   entirely while g_help_active is set -- see amiga_core_paint's own check)
    plus a small fixed hint bar along the bottom, reusing
    wp_statusline_paint for that hint exactly the way platform/atari/
    app_shell.c's paint_help does (platform/common/statusline.c is
    deliberately generic, not vi-mode-specific, per its own header
    comment -- a static hint string is exactly the kind of use it names). */
-static void paint_help_amiga(amiga_gc *gc, Object *obj)
+static void paint_help_amiga(amiga_gc *gc, const amiga_area *area)
 {
     plat_font *body_font;
     i32 hint_bar_h_px, body_line_h_px, body_h_px, total_h_px;
     i32 x_px, y_px, w_px;
 
-    x_px = (i32)_mleft(obj);
-    y_px = (i32)_mtop(obj);
-    w_px = (i32)(_mright(obj) - _mleft(obj) + 1);
-    total_h_px = (i32)(_mbottom(obj) - _mtop(obj) + 1);
+    x_px = (i32)area->left;
+    y_px = (i32)area->top;
+    w_px = (i32)(area->right - area->left + 1);
+    total_h_px = (i32)(area->bottom - area->top + 1);
 
     hint_bar_h_px = amiga_font_line_height_px(WP_AMIGA_HINT_BAR_SIZE_TWIPS);
     if (hint_bar_h_px > total_h_px) hint_bar_h_px = 0;
@@ -1390,17 +1290,17 @@ static wp_rulerbar_drag g_amiga_drag;
 static wp_bool g_amiga_dragging = WP_FALSE;
 static wp_bool g_amiga_drag_paint = WP_FALSE;
 
-static void paint_ruler_scale_amiga(Object *obj)
+static void paint_ruler_scale_amiga(const amiga_area *area)
 {
     amiga_gc gc;
     wp_rulerbar rb;
     plat_font *font;
     plat_font_metrics fm;
 
-    if (!amiga_rulerbar(obj, &rb)) return;
-    gc.rp = _rp(obj);
-    gc.dri = _dri(obj);
-    GetAttr(MUIA_Window_Screen, g_win, (ULONG *)&gc.screen);
+    if (!amiga_rulerbar(area, &rb)) return;
+    gc.rp = area->rp;
+    gc.dri = area->dri;
+    gc.screen = area->screen;
     if (plat_font_open((const u8 *)"", 0, WP_AMIGA_STATUSLINE_SIZE_TWIPS, 0, &font) != WP_OK) return;
     plat_font_metrics_get(font, &fm);
     wp_rulerbar_paint_scale((plat_gc *)&gc, font, amiga_twips_to_px_y(fm.ascent), &rb, &g_ctx,
@@ -1424,14 +1324,14 @@ static void pv_invert(void *user, i32 cx, i32 cy, i32 w, i32 h)
     SetDrMd(k->rp, JAM1);
 }
 
-static void draw_page_view(Object *obj, amiga_gc *gc, i32 doc_bottom)
+static void draw_page_view(const amiga_area *area, amiga_gc *gc, i32 doc_bottom)
 {
     wp_pagecanvas *c = &g_ctx.canvas;
-    i32 left = (i32)_mleft(obj), top, w = (i32)(_mright(obj) - _mleft(obj) + 1), cx, cy, ch;
+    i32 left = (i32)area->left, top, w = (i32)(area->right - area->left + 1), cx, cy, ch;
     wp_selection sel;
     pv_invert_ctx k;
 
-    top = amiga_doc_top(obj);
+    top = amiga_doc_top(area);
     (void)wp_pagecanvas_update(c, &g_amiga_doc, w, doc_bottom - top + 1);
     if (!g_ctx.view.manual) (void)wp_pagecanvas_follow(c, &g_amiga_doc, wp_keymap_cursor(&g_ctx));
     {
@@ -1439,7 +1339,7 @@ static void draw_page_view(Object *obj, amiga_gc *gc, i32 doc_bottom)
         plat_font *bar_font;
         plat_font_metrics bfm;
 
-        if (amiga_rulerbar(obj, &rb) &&
+        if (amiga_rulerbar(area, &rb) &&
             plat_font_open((const u8 *)"", 0, WP_AMIGA_STATUSLINE_SIZE_TWIPS, 0, &bar_font) == WP_OK) {
             plat_font_metrics_get(bar_font, &bfm);
             wp_rulerbar_paint((plat_gc *)gc, bar_font, amiga_twips_to_px_y(bfm.ascent), &rb, &g_ctx);
@@ -1461,7 +1361,18 @@ static void draw_page_view(Object *obj, amiga_gc *gc, i32 doc_bottom)
 static wp_screenline g_amiga_sl;
 static wp_screen_fonts g_amiga_sfonts;
 
-static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
+/* The ruler's strip alone, while its marker is dragged (amiga_ui.h). */
+wp_bool amiga_core_paint_ruler(const amiga_area *area)
+{
+    if (!g_amiga_drag_paint) return WP_FALSE;
+    g_amiga_drag_paint = WP_FALSE;
+    paint_ruler_scale_amiga(area);
+    return WP_TRUE;
+}
+
+/* The document area, whole (amiga_ui.h): the help pager, the page view or
+   the document, and the status line. */
+void amiga_core_paint(const amiga_area *area)
 {
     u16 sl_k = 0;   /* the next screenline word to look for */
     amiga_gc gc;
@@ -1485,14 +1396,6 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     wp_pos sel_from, sel_to;
     wp_bool have_sel;
 
-    DoSuperMethodA(cl, obj, (Msg)msg);
-    if ((msg->flags & MADF_DRAWUPDATE) && g_amiga_drag_paint) {
-        g_amiga_drag_paint = WP_FALSE;
-        paint_ruler_scale_amiga(obj);
-        return 0;
-    }
-    if (!(msg->flags & MADF_DRAWOBJECT)) return 0;
-
 
     /* MUI_Redraw()-triggered repaints (as opposed to the window's own
        initial open) do NOT reliably clear stale pixels first -- verified
@@ -1501,19 +1404,19 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
        docs/amiga-platform.md). Area class's own MADF_DRAWOBJECT handling
        apparently isn't a full-region clear in this path, so this class
        clears its own area explicitly every time rather than trusting it. */
-    SetAPen(_rp(obj), _dri(obj)->dri_Pens[BACKGROUNDPEN]);
-    RectFill(_rp(obj), _mleft(obj), _mtop(obj), _mright(obj), _mbottom(obj));
+    SetAPen(area->rp, area->dri->dri_Pens[BACKGROUNDPEN]);
+    RectFill(area->rp, area->left, area->top, area->right, area->bottom);
 
     if (g_help_active) {
         amiga_gc help_gc;
-        help_gc.rp = _rp(obj);
-        help_gc.dri = _dri(obj);
+        help_gc.rp = area->rp;
+        help_gc.dri = area->dri;
         help_gc.screen = NULL; /* the help pager never draws an image */
-        paint_help_amiga(&help_gc, obj);
-        return 0;
+        paint_help_amiga(&help_gc, area);
+        return;
     }
 
-    if (!g_ctx.doc_loaded) return 0;
+    if (!g_ctx.doc_loaded) return;
     have_sel = wp_keymap_selection(&g_ctx, &sel);
 
     /* Real per-object pixel width, converted through the SAME twips<->px
@@ -1522,7 +1425,7 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
        paint agree on this number). MUI has no equivalent of Atari's
        wind_open-time-known geometry, so the first relayout can't happen
        any earlier than the first real Draw. */
-    content_width_px = (i32)(_mright(obj) - _mleft(obj) + 1)
+    content_width_px = (i32)(area->right - area->left + 1)
                         - WP_EDITOR_LEFT_MARGIN_PX - WP_EDITOR_RIGHT_MARGIN_PX;
     if (content_width_px < WP_EDITOR_MIN_CONTENT_PX) content_width_px = WP_EDITOR_MIN_CONTENT_PX;
     content_width_twips = amiga_px_to_twips_x(content_width_px);
@@ -1537,9 +1440,9 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
         relayout_document(content_width_twips);
     }
 
-    gc.rp = _rp(obj);
-    gc.dri = _dri(obj);
-    GetAttr(MUIA_Window_Screen, g_win, (ULONG *)&gc.screen);
+    gc.rp = area->rp;
+    gc.dri = area->dri;
+    gc.screen = area->screen;
 
     /* Reserve the status bar before laying out the body, so document
        lines stop above it rather than being painted under it -- the
@@ -1548,13 +1451,13 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
        drops the bar entirely rather than handing the body a negative
        height. */
     bar_h_px = amiga_font_line_height_px(WP_AMIGA_STATUSLINE_SIZE_TWIPS);
-    if (bar_h_px > (i32)(_mbottom(obj) - _mtop(obj) + 1)) bar_h_px = 0;
-    doc_bottom = (i32)_mbottom(obj) - bar_h_px;
+    if (bar_h_px > (i32)(area->bottom - area->top + 1)) bar_h_px = 0;
+    doc_bottom = (i32)area->bottom - bar_h_px;
 
     if (g_ctx.page_view) {
-        draw_page_view(obj, &gc, doc_bottom);
-        paint_status_line_amiga(&gc, obj, bar_h_px);
-        return 0;
+        draw_page_view(area, &gc, doc_bottom);
+        paint_status_line_amiga(&gc, area, bar_h_px);
+        return;
     }
 
     {
@@ -1562,20 +1465,20 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
         plat_font *bar_font;
         plat_font_metrics bfm;
 
-        if (amiga_rulerbar(obj, &rb) &&
+        if (amiga_rulerbar(area, &rb) &&
             plat_font_open((const u8 *)"", 0, WP_AMIGA_STATUSLINE_SIZE_TWIPS, 0, &bar_font) == WP_OK) {
             plat_font_metrics_get(bar_font, &bfm);
             wp_rulerbar_paint((plat_gc *)&gc, bar_font, amiga_twips_to_px_y(bfm.ascent), &rb, &g_ctx);
             plat_font_close(bar_font);
         }
     }
-    y = amiga_doc_top(obj);
+    y = amiga_doc_top(area);
     {
         /* The page white below the ruler, as Amiga word processors show
            it, the toolbar and ruler keeping the Workbench's grey. */
         wp_rulerbar rb;
-        i32 wt = amiga_rulerbar(obj, &rb) ? rb.y + wp_rulerbar_height(&rb) + 1 : (i32)_mtop(obj);
-        if (doc_bottom > wt) (void)plat_fill_rect((plat_gc *)&gc, _mleft(obj), wt, _mright(obj) - _mleft(obj) + 1,
+        i32 wt = amiga_rulerbar(area, &rb) ? rb.y + wp_rulerbar_height(&rb) + 1 : (i32)area->top;
+        if (doc_bottom > wt) (void)plat_fill_rect((plat_gc *)&gc, area->left, wt, area->right - area->left + 1,
                                                   doc_bottom - wt + 1, 0xFF, 0xFF, 0xFF);
     }
 
@@ -1616,7 +1519,7 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
 
             for (li = 0; li < layout->line_count && walk.y <= doc_bottom; li++) {
                 wp_line *line = &layout->lines[li];
-                i32 x_px = _mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX;
+                i32 x_px = area->left + WP_EDITOR_LEFT_MARGIN_PX;
                 i32 line_origin_px;
                 i32 text_y, text_h_px;
                 i32 extra_twips;
@@ -1647,9 +1550,9 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
                     wp_border_draw_row((plat_gc *)&gc, wp_document_trow_get(&g_amiga_doc, para->trow),
                                        line->row_h_twips,
                                        (wp_bool)(pi > 0 && sec->paras[pi - 1].trow != 0 && flat > g_ctx.view.top_line + 1),
-                                       _mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX, y,
+                                       area->left + WP_EDITOR_LEFT_MARGIN_PX, y,
                                        amiga_twips_to_px_x, amiga_twips_to_px_y,
-                                       _mleft(obj), _mright(obj) + 1);
+                                       area->left, area->right + 1);
                 }
 
                 /* Indent and alignment are the layout's (wp_line.x_twips);
@@ -1660,8 +1563,8 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
                 text_y = y + amiga_twips_to_px_y(line->text_top_twips);
                 text_h_px = amiga_twips_to_px_y(line->text_height_twips);
                 if (line->page_start && line->page > 0) {
-                    wp_pageview_draw_break((plat_gc *)&gc, _mleft(obj), y,
-                                           _mright(obj) - _mleft(obj) + 1);
+                    wp_pageview_draw_break((plat_gc *)&gc, area->left, y,
+                                           area->right - area->left + 1);
                 }
                 {   /* the paragraph's border and shading, under its text */
                     wp_border_slice bs;
@@ -1669,10 +1572,10 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
                                              (wp_bool)(li == layout->line_count - 1),
                                              layout->wrap_twips, &bs)) {
                         wp_border_draw_slice((plat_gc *)&gc, &bs,
-                                             _mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX +
+                                             area->left + WP_EDITOR_LEFT_MARGIN_PX +
                                                  amiga_twips_to_px_x(line->cell_x0), y,
                                              amiga_twips_to_px_x, amiga_twips_to_px_y,
-                                             _mleft(obj), _mright(obj) + 1);
+                                             area->left, area->right + 1);
                     }
                 }
 
@@ -1832,7 +1735,7 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
                    shared verbatim with the Mac backend before T157 fixed
                    them there.
 
-                   The COLUMN was never computed -- _mleft(obj) is the
+                   The COLUMN was never computed -- area->left is the
                    object's hardcoded left edge, so while the guard picked
                    the right LINE, the caret sat at column 0 no matter
                    where the cursor actually was. It now comes from the
@@ -1892,21 +1795,21 @@ static ULONG editor_draw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     if (font != NULL) plat_font_close(font);
     wp_screen_fonts_close(&g_amiga_sfonts);
 
-    paint_status_line_amiga(&gc, obj, bar_h_px);
-    return 0;
+    paint_status_line_amiga(&gc, area, bar_h_px);
+    return;
 }
 
 /* Where (x, y) in the editor object falls in the document: on the page
    canvas in page view, else in the plain view's lines. */
-static wp_bool amiga_hit_pos(Object *obj, i32 x, i32 y, wp_pos *pos)
+static wp_bool amiga_hit_pos(const amiga_area *area, i32 x, i32 y, wp_pos *pos)
 {
     if (g_ctx.page_view) {
-        return wp_pagecanvas_hit(&g_ctx.canvas, &g_amiga_doc, x - _mleft(obj) + g_ctx.canvas.scroll_x,
-                                 y - amiga_doc_top(obj) + g_ctx.canvas.scroll_y, pos);
+        return wp_pagecanvas_hit(&g_ctx.canvas, &g_amiga_doc, x - area->left + g_ctx.canvas.scroll_x,
+                                 y - amiga_doc_top(area) + g_ctx.canvas.scroll_y, pos);
     }
     return wp_viewport_hit_test(&g_ctx.view, &g_amiga_doc, g_content_width_twips,
-                                x - (_mleft(obj) + WP_EDITOR_LEFT_MARGIN_PX),
-                                y - amiga_doc_top(obj),
+                                x - (area->left + WP_EDITOR_LEFT_MARGIN_PX),
+                                y - amiga_doc_top(area),
                                 amiga_px_to_twips_x, amiga_twips_to_px_x, pos);
 }
 
@@ -1923,21 +1826,21 @@ static wp_selection g_sel_first, g_sel_last;
    character boundary (wp_viewport_hit_test, measured the way the caret
    is painted, so click and caret agree to the pixel); with Shift held
    it extends the selection there instead. */
-static wp_bool amiga_click(Object *obj, struct IntuiMessage *imsg)
+static wp_bool amiga_click(const amiga_area *area, struct IntuiMessage *imsg)
 {
     wp_pos pos;
     i32 x = (i32)imsg->MouseX;
     i32 y = (i32)imsg->MouseY;
 
     if (!g_ctx.doc_loaded || g_help_active || g_content_width_twips <= 0) return WP_FALSE;
-    if (x < _mleft(obj) || x > _mright(obj) || y < _mtop(obj) || y > _mbottom(obj)) return WP_FALSE;
+    if (x < area->left || x > area->right || y < area->top || y > area->bottom) return WP_FALSE;
 
     /* The ruler bar: a button runs its action as the menu would, and the
        document is relaid before the redraw the caller does; a press on
        the ruler starts a drag, which the release applies. */
     {
         wp_rulerbar rb;
-        if (amiga_rulerbar(obj, &rb) && y < rb.y + wp_rulerbar_height(&rb)) {
+        if (amiga_rulerbar(area, &rb) && y < rb.y + wp_rulerbar_height(&rb)) {
             wp_rulerbar_hit hit;
             if (!wp_rulerbar_hit_test(&rb, x, y, &hit)) return WP_FALSE;
             if (hit.kind == (u8)WP_RULERBAR_BUTTON) invoke_action(hit.action);
@@ -1950,7 +1853,7 @@ static wp_bool amiga_click(Object *obj, struct IntuiMessage *imsg)
         }
     }
 
-    if (!amiga_hit_pos(obj, x, y, &pos)) return WP_FALSE;
+    if (!amiga_hit_pos(area, x, y, &pos)) return WP_FALSE;
     if (imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) {
         wp_keymap_click(&g_ctx, pos, WP_TRUE);   /* Shift+click extends (R4 5-5) */
         g_sel_dragging = WP_FALSE;
@@ -1994,13 +1897,13 @@ static wp_bool amiga_click(Object *obj, struct IntuiMessage *imsg)
 /* The button held and the pointer moved: the selection from where the
    press began to here, by the unit the press chose. WP_TRUE when it
    changed. */
-static wp_bool amiga_drag_select(Object *obj, i32 x, i32 y)
+static wp_bool amiga_drag_select(const amiga_area *area, i32 x, i32 y)
 {
     wp_pos pos;
     wp_selection s;
 
     if (!g_ctx.doc_loaded || g_help_active) return WP_FALSE;
-    if (!amiga_hit_pos(obj, x, y, &pos)) return WP_FALSE;
+    if (!amiga_hit_pos(area, x, y, &pos)) return WP_FALSE;
     if (g_sel_unit == WP_SELUNIT_CHAR) {
         s.anchor = g_sel_first.anchor;
         s.caret = pos;
@@ -2053,69 +1956,70 @@ static wp_bool amiga_kbd_chord(const struct IntuiMessage *imsg)
     return WP_FALSE;
 }
 
-static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_HandleEvent *msg)
+/* An input event for the document area (amiga_ui.h). */
+wp_bool amiga_core_input(const amiga_area *area, struct IntuiMessage *imsg)
 {
     wp_key_event ev;
     wp_bool quit;
 
-    WP_UNUSED(cl);
-    if (msg->imsg == NULL) return 0;
-    if (msg->imsg->Class == IDCMP_MOUSEMOVE && g_sel_dragging && !g_amiga_dragging) {
+    if (imsg == NULL) return WP_FALSE;
+    if (imsg->Class == IDCMP_MOUSEMOVE && g_sel_dragging && !g_amiga_dragging) {
         /* let go outside the window: no SELECTUP came, so stop here */
-        if (!(msg->imsg->Qualifier & IEQUALIFIER_LEFTBUTTON)) {
+        if (!(imsg->Qualifier & IEQUALIFIER_LEFTBUTTON)) {
             g_sel_dragging = WP_FALSE;
-            return 0;
+            return WP_FALSE;
         }
-        if (amiga_drag_select(obj, (i32)msg->imsg->MouseX, (i32)msg->imsg->MouseY)) {
-            MUI_Redraw(obj, MADF_DRAWOBJECT);
+        if (amiga_drag_select(area, (i32)imsg->MouseX, (i32)imsg->MouseY)) {
+            amiga_ui_redraw();
         }
-        return MUI_EventHandlerRC_Eat;
+        return WP_TRUE;
     }
-    if (msg->imsg->Class == IDCMP_MOUSEBUTTONS && g_sel_dragging &&
-        (msg->imsg->Code == SELECTUP || msg->imsg->Code == MENUDOWN)) {
+    if (imsg->Class == IDCMP_MOUSEBUTTONS && g_sel_dragging &&
+        (imsg->Code == SELECTUP || imsg->Code == MENUDOWN)) {
         g_sel_dragging = WP_FALSE;
-        return 0;
+        return WP_FALSE;
     }
-    if (msg->imsg->Class == IDCMP_MOUSEMOVE) {
+    if (imsg->Class == IDCMP_MOUSEMOVE) {
         wp_rulerbar rb;
-        if (!g_amiga_dragging || !amiga_rulerbar(obj, &rb)) return 0;
-        if (wp_rulerbar_drag_move(&rb, &g_amiga_drag, (i32)msg->imsg->MouseX, (i32)msg->imsg->MouseY)) {
+        if (!g_amiga_dragging || !amiga_rulerbar(area, &rb)) return WP_FALSE;
+        if (wp_rulerbar_drag_move(&rb, &g_amiga_drag, (i32)imsg->MouseX, (i32)imsg->MouseY)) {
             g_amiga_drag_paint = WP_TRUE;
-            MUI_Redraw(obj, MADF_DRAWUPDATE);
+            amiga_ui_redraw_ruler();
         }
-        return MUI_EventHandlerRC_Eat;
+        return WP_TRUE;
     }
-    if (msg->imsg->Class == IDCMP_MOUSEBUTTONS && g_amiga_dragging &&
-        (msg->imsg->Code == SELECTUP || msg->imsg->Code == MENUDOWN)) {
+    if (imsg->Class == IDCMP_MOUSEBUTTONS && g_amiga_dragging &&
+        (imsg->Code == SELECTUP || imsg->Code == MENUDOWN)) {
         g_amiga_dragging = WP_FALSE;
-        if (msg->imsg->Code == SELECTUP) (void)wp_rulerbar_drag_end(&g_ctx, &g_amiga_drag);
+        if (imsg->Code == SELECTUP) (void)wp_rulerbar_drag_end(&g_ctx, &g_amiga_drag);
         amiga_relayout_after_edit();
-        MUI_Redraw(obj, MADF_DRAWOBJECT);
-        return MUI_EventHandlerRC_Eat;
+        amiga_ui_redraw();
+        return WP_TRUE;
     }
-    if (msg->imsg->Class == IDCMP_MOUSEBUTTONS) {
-        if (msg->imsg->Code == SELECTDOWN && amiga_click(obj, msg->imsg)) {
-            MUI_Redraw(obj, MADF_DRAWOBJECT);
-            return MUI_EventHandlerRC_Eat;
+    if (imsg->Class == IDCMP_MOUSEBUTTONS) {
+        if (imsg->Code == SELECTDOWN && amiga_click(area, imsg)) {
+            amiga_ui_redraw();
+            return WP_TRUE;
         }
-        return 0;
+        return WP_FALSE;
     }
-    if (msg->imsg->Class != IDCMP_RAWKEY) return 0;
+    if (imsg->Class != IDCMP_RAWKEY) return WP_FALSE;
 
-    if (amiga_kbd_chord(msg->imsg)) {
-        MUI_Redraw(obj, MADF_DRAWOBJECT);
-        return MUI_EventHandlerRC_Eat;
+    if (amiga_kbd_chord(imsg)) {
+        amiga_ui_redraw();
+        return WP_TRUE;
     }
-    translate_rawkey(msg->imsg, &ev);
+    translate_rawkey(imsg, &ev);
     quit = amiga_dispatch_key(ev);
     amiga_relayout_after_edit();
-    MUI_Redraw(obj, MADF_DRAWOBJECT);
+    amiga_ui_redraw();
     amiga_update_bars();   /* where the key's paint left the view */
     if (quit) {
-        DoMethod(_app(obj), MUIM_Application_ReturnID, (LONG)MUIV_Application_ReturnID_Quit);
+        amiga_ui_quit();
     }
 
-    /* Real, empirically-found bug (M9 Phase 6): returning a plain 0 here
+    /* Real, empirically-found bug (M9 Phase 6), from when this was the MUI
+       class's own handler: returning a plain 0 here
        means "this event was not consumed" (MUI's own documented
        MUIM_HandleEvent contract, libraries/mui.h's own comment on
        MUI_EventHandlerRC_Eat -- "stop MUI from calling other
@@ -2133,78 +2037,17 @@ static ULONG editor_handleevent(struct IClass *cl, Object *obj, struct MUIP_Hand
        raw key this app receives is meant to be fully handled by it, so
        this always eats the event now, never falling through to
        whatever default handling caused the spurious close. */
-    return MUI_EventHandlerRC_Eat;
+    return WP_TRUE;
 }
 
-static WP_DISPATCHER(wp_editor_dispatch)
-{
-    switch (msg->MethodID) {
-    case OM_NEW:           return editor_new(cl, obj, (struct opSet *)msg);
-    case MUIM_Setup:       return editor_setup(cl, obj, msg);
-    case MUIM_Cleanup:     return editor_cleanup(cl, obj, msg);
-    case MUIM_AskMinMax:   return editor_askminmax(cl, obj, (struct MUIP_AskMinMax *)msg);
-    case MUIM_Draw:        return editor_draw(cl, obj, (struct MUIP_Draw *)msg);
-    case MUIM_HandleEvent: return editor_handleevent(cl, obj, (struct MUIP_HandleEvent *)msg);
-    default: break;
-    }
-    return DoSuperMethodA(cl, obj, msg);
-}
 
-/* -- Menu construction: folds g_wp_actions[] grouped by .group over a
-   Menustrip/Menu/Menuitem hierarchy, per the M9 plan's architecture
-   table and actions.h's own anticipated design. Children are attached
-   dynamically via OM_ADDMEMBER (doc/MUI_Group.doc's documented "add/
-   remove children at will" mechanism), since the action count per group
-   isn't known at compile time as a literal nested tag list. Each item's
-   MUIA_Menuitem_Trigger is wired to MUIM_Application_ReturnID with a
-   per-action numeric ID (WP_RETURNID_ACTION_BASE + id) -- the SAME
-   verified real pattern doc/MUI_Application.doc's own
-   MUIA_Application_Iconified example uses for custom notification IDs,
-   checked against in the main loop below. */
 
-#define WP_RETURNID_ACTION_BASE 1000
-
-/* The scroll bars beside and below the editor, MUI Scrollbars: moving
-   one (its arrows, its knob, the space either side) notifies the
-   application with one of these IDs and the main loop scrolls the view
-   to the bar's MUIA_Prop_First. The vertical bar counts display lines
-   in the normal view and canvas pixels in page view; the horizontal one
-   canvas pixels in page view, and is full in the normal view, whose
-   lines wrap to the window. After every pass the loop sets the bars to
-   where the view is (amiga_update_bars) WITHOUT notification, or
-   following the caret would read as a scroll by hand. The key handler
-   sets them too, after its paint: set only from the loop, a key's bar
-   lagged one keystroke behind. Each follows the caret first, as the
-   paint does (the layouts are current: amiga_relayout_after_edit), so
-   whichever runs first, the other finds nothing to move. Draw itself
-   sets nothing outside its own object. */
-#define WP_RETURNID_VBAR 900
-#define WP_RETURNID_HBAR 901
-
-static Object *g_vbar, *g_hbar;
-static LONG    g_vbar_set[4] = { -1, -1, -1, -1 };   /* entries, visible, first, delta */
-static LONG    g_hbar_set[4] = { -1, -1, -1, -1 };
-
-static void amiga_set_bar(Object *bar, LONG *was, LONG entries, LONG visible, LONG first, LONG delta)
-{
-    if (bar == NULL) return;
-    if (visible < 1) visible = 1;
-    if (entries < visible) entries = visible;
-    if (first > entries - visible) first = entries - visible;
-    if (first < 0) first = 0;
-    if (delta < 1) delta = 1;
-    if (was[0] == entries && was[1] == visible && was[2] == first && was[3] == delta) return;
-    SetAttrs(bar, MUIA_NoNotify, TRUE,
-             MUIA_Prop_Entries, entries, MUIA_Prop_Visible, visible,
-             MUIA_Prop_First, first, MUIA_Prop_DeltaFactor, delta, TAG_DONE);
-    was[0] = entries; was[1] = visible; was[2] = first; was[3] = delta;
-}
 
 static void amiga_update_bars(void)
 {
     if (!g_ctx.doc_loaded || g_help_active) {
-        amiga_set_bar(g_vbar, g_vbar_set, 1, 1, 0, 1);
-        amiga_set_bar(g_hbar, g_hbar_set, 1, 1, 0, 1);
+        amiga_ui_set_bar(WP_TRUE, 1, 1, 0, 1);
+        amiga_ui_set_bar(WP_FALSE, 1, 1, 0, 1);
     } else if (g_ctx.page_view) {
         wp_pagecanvas *c = &g_ctx.canvas;
         LONG line = (LONG)amiga_font_line_height_px(WP_AMIGA_STATUSLINE_SIZE_TWIPS);
@@ -2212,30 +2055,27 @@ static void amiga_update_bars(void)
             (void)wp_pagecanvas_update(c, &g_amiga_doc, c->view_w, c->view_h);
             if (!g_ctx.view.manual) (void)wp_pagecanvas_follow(c, &g_amiga_doc, wp_keymap_cursor(&g_ctx));
         }
-        amiga_set_bar(g_vbar, g_vbar_set, c->canvas_h, c->view_h, c->scroll_y, line);
-        amiga_set_bar(g_hbar, g_hbar_set, c->canvas_w, c->view_w, c->scroll_x, line);
+        amiga_ui_set_bar(WP_TRUE, c->canvas_h, c->view_h, c->scroll_y, line);
+        amiga_ui_set_bar(WP_FALSE, c->canvas_w, c->view_w, c->scroll_x, line);
     } else {
         LONG page;
         if (g_ctx.view.view_h_px > 0) wp_viewport_follow_cursor(&g_ctx.view, &g_amiga_doc, wp_keymap_cursor(&g_ctx));
         page = (LONG)wp_viewport_page_lines(&g_ctx.view, &g_amiga_doc);
-        amiga_set_bar(g_vbar, g_vbar_set, (LONG)wp_viewport_max_top(&g_ctx.view, &g_amiga_doc) + page,
+        amiga_ui_set_bar(WP_TRUE, (LONG)wp_viewport_max_top(&g_ctx.view, &g_amiga_doc) + page,
                       page, (LONG)g_ctx.view.top_line, 1);
-        amiga_set_bar(g_hbar, g_hbar_set, 1, 1, 0, 1);
+        amiga_ui_set_bar(WP_FALSE, 1, 1, 0, 1);
     }
 }
 
 /* A bar moved by hand: the view goes where it says, and stays there
    until the next keystroke (viewport.h). WP_FALSE when it is already
    there -- the notification of a set this loop made itself. */
-static wp_bool amiga_bar_moved(Object *bar)
+wp_bool amiga_core_bar_moved(wp_bool vertical, LONG first)
 {
-    LONG first = 0;
-
-    if (bar == NULL || !g_ctx.doc_loaded || g_help_active) return WP_FALSE;
-    get(bar, MUIA_Prop_First, &first);
+    if (!g_ctx.doc_loaded || g_help_active) return WP_FALSE;
     if (g_ctx.page_view) {
         wp_pagecanvas *c = &g_ctx.canvas;
-        if (bar == g_vbar) {
+        if (vertical) {
             if (first == c->scroll_y) return WP_FALSE;
             wp_pagecanvas_scroll_to(c, c->scroll_x, (i32)first);
         } else {
@@ -2245,12 +2085,20 @@ static wp_bool amiga_bar_moved(Object *bar)
         g_ctx.view.manual = WP_TRUE;
         return WP_TRUE;
     }
-    if (bar != g_vbar || (u32)first == g_ctx.view.top_line) return WP_FALSE;
+    if (!vertical || (u32)first == g_ctx.view.top_line) return WP_FALSE;
     wp_viewport_scroll_to(&g_ctx.view, &g_amiga_doc, (u32)first);
     return WP_TRUE;
 }
 
-static const char *group_title(wp_menu_group group)
+wp_menu_group amiga_menu_group(u32 index)
+{
+    static const wp_menu_group groups[AMIGA_MENU_GROUP_COUNT] = {
+        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+    };
+    return groups[index < AMIGA_MENU_GROUP_COUNT ? index : 0];
+}
+
+const char *amiga_menu_group_title(wp_menu_group group)
 {
     switch (group) {
     case WP_MENU_FILE:   return "Project";
@@ -2263,7 +2111,7 @@ static const char *group_title(wp_menu_group group)
     }
 }
 
-/* MUI does not copy the strings handed to it. MUIA_Menuitem_Shortcut is
+/* The toolkit may keep the strings handed to it; MUI does not copy them. MUIA_Menuitem_Shortcut is
    an [I..] attribute and MUI_Menuitem.doc is explicit that the buffer
    "must remain valid throughout the object's life time"
    (MUIA_Menuitem_CopyStrings defaults to FALSE). The menustrip is only
@@ -2281,12 +2129,12 @@ static const char *group_title(wp_menu_group group)
 static char g_menu_shortcut[WP_ACT_COUNT][2];
 
 /* Fills this action's own slot and returns the pointer MUI will hold, or
-   NULL for "no accelerator". Factored out of build_menustrip purely so
+   NULL for "no accelerator". Factored out of ui_mui.c's build_menustrip purely so
    wp_amiga_menu_selfcheck below can exercise the exact same code path
    and check the exact property that broke: that the returned pointer
    is process-lifetime storage unique to this action, not a shared
    (and, before the fix, already-dead) buffer. */
-static const char *menu_shortcut_for(const wp_action *act)
+const char *amiga_menu_shortcut(const wp_action *act)
 {
     char *slot = g_menu_shortcut[act->id];
     u8 letter;
@@ -2350,70 +2198,11 @@ static void amiga_ci_write_alive(void)
     plat_file_close(f);
 }
 
-static Object *build_menustrip(void)
-{
-    static const wp_menu_group groups[] = {
-        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
-    };
-    Object *strip;
-    u32 gi, ai;
 
-    strip = MenustripObject, End;
-    if (strip == NULL) return NULL;
-
-    for (gi = 0; gi < (u32)(sizeof(groups) / sizeof(groups[0])); gi++) {
-        Object *menu;
-        wp_bool any = WP_FALSE;
-
-        menu = MenuObjectT((CONST_STRPTR)group_title(groups[gi])), End;
-        if (menu == NULL) continue;
-
-        for (ai = 0; ai < (u32)WP_ACT_COUNT; ai++) {
-            const wp_action *act = wp_action_menu_order(ai);
-            Object *item;
-            const char *shortcut;
-
-            if (act->group != groups[gi]) continue;
-
-            /* Shared rule via a shared helper, not a local copy: this
-               used to reduce to shortcut_ascii + 0x40 applied
-               unconditionally, right for 0x01..0x1A ('A'..'Z') but
-               turning WP_ACT_FORMAT_SIZE's 0x1D into ']'. Mac had its
-               own separate copy of the same decision and got it wrong
-               differently (never derived an accelerator at all), so both
-               now call platform/common/menucheck.h's one function. */
-            shortcut = menu_shortcut_for(act);
-
-            item = MenuitemObject,
-                MUIA_Menuitem_Title, (IPTR)act->label_utf8,
-                MUIA_Menuitem_Shortcut, (IPTR)shortcut,
-                End;
-            if (item == NULL) continue;
-
-            DoMethod(item, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
-                     MUIV_Notify_Application, 2, MUIM_Application_ReturnID,
-                     (LONG)(WP_RETURNID_ACTION_BASE + act->id));
-            DoMethod(menu, OM_ADDMEMBER, item);
-            any = WP_TRUE;
-        }
-
-        if (any) {
-            DoMethod(strip, OM_ADDMEMBER, menu);
-        } else {
-            MUI_DisposeObject(menu);
-        }
-    }
-
-    return strip;
-}
-
-/* -- plat_dialog_choice (platform.h): dialog_amiga.c's real content
-   lives here rather than a separate file, since it needs direct access
-   to the Application/Window objects app_shell.c already owns (g_app/
-   g_win) -- MUI_Request's multi-gadget form ("Yes|No|Cancel"-style,
-   documented in doc/muimaster.doc's MUI_Request entry) is a real,
-   existing primitive for exactly this "choose one of N" shape, no new
-   dialog class needed. Gadget-index-to-out_index mapping (whether the
+/* -- plat_dialog_choice (platform.h): one requester with a gadget per
+   option ("Yes|No|Cancel"-style), through amiga_ui_request -- MUI_Request
+   under MUI, documented in doc/muimaster.doc; EasyRequest has the same
+   shape and numbering. No dialog class needed. Gadget-index-to-out_index mapping (whether the
    FIRST listed option returns 1 or the LAST does) is verified on-target
    under amiberry -- see docs/amiga-platform.md. */
 wp_status plat_dialog_choice(plat_window *parent,
@@ -2453,7 +2242,7 @@ wp_status plat_dialog_choice(plat_window *parent,
         memcpy(gadgets + pos, option_labels_utf8[i], n);
         pos += n;
     }
-    /* MUI_Request numbers its gadgets 1, 2, ... from the left and gives the
+    /* MUI_Request (and EasyRequest) numbers its gadgets 1, 2, ... from the left and gives the
        RIGHTMOST 0, its cancel answer -- so a choice needs a Cancel of its
        own on the right, or its last option can never be picked: Page
        Setup's "Margins..." read as a cancel, and a mouse user had no way
@@ -2468,15 +2257,13 @@ wp_status plat_dialog_choice(plat_window *parent,
        Amiga requester has it. It used to be the window title over an empty
        body, which MUI drew as a requester a few pixels wide with nothing in
        it -- every message RetroWP showed on the Amiga, seen on a MiSTer
-       Minimig. The body is a format string, so a '%' is doubled. */
+       Minimig. */
     for (i = 0, pos = 0; i < title_len && pos < sizeof(body) - 2; i++) {
-        if (title_utf8[i] == '%') body[pos++] = '%';
         body[pos++] = (char)title_utf8[i];
     }
     body[pos] = '\0';
 
-    result = MUI_Request(g_app, g_win, 0, (CONST_STRPTR)WP_APP_NAME,
-                          (CONST_STRPTR)gadgets, (CONST_STRPTR)body);
+    result = amiga_ui_request(WP_APP_NAME, gadgets, body);
     if (result <= 0) {
         if (out_cancelled) *out_cancelled = WP_TRUE;
         return WP_OK;
@@ -2489,126 +2276,6 @@ wp_status plat_dialog_choice(plat_window *parent,
     return WP_OK;
 }
 
-/* -- plat_dialog_form (platform.h): a MUI window ----------------------
-   The fields in a two-column group -- a label, then a String gadget for
-   text or a Cycle gadget for a choice, MUI's own -- with OK and Cancel
-   under them, run modally: the main window asleep while it is up, the
-   loop asking only for this window's two answers (its close gadget is
-   Cancel). Built fresh each time and disposed after, as MUI_Request is. */
-#define WP_RETURNID_FORM_OK     902
-#define WP_RETURNID_FORM_CANCEL 903
-#define WP_FORM_MAX_OPTIONS     16
-
-wp_status plat_dialog_form(plat_window *parent,
-                            const u8 *title_utf8, u32 title_len,
-                            plat_form_field *fields, u32 count,
-                            wp_bool *out_cancelled)
-{
-    static char title[64];
-    static STRPTR entries[PLAT_FORM_MAX_FIELDS][WP_FORM_MAX_OPTIONS + 1];
-    Object *gadget[PLAT_FORM_MAX_FIELDS];
-    Object *win, *col, *ok, *cancel;
-    ULONG sigs = 0;
-    LONG id = 0;
-    u32 i, k, n;
-
-    WP_UNUSED(parent);
-    if (count == 0 || count > PLAT_FORM_MAX_FIELDS || fields == NULL) return WP_RANGE;
-    n = title_len < sizeof(title) - 1 ? title_len : (u32)sizeof(title) - 1;
-    memcpy(title, title_utf8, n);
-    title[n] = '\0';
-
-    col = ColGroup(2), End;
-    if (col == NULL) return WP_NOMEM;
-    for (i = 0; i < count; i++) {
-        const char *l = fields[i].label != NULL ? fields[i].label : "";
-        DoMethod(col, OM_ADDMEMBER, Label2(l));
-        if (fields[i].kind == PLAT_FORM_CHOICE) {
-            u32 m = fields[i].option_count < WP_FORM_MAX_OPTIONS ? fields[i].option_count : WP_FORM_MAX_OPTIONS;
-            for (k = 0; k < m; k++) entries[i][k] = (STRPTR)fields[i].options[k];
-            entries[i][m] = NULL;
-            gadget[i] = CycleObject,
-                MUIA_Cycle_Entries, (IPTR)entries[i],
-                MUIA_Cycle_Active,  (IPTR)(fields[i].index < m ? fields[i].index : 0),
-            End;
-        } else {
-            gadget[i] = StringObject,
-                StringFrame,
-                MUIA_String_MaxLen,   (IPTR)(PLAT_FORM_TEXT_MAX + 1),
-                MUIA_String_Contents, (IPTR)(fields[i].text != NULL ? fields[i].text : ""),
-            End;
-        }
-        if (gadget[i] == NULL) {
-            MUI_DisposeObject(col);
-            return WP_NOMEM;
-        }
-        DoMethod(col, OM_ADDMEMBER, gadget[i]);
-    }
-    win = WindowObject,
-        MUIA_Window_Title, (IPTR)title,
-        MUIA_Window_ID,    MAKE_ID('R','W','P','S'),
-        WindowContents, VGroup,
-            Child, col,
-            Child, HGroup,
-                Child, ok = SimpleButton("_OK"),
-                Child, HSpace(0),
-                Child, cancel = SimpleButton("_Cancel"),
-            End,
-        End,
-    End;
-    if (win == NULL) return WP_NOMEM;           /* MUI disposed the children */
-
-    DoMethod(g_app, OM_ADDMEMBER, win);
-    DoMethod(ok, MUIM_Notify, MUIA_Pressed, FALSE, g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_FORM_OK);
-    DoMethod(cancel, MUIM_Notify, MUIA_Pressed, FALSE, g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_FORM_CANCEL);
-    DoMethod(win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_FORM_CANCEL);
-    for (i = 0; i < count; i++) {                /* Return in a text field is OK */
-        if (fields[i].kind == PLAT_FORM_TEXT) {
-            DoMethod(gadget[i], MUIM_Notify, MUIA_String_Acknowledge, MUIV_EveryTime,
-                     g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_FORM_OK);
-        }
-    }
-    set(g_win, MUIA_Window_Sleep, TRUE);
-    set(win, MUIA_Window_Open, TRUE);
-    for (i = 0; i < count; i++) {
-        if (fields[i].kind == PLAT_FORM_TEXT) {
-            set(win, MUIA_Window_ActiveObject, (IPTR)gadget[i]);
-            break;
-        }
-    }
-
-    for (;;) {
-        id = (LONG)DoMethod(g_app, MUIM_Application_NewInput, &sigs);
-        if (id == WP_RETURNID_FORM_OK || id == WP_RETURNID_FORM_CANCEL) break;
-        if (sigs) sigs = Wait(sigs);
-    }
-
-    if (id == WP_RETURNID_FORM_OK) {
-        for (i = 0; i < count; i++) {
-            IPTR v = 0;
-            if (fields[i].kind == PLAT_FORM_CHOICE) {
-                get(gadget[i], MUIA_Cycle_Active, &v);
-                if ((u32)v < fields[i].option_count) fields[i].index = (u32)v;
-            } else if (fields[i].text != NULL && fields[i].text_cap > 0) {
-                const char *t;
-                get(gadget[i], MUIA_String_Contents, &v);
-                t = (const char *)v;
-                if (t == NULL) t = "";
-                n = (u32)strlen(t);
-                if (n > PLAT_FORM_TEXT_MAX) n = PLAT_FORM_TEXT_MAX;
-                if (n > fields[i].text_cap - 1) n = fields[i].text_cap - 1;
-                memcpy(fields[i].text, t, n);
-                fields[i].text[n] = '\0';
-            }
-        }
-    }
-    set(win, MUIA_Window_Open, FALSE);
-    DoMethod(g_app, OM_REMMEMBER, win);
-    MUI_DisposeObject(win);
-    set(g_win, MUIA_Window_Sleep, FALSE);
-    *out_cancelled = (wp_bool)(id != WP_RETURNID_FORM_OK);
-    return WP_OK;
-}
 
 /* -- Application/Window construction + event loop -------------------- */
 
@@ -2686,13 +2353,14 @@ static void amiga_alarm_close(void)
     g_as_port = NULL;
 }
 
-void app_shell_run(void)
+/* The start (amiga_ui.h): the libraries the word processor needs, the
+   configuration, the sample document or the one named on the command line.
+   The toolkit's own library is the toolkit's (amiga_ui_open_library). */
+wp_bool amiga_core_start(void)
 {
-    Object *menustrip;
-    ULONG open;
     wp_config cfg;
 
-    if (!open_libraries()) { close_libraries(); return; }
+    if (!open_libraries()) { close_libraries(); return WP_FALSE; }
 
     /* M10: read once at startup, fixed for the process lifetime. With no
        keymap= line the Amiga starts in Final Writer's keys, its own
@@ -2736,7 +2404,7 @@ void app_shell_run(void)
        the Printer preferences turn them into the chosen printer's. No
        choice in RetroWP: Workbench made it. */
     g_ctx.printer_driver = WP_PRN_AMIGA;
-    g_ctx.view.line_px = amiga_twips_to_px_y; /* the conversion editor_draw advances y with */
+    g_ctx.view.line_px = amiga_twips_to_px_y; /* the conversion amiga_core_paint advances y with */
     load_sample_document();
     if (g_start_file != NULL && g_start_file[0] != '\0') {
         wp_image_sink sink;   /* its pictures to the cache, as File > Open does */
@@ -2745,198 +2413,111 @@ void app_shell_run(void)
     }
 
     /* The help manual is parsed when Help opens (help_doc_ensure). */
+    return WP_TRUE;
+}
 
-    g_editor_class = MUI_CreateCustomClass(NULL, MUIC_Area, NULL,
-                                            sizeof(struct wp_editor_data),
-                                            (APTR)wp_editor_dispatch);
-    if (g_editor_class == NULL) { close_libraries(); return; }
+/* The window is open (amiga_ui.h). Open means the toolkit has already
+   laid out and painted the document area -- the whole startup path CI
+   needs to attest. See amiga_ci_mode's own comment. */
+void amiga_core_opened(void)
+{
+    if (amiga_ci_mode()) amiga_ci_write_alive();
 
-    /* Built before the Application exists (build_menustrip's per-item
-       notification targets MUIV_Notify_Application, not a literal g_app
-       pointer, so this ordering is safe) and passed in the INITIAL tag
-       list below, not via a later set() -- MUIA_Application_Menustrip
-       is documented [ISG], but empirically a post-creation SetAttrs on
-       an already-open window did not make the menu strip populate
-       (verified under amiberry, see docs/amiga-platform.md). */
-    menustrip = build_menustrip();
+    /* The last run ended with work unsaved -- a crash, a reset
+       (recovery.h): offer it now the window is up. Recovering wins
+       over a file named on the command line, which has already
+       loaded; Use saved reopens the file the changes were to. */
+    {
+        wp_image_sink sink;
+        char saved[WP_APP_PATH_MAX];
+        wp_recovery_answer ans;
 
-    g_app = ApplicationObject,
-        MUIA_Application_Title,       (IPTR)WP_APP_NAME,
-        MUIA_Application_Version,     (IPTR)"$VER: " WP_APP_NAME " 0.9 (M9)",
-        MUIA_Application_Copyright,   (IPTR)WP_APP_NAME " contributors",
-        MUIA_Application_Author,      (IPTR)WP_APP_NAME " contributors",
-        MUIA_Application_Description, (IPTR)"Portable word processor -- Amiga/MUI backend",
-        MUIA_Application_Base,        (IPTR)"RETROWP",
-        MUIA_Application_Menustrip,   (IPTR)menustrip,
-
-        SubWindow, g_win = WindowObject,
-            MUIA_Window_Title, (IPTR)WP_APP_NAME,
-            MUIA_Window_ID,    MAKE_ID('R','W','P','1'),
-            /* Real, empirically-found bug (M9 Phase 6, see
-               editor_handleevent's own comment for how this was
-               isolated): MUI's GLOBAL keyboard-hotkey system
-               (independent of any per-object IDCMP_RAWKEY event
-               handler -- see libraries/mui.h's own MUIKEY_ enum and
-               the MUIA_Window_DisableKeys attribute) binds
-               MUIKEY_WINDOW_CLOSE to Escape by default, closing the
-               whole window before vi-mode ever gets a chance to treat
-               Escape as "return to Normal mode". Disabled here -- and
-               ONLY here, not the other MUIKEYF_ bits (Cut/Copy/Paste/
-               Undo/Redo etc, which don't apply to this app's own
-               custom Area class anyway, since it isn't a MUI text/
-               string gadget) -- so Escape reaches this app's own
-               dispatch instead. */
-            MUIA_Window_DisableKeys, (IPTR)MUIKEYF_WINDOW_CLOSE,
-            WindowContents, VGroup,
-                MUIA_Group_Spacing, 0,
-                Child, HGroup,
-                    MUIA_Group_Spacing, 0,
-                    Child, g_editor = NewObject(g_editor_class->mcc_Class, NULL, TAG_DONE),
-                    Child, g_vbar = ScrollbarObject, End,
-                End,
-                Child, g_hbar = ScrollbarObject, MUIA_Group_Horiz, TRUE, End,
-            End,
-        End,
-    End;
-
-    if (g_app == NULL) {
-        MUI_DeleteCustomClass(g_editor_class);
-        close_libraries();
-        return;
-    }
-
-    /* The close gadget is File > Quit by another name: it goes through
-       the same action, so it asks about unsaved changes first. It used
-       to return MUIV_Application_ReturnID_Quit and leave at once. */
-    DoMethod(g_win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE,
-             g_app, 2, MUIM_Application_ReturnID,
-             (LONG)(WP_RETURNID_ACTION_BASE + WP_ACT_FILE_QUIT));
-
-    DoMethod(g_vbar, MUIM_Notify, MUIA_Prop_First, MUIV_EveryTime,
-             g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_VBAR);
-    DoMethod(g_hbar, MUIM_Notify, MUIA_Prop_First, MUIV_EveryTime,
-             g_app, 2, MUIM_Application_ReturnID, (LONG)WP_RETURNID_HBAR);
-
-    set(g_win, MUIA_Window_Open, TRUE);
-    get(g_win, MUIA_Window_Open, &open);
-
-    if (open) {
-        ULONG sigs = 0;
-        LONG id;
-
-        /* Window open means MUI has already run Setup/AskMinMax/Draw on
-           this app's custom class -- the whole startup path CI needs to
-           attest. See amiga_ci_mode's own comment. */
-        if (amiga_ci_mode()) amiga_ci_write_alive();
-
-        /* The last run ended with work unsaved -- a crash, a reset
-           (recovery.h): offer it now the window is up. Recovering wins
-           over a file named on the command line, which has already
-           loaded; Use saved reopens the file the changes were to. */
-        {
-            wp_image_sink sink;
-            char saved[WP_APP_PATH_MAX];
-            wp_recovery_answer ans;
-
-            wp_image_cache_sink(&sink, amiga_format_image_cache_path, &g_amiga_image_cache_counter);
-            ans = wp_recovery_offer(&g_ctx, &sink, saved, (u32)sizeof(saved));
-            if (ans == WP_RECOVERY_USE_SAVED && saved[0] != '\0' &&
-                (g_start_file == NULL || g_start_file[0] == '\0')) {
-                (void)wp_action_load_file(&g_ctx, saved, &sink);
-            }
-            if (ans != WP_RECOVERY_NONE) {
-                amiga_relayout_after_edit();
-                MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-            }
+        wp_image_cache_sink(&sink, amiga_format_image_cache_path, &g_amiga_image_cache_counter);
+        ans = wp_recovery_offer(&g_ctx, &sink, saved, (u32)sizeof(saved));
+        if (ans == WP_RECOVERY_USE_SAVED && saved[0] != '\0' &&
+            (g_start_file == NULL || g_start_file[0] == '\0')) {
+            (void)wp_action_load_file(&g_ctx, saved, &sink);
         }
-        amiga_alarm_open();
-
-        for (;;) {
-            id = (LONG)DoMethod(g_app, MUIM_Application_NewInput, &sigs);
-            /* ReturnID_Quit comes from this program's own key path once
-               the writer has answered (quit_requested set), but also from
-               outside it: ARexx QUIT on the RETROWP port and Commodities
-               Exchange's Remove both send it, and used to end RetroWP
-               without the unsaved-changes question. They ask now. */
-            if (id == (LONG)MUIV_Application_ReturnID_Quit) {
-                if (!g_ctx.quit_requested) wp_action_request_quit(&g_ctx);
-                if (g_ctx.quit_requested) break;
-                MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-                continue;
-            }
-            if ((id == WP_RETURNID_VBAR && amiga_bar_moved(g_vbar)) ||
-                (id == WP_RETURNID_HBAR && amiga_bar_moved(g_hbar))) {
-                MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-            }
-            if (id >= WP_RETURNID_ACTION_BASE && id < WP_RETURNID_ACTION_BASE + WP_ACT_COUNT) {
-                wp_action_id act_id = (wp_action_id)(id - WP_RETURNID_ACTION_BASE);
-
-                /* The keyboard path hard-routes every key to the help
-                   pager while it is open (see amiga_dispatch_key), but
-                   this path never checked, so picking Bold/Size/Cut from
-                   the menu while the help viewer was showing mutated the
-                   document invisibly behind it. Quit still has to work,
-                   or help becomes a trap with no menu way out. */
-                if (g_help_active && act_id != WP_ACT_FILE_QUIT) {
-                    /* swallowed on purpose while help is up */
-                } else {
-                    /* Was an inline copy of invoke_action()'s own
-                       handler-or-backend branch. Two copies of one
-                       policy means anything added to invoke_action --
-                       an Atari-style sync_format_check, say -- would
-                       silently not apply to menu picks. Call it. */
-                    invoke_action(act_id);
-                    /* Same reason the keyboard path calls this: Cut,
-                       Paste and Alignment all mutate the document, and
-                       Draw is not allowed to relayout on this backend.
-                       See amiga_relayout_after_edit. */
-                    amiga_relayout_after_edit();
-                    MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-                    if (g_ctx.quit_requested) break;
-                }
-            }
-            /* After the input and its redraw, never inside Draw
-               (pageview.h): a relayout that ran out of memory says so
-               once rather than leaving the page blank. */
-            if (wp_pageview_short_news()) {
-                wp_action_tell(&g_ctx, WP_PAGEVIEW_SHORT_MSG);
-                MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-            }
-            amiga_update_bars();   /* where this pass's paints left the view */
-            /* Typing flips the unsaved flag without a menu pick, so the
-               title's '*' is checked after every input (T21.1); MUI is
-               only told when the title changed. */
-            amiga_show_document_name();
-            /* Autosave looks after every input, and sets the alarm for
-               when it next wants to (autosave.h). */
-            {
-                wp_image_source src;
-                BOOL told = g_ctx.autosave.told;
-
-                amiga_alarm_reap();
-                wp_image_cache_source(&src, &g_amiga_doc);
-                amiga_alarm_set(wp_autosave_poll(&g_ctx, &src));
-                if (g_ctx.autosave.told && !told) MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-            }
-            if (sigs) {
-                sigs = Wait(sigs | SIGBREAKF_CTRL_C | amiga_alarm_signal());
-                sigs &= ~amiga_alarm_signal();   /* ours, not MUI's */
-                if (sigs & SIGBREAKF_CTRL_C) {
-                    /* Ctrl-C or BREAK from the Shell: a way out like the
-                       close gadget, so it asks too. */
-                    sigs &= ~SIGBREAKF_CTRL_C;
-                    wp_action_request_quit(&g_ctx);
-                    if (g_ctx.quit_requested) break;
-                    MUI_Redraw(g_editor, MADF_DRAWOBJECT);
-                }
-            }
+        if (ans != WP_RECOVERY_NONE) {
+            amiga_relayout_after_edit();
+            amiga_ui_redraw();
         }
-        set(g_win, MUIA_Window_Open, FALSE);
     }
+    amiga_alarm_open();
+}
 
+/* A menu item picked (amiga_ui.h). */
+wp_bool amiga_core_menu(wp_action_id act_id)
+{
+    /* The keyboard path hard-routes every key to the help
+       pager while it is open (see amiga_dispatch_key), but
+       this path never checked, so picking Bold/Size/Cut from
+       the menu while the help viewer was showing mutated the
+       document invisibly behind it. Quit still has to work,
+       or help becomes a trap with no menu way out. */
+    if (g_help_active && act_id != WP_ACT_FILE_QUIT) {
+        /* swallowed on purpose while help is up */
+    } else {
+        /* Was an inline copy of invoke_action()'s own
+           handler-or-backend branch. Two copies of one
+           policy means anything added to invoke_action --
+           an Atari-style sync_format_check, say -- would
+           silently not apply to menu picks. Call it. */
+        invoke_action(act_id);
+        /* Same reason the keyboard path calls this: Cut,
+           Paste and Alignment all mutate the document, and
+           Draw is not allowed to relayout on this backend.
+           See amiga_relayout_after_edit. */
+        amiga_relayout_after_edit();
+        amiga_ui_redraw();
+    }
+    return g_ctx.quit_requested;
+}
+
+/* A way out from outside the program (amiga_ui.h). */
+wp_bool amiga_core_quit(void)
+{
+    if (!g_ctx.quit_requested) wp_action_request_quit(&g_ctx);
+    return g_ctx.quit_requested;
+}
+
+/* After every pass of the main loop (amiga_ui.h). */
+void amiga_core_idle(void)
+{
+    /* After the input and its redraw, never inside Draw
+       (pageview.h): a relayout that ran out of memory says so
+       once rather than leaving the page blank. */
+    if (wp_pageview_short_news()) {
+        wp_action_tell(&g_ctx, WP_PAGEVIEW_SHORT_MSG);
+        amiga_ui_redraw();
+    }
+    amiga_update_bars();   /* where this pass's paints left the view */
+    /* Typing flips the unsaved flag without a menu pick, so the
+       title's '*' is checked after every input (T21.1); MUI is
+       only told when the title changed. */
+    amiga_show_document_name();
+    /* Autosave looks after every input, and sets the alarm for
+       when it next wants to (autosave.h). */
+    {
+        wp_image_source src;
+        BOOL told = g_ctx.autosave.told;
+
+        amiga_alarm_reap();
+        wp_image_cache_source(&src, &g_amiga_doc);
+        amiga_alarm_set(wp_autosave_poll(&g_ctx, &src));
+        if (g_ctx.autosave.told && !told) amiga_ui_redraw();
+    }
+}
+
+ULONG amiga_core_alarm_signal(void)
+{
+    return amiga_alarm_signal();
+}
+
+/* After the window has closed (amiga_ui.h). */
+void amiga_core_finish(void)
+{
     amiga_alarm_close();
-    MUI_DisposeObject(g_app);
-    MUI_DeleteCustomClass(g_editor_class);
     if (g_ctx.doc_loaded) {
         wp_keymap_free(&g_ctx);
         wp_undo_journal_free(&g_amiga_journal);
@@ -2944,6 +2525,15 @@ void app_shell_run(void)
     }
     help_doc_release();
     close_libraries();
+}
+
+void app_shell_run(void)
+{
+    if (!amiga_ui_open_library()) { amiga_ui_close_library(); return; }
+    if (!amiga_core_start()) { amiga_ui_close_library(); return; }
+    amiga_ui_run();
+    amiga_core_finish();
+    amiga_ui_close_library();
 }
 
 /* T9.2: imports a short multi-word paragraph, relayouts it at a column
@@ -3311,7 +2901,7 @@ wp_bool wp_amiga_menu_selfcheck(void)
         const wp_action *act = &g_wp_actions[i];
 
         expect[i] = wp_menu_accel_letter(act->shortcut_ascii);
-        ptrs[i] = menu_shortcut_for(act);
+        ptrs[i] = amiga_menu_shortcut(act);
 
         /* NULL exactly when there is no accelerator -- passing a pointer
            to an empty string instead would make MUI render a blank
@@ -3347,13 +2937,13 @@ wp_bool wp_amiga_menu_selfcheck(void)
     /* Every group this backend builds a title for must resolve to a real
        title string; group_title returning NULL would hand
        MenuObjectT a NULL and silently drop the whole menu. */
-    if (group_title(WP_MENU_FILE) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_EDIT) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_VIEW) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_FORMAT) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_TOOLS) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_HELP) == (const char *)0) return WP_FALSE;
-    if (group_title(WP_MENU_NONE) != (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_FILE) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_EDIT) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_VIEW) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_FORMAT) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_TOOLS) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_HELP) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_NONE) != (const char *)0) return WP_FALSE;
 
     return WP_TRUE;
 }

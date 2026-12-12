@@ -1616,6 +1616,25 @@ MUI clears the object's background before every full redraw anyway.
 `RETROWP SHEET.RTF` from the Shell opens SHEET.RTF at start-up; from
 Workbench there are no arguments.
 
+## The shell and its toolkit (M29 T29.1, 2026-12-12)
+
+The shell is two files now. `app_shell.c` is what RetroWP does on the
+Amiga: settings, the document, the layout, paint, keys and clicks, the
+menus' actions, requesters' text. `ui_mui.c` is MUI: the library, the
+window, the document area as a custom Area class, its event handler, the
+two Scrollbars, the menu strip, the form dialog and the main loop. They
+meet in `amiga_ui.h`: the toolkit hands the shell an `amiga_area` (the
+RastPort, DrawInfo, screen and inner box) with each paint and each
+IntuiMessage, and the shell asks the toolkit to redraw, set a bar, set
+the title, show a requester or quit.
+
+`make amiga-app AMIGA_UI=<name>` builds with `ui_<name>.c`; `mui` is
+the default and the only one yet. ReAction and GadTools come next
+(docs/milestones.md, M29). Two rules a new toolkit must keep: a
+requester's body is shown as it is, never as a format (pass it to a
+"%s"), and gadgets number 1, 2, ... from the left with 0 for the
+rightmost, as MUI_Request and EasyRequest both do.
+
 ## The look (M19, 2026-11-13)
 
 The page is white: draw_amiga.c maps pure white to the theme's SHINEPEN

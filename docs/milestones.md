@@ -4044,9 +4044,21 @@ machine to run it on: the user's A4000 setup has Kickstart 47.115 and an OS
 3.2.3 install image (work/HD0.post-01-os323.img, from before the keys went
 on), used as a copy in scratch, never committed.
 
-- [ ] T29.1 Split the Amiga shell.
+- [x] T29.1 Split the Amiga shell.
       AC: platform/amiga's toolkit-free part apart from ui_mui.c; the MUI build
       byte-for-byte the same in behaviour, the Amiga gate and charsheet gate green.
+      Done 2026-12-12. platform/amiga/amiga_ui.h is the seam: app_shell.c is
+      handed an amiga_area (RastPort, DrawInfo, screen, the inner box) and an
+      IntuiMessage, and answers paint, input, menu picks, the bars, quit and
+      idle; ui_mui.c (583 lines) owns muimaster.library, the custom Area
+      class, its event handler, the Scrollbars, the menu strip, the form and
+      the loop. The menu strip takes its titles and groups from the shell, so
+      a second toolkit builds the same menus. AMIGA_UI selects ui_$(AMIGA_UI).c,
+      mui by default. No new warnings; Kickstart matrix 3/3, charsheet 4/4.
+      The charsheet gate's DOS step failed on the way, and not for this: the
+      line breaker's 15 KB token buffer, asked for per paragraph, was refused
+      on DOS once retroplat 7d26a60 grew the program by 528 bytes. It is now
+      sized to the paragraph (docs/dos-platform.md, "The stack is 16 KB").
 - [ ] T29.2 ReAction dialogs in retroplat (backends/reaction).
       AC: plat_dialog_message/choice by requester.class, plat_dialog_form by a
       window.class window of string and chooser gadgets; check-reaction.
