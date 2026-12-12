@@ -187,12 +187,12 @@ static u8 has_wide(const u8 *bytes, u32 len)
    where it ends depends on where it starts, which only the line breaker
    knows. */
 static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
-                           font_cache *cache, token_t *tokens, u32 *out_count)
+                           font_cache *cache, token_t *tokens, u32 cap, u32 *out_count)
 {
     u32 count = 0;
     u32 r_idx;
 
-    for (r_idx = 0; r_idx < para->run_count && count < MAX_TOKENS; r_idx++) {
+    for (r_idx = 0; r_idx < para->run_count && count < cap; r_idx++) {
         const wp_run *run = &para->runs[r_idx];
         const u8 *bytes;
         u32 offset;
@@ -201,7 +201,7 @@ static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
         bytes = wp_strpool_get(&doc->strings, run->text);
         offset = 0;
 
-        while (offset < run->text.length && count < MAX_TOKENS) {
+        while (offset < run->text.length && count < cap) {
             u32 seg_start = offset;
             u8 seg_kind = byte_class(bytes[offset]);
             i32 width, asc, below;
@@ -498,7 +498,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
     wp_paragraph_layout *layout;
     font_cache cache;
     token_t *tokens;
-    u32 token_count;
+    u32 token_count, token_cap;
     wp_status st;
     para_geom g;
     wp_bool have_line_content;
@@ -573,12 +573,26 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
        boots with an illegal instruction at a different address each time
        and sometimes took an unrelated task (IPrefs) down with it.
        Allocated after the image-paragraph branch above, so an image
-       paragraph -- which never tokenizes -- pays nothing. */
-    tokens = (token_t *)mem_alloc((u32)(sizeof(token_t) * MAX_TOKENS));
+       paragraph -- which never tokenizes -- pays nothing.
+
+       Sized to the paragraph, not to MAX_TOKENS: a token is at least one
+       byte of text, so a paragraph has no more tokens than bytes. A
+       table cell's few words then ask for a few hundred bytes, not 15 KB
+       each -- on DOS, whose 640 KB holds a 590 KB program, the 15 KB
+       block was refused when the free memory was there but in smaller
+       pieces, and the character sheet would not open (2026-12-01, and
+       again 2026-12-12 for 528 bytes of new code). */
+    {
+        u32 r, bytes = 0;
+        for (r = 0; r < para->run_count; r++) bytes += para->runs[r].text.length;
+        token_cap = bytes < MAX_TOKENS ? bytes : MAX_TOKENS;
+        if (token_cap == 0) token_cap = 1;
+    }
+    tokens = (token_t *)mem_alloc((u32)(sizeof(token_t) * token_cap));
     if (tokens == NULL) return WP_NOMEM;
 
     cache.count = 0;
-    st = tokenize(doc, para, &cache, tokens, &token_count);
+    st = tokenize(doc, para, &cache, tokens, token_cap, &token_count);
     if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
 
     if (token_count == 0) {

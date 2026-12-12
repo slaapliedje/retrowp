@@ -667,6 +667,16 @@ Amiga runs the same engine in a 4 KB stack. So the link is now
 the stack that ships): six times the most measured, and 16 KB back for
 the heap, which opens the character sheet again.
 
+It happened again on 2026-12-12, for 528 bytes: retroplat's X11 work
+(7d26a60) grew RETROWP.EXE and the sheet would not open. Taking more
+stack back would only have moved the edge, so the buffer itself shrank:
+`engine/src/linebreak.c` now asks for one token per byte of the
+paragraph, up to the 512 it always allowed, since a token is at least
+one byte. A table cell's few words cost a few hundred bytes, not 15 KB,
+and the largest block DOS must find for an ordinary paragraph is the
+paragraph's own size. That is the shape of the rule on DOS: ask for
+what the data needs, never for the ceiling.
+
 Not measured: printing, saving, spell checking and the file dialogs.
 They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
 symptom is a crash with no message, as in 2 above.
