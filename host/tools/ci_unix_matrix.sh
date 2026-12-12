@@ -32,7 +32,8 @@
 # failure. UNIX_CI_ONLY=asv|amix runs one machine; UNIX_CI_SKIP_TESTS=1
 # leaves out the suite (to look at the other checks); UNIX_CI_HOLD=1 keeps
 # each machine up after its checks until $WP_UNIX_CI_DIR/release exists,
-# to look around in it (unix_ci.py run telnet:127.0.0.1:2454 or serial:5575).
+# to look around in it (unix_ci.py run telnet:127.0.0.1:2454 for ASV,
+# telnet:127.0.0.1:5577 for AMIX).
 set -u
 
 cd "$(dirname "$0")/../.."
@@ -73,6 +74,12 @@ AMIX_SERIAL="${AMIX_SERIAL:-5575}"
 # serial_hold.py holds Amiberry's port open (its carrier drops whenever
 # the client goes, which hangs AMIX's line up) and relays it here.
 AMIX_RELAY="${AMIX_RELAY:-$((AMIX_SERIAL + 1))}"
+# AMIX's telnet, forwarded by Amiberry's slirp from 127.0.0.1 (its
+# X-Surf 100 and the ping in /etc/inet/network-config, below). Amiberry's
+# own slirp listens on every interface, and AMIX's root has no password:
+# the Amiberry this gate runs binds its forwards to loopback (a local
+# change to src/slirp/socket.cpp's solisten), never a stock one.
+AMIX_TELNET="${AMIX_TELNET:-$((AMIX_SERIAL + 2))}"
 SLOT_BYTES=41943040         # /home/rwpci.slot: the files go into it offline (40 MB:
                             # amigaux's X11R6.3 and Motif packages pass through it)
 # The C Development Set (ld's start-up files, libc, curses), which the
@@ -147,6 +154,14 @@ tar --format=ustar --owner=0 --group=0 -cf "$TAR" \
     docs/retrowp.cfg docs/help services/spell/data build/unixpkg platform/unix/pkg -C bin/unix wptests retrowp
 
 # ---- on a machine with a root shell at $1, files in directory $2 ----------
+# gap $1 target: the pause between two logins. AMIX's serial login is
+# init's respawned ttymon, which a logout ends: more than about ten in two
+# minutes and init switches it off ("respawning too rapidly"), so 30 s
+# there. A telnet login is a new process each time: 10 s.
+gap() {
+    case "$1" in serial:*) sleep 30 ;; *) sleep 10 ;; esac
+}
+
 # The suite runs in the background (a login may not outlast it) and is
 # polled; its last line is "N/M test cases passed (K skipped)".
 run_suite() {   # $1 target, $2 dir, $3 label
@@ -156,7 +171,7 @@ run_suite() {   # $1 target, $2 dir, $3 label
     _end=$(( $(date +%s) + TEST_SECS ))
     _last=""
     while [ "$(date +%s)" -lt "$_end" ]; do
-        sleep 30
+        gap "$1"
         _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
         case "$_last" in *"test cases passed"*) break ;; esac
         if [ "$($TOOL run "$1" 60 "ps -e | grep -c wptests" 2>/dev/null | tail -1)" = "0" ]; then
@@ -227,10 +242,10 @@ pkg_step() {
     # more than about ten times in two minutes, init gives up on it for
     # minutes ("Command is respawning too rapidly") and nothing answers.
     # Polling every 10 s did exactly that while pkgadd ran -- what looked
-    # like pkgadd breaking the line. Every 30 s, as the suite polls.
+    # like pkgadd breaking the line. Every 30 s there (gap), as the suite polls.
     _pe=$(( $(date +%s) + 900 ))
     while [ "$(date +%s)" -lt "$_pe" ]; do
-        sleep 30
+        gap "$1"
         _po="$($TOOL run "$1" 60 "cat $2/pkg.res 2>/dev/null" 2>/dev/null)"
         case "$_po" in *pkgci-end*) echo "$_po"; return ;; esac
     done
@@ -308,31 +323,32 @@ amix_key() {
 
 # run_xapp_amix $1 target, $2 dir, $3 label: AMIX draws xretrowp on its own
 # screen (pkgci.sh xamix starts its X server and twm), so the gate sees it
-# in Amiberry's window and types through Amiberry (Down, then F7). Logins are 30 s apart:
-# AMIX switches its serial login off when they come faster.
+# in Amiberry's window and types through Amiberry (Down, then F7). Logins
+# are a gap apart (30 s on the serial console, which AMIX switches off when
+# they come faster).
 run_xapp_amix() {
-    sleep 30
+    gap "$1"
     if ! $TOOL run "$1" 60 "test -f /opt/RetroWP/lib/retrowp-x.o && echo has" | grep -q has; then
         echo "$3: the package has no window version"; return 0
     fi
-    sleep 30
+    gap "$1"
     if ! $TOOL run "$1" 60 "test -f /opt/amix/X11R6/lib/libXm.so.4 && echo has" | grep -q has; then
         echo "$3: no amigaux Motif on this AMIX, the window check is not run"; return 0
     fi
-    sleep 30
+    gap "$1"
     _h="$2/xinst"
     $TOOL run "$1" 300 "cd $2 && sh platform/unix/pkg/pkgci.sh xamix" >"$CI_DIR/x.out" 2>&1
     grep -q started "$CI_DIR/x.out" || { cat "$CI_DIR/x.out"; bad "$3" "AMIX's X or xretrowp would not start"; return 1; }
     _a=""
     _xe=$(( $(date +%s) + 600 ))
     while [ "$(date +%s)" -lt "$_xe" ]; do
-        sleep 30
+        gap "$1"
         _a="$($TOOL run "$1" 60 "cat $_h/retrowp.alv 2>/dev/null" 2>/dev/null)"
         case "$_a" in *"doc paras="*) break ;; esac
     done
     _got="$(echo "$_a" | grep '^doc paras=' | tail -1)"
     if [ -z "$_got" ]; then
-        sleep 30; $TOOL run "$1" 60 "tail -5 $_h/x.log $_h/twm.log $_h/xs.log"
+        gap "$1"; $TOOL run "$1" 60 "tail -5 $_h/x.log $_h/twm.log $_h/xs.log"
         bad "$3" "xretrowp opened no window in 600 s"; return 1
     fi
     echo "$3 window: $_got"
@@ -357,14 +373,14 @@ run_xapp_amix() {
     _gone=0
     _xe=$(( $(date +%s) + 150 ))
     while [ "$(date +%s)" -lt "$_xe" ]; do
-        sleep 30
+        gap "$1"
         if [ "$($TOOL run "$1" 60 "ps -e | grep -c xretrowp" 2>/dev/null | tail -1)" = "0" ]; then
             _gone=1; break
         fi
     done
-    sleep 30
+    gap "$1"
     $TOOL run "$1" 60 "cd $2 && sh platform/unix/pkg/pkgci.sh xstop" >/dev/null 2>&1
-    sleep 30
+    gap "$1"
     echo "$3 window: events $_ev0 -> ${_ev1:-?}, $CI_DIR/$3-xretrowp.png"
     if [ "$_got" != "$EXPECT" ]; then
         bad "$3" "xretrowp opened \"$_got\""; return 1
@@ -506,8 +522,11 @@ run_asv() {
 }
 
 # ---- AMIX (Amiberry, A4000D) ---------------------------------------------
-# Its network does not come up in Amiberry and its serial console moves
-# about 1 KB/s, so the files are written into the image while it is off:
+# Logins are telnet, through an X-Surf 100 and Amiberry's slirp: the
+# system pings slirp's gateway at boot, or slirp never learns its address
+# and the forward stays dead. The serial console (about 1 KB/s) is kept
+# for the base image's boots. The files are written into the image while
+# it is off:
 # a base copy (made once, and again when the image or kernel is newer)
 # holds the kernel, the C Development Set from the tape and a 12 MB
 # /home/rwpci.slot made by the system itself;
@@ -543,6 +562,8 @@ gfxcard_size=16
 hardfile2=rw,DH0:$1,0,0,0,512,0,,scsi0_cpuboard,0
 serial_port=TCP://127.0.0.1:$AMIX_SERIAL
 serial_direct=true
+xsurf100z3_rom_file=:ENABLED
+slirp_redir=tcp:$AMIX_TELNET:23:10.0.2.15
 cpu_no_unimplemented=true
 fpu_no_unimplemented=true
 UAE
@@ -569,6 +590,7 @@ amix_base() {   # makes $CI_DIR/amix-base.hdf if it is missing or stale
     if [ -f "$_b" ] && [ ! "$AMIX_IMAGE" -nt "$_b" ] && [ ! "$AMIX_KERNEL" -nt "$_b" ] &&
        python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /home | grep -q " $SLOT_BYTES rwpci.slot" &&
        python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /usr/ccs/lib | grep -q " crt1.o" &&
+       python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" cat /etc/inet/network-config | grep -q "ping 10.0.2.2" &&
        { ! amix_motif_pkgs || python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /opt/amix/X11R6/lib 2>/dev/null | grep -q " libXm.so.4"; }; then
         return 0
     fi
@@ -582,6 +604,7 @@ amix_base() {   # makes $CI_DIR/amix-base.hdf if it is missing or stale
     _r=1
     _t="serial:$AMIX_RELAY"
     if $TOOL wait "$_t" 600 && \
+       $TOOL run "$_t" 60 "grep 'ping 10.0.2.2' /etc/inet/network-config >/dev/null || echo '/usr/sbin/ping 10.0.2.2 2 >/dev/null 2>&1' >>/etc/inet/network-config; echo net" | grep -q net && \
        $TOOL run "$_t" 300 "rm -f /home/rwpci.slot; dd if=/dev/zero of=/home/rwpci.slot bs=8192 count=$((SLOT_BYTES / 8192)) && sync && sync && echo slot"; then
         $TOOL run "$_t" 20 "uadmin 2 0" >/dev/null 2>&1   # halt: the file system is left clean
         sleep 10
@@ -659,7 +682,7 @@ amix_motif_pkgs() {
 run_amix() {
     _gone="$(missing "$AMIX_IMAGE" "$AMIX_KERNEL" "$AMIBERRY" "$AMIX_KICKSTART" "$XDFTOOL" "$AMIX_UFS1" "$AMIX_TAPE")"
     [ -n "$_gone" ] && { skip amix "missing $_gone"; return; }
-    for _p in "$AMIX_SERIAL" "$AMIX_RELAY"; do
+    for _p in "$AMIX_SERIAL" "$AMIX_RELAY" "$AMIX_TELNET"; do
         port_busy "$_p" && { bad amix "port $_p is in use"; return; }
     done
     amix_base || { bad amix "could not make the base image"; return; }
@@ -673,7 +696,7 @@ run_amix() {
     python3 -I "$AMIX_UFS1" "$_w/amix.hdf" "$AMIX_ROOT_SECTOR" replace /home/rwpci.slot "$_w/slot" >/dev/null
     rm -f "$_w/slot"
     amix_start "$_w/amix.hdf" "$_w"
-    _t="serial:$AMIX_RELAY"
+    _t="telnet:127.0.0.1:$AMIX_TELNET"
     _dir=/home/rwpci
     _ok=1
     if ! $TOOL wait "$_t" 600; then

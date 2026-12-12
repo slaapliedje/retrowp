@@ -4,7 +4,7 @@
 host/tools/ci_unix_matrix.sh (M28 T28.3).
 
 A target is where a root shell is found:
-    telnet:HOST:PORT   a telnet login (ASV in Hatari, behind slirp)
+    telnet:HOST:PORT   a telnet login (ASV in Hatari, AMIX in Amiberry, behind slirp)
     serial:PORT        Amiberry's serial console on TCP 127.0.0.1:PORT (AMIX)
     local              sh in a pty on this machine, to try the app check
 
@@ -96,7 +96,8 @@ class Session:
             return b''
         if not d:
             raise EOFError
-        return self._strip_telnet(d) if self.telnet else d
+        # AMIX's telnetd ends a line CR NUL (RFC 854's bare CR): the NULs go.
+        return self._strip_telnet(d).replace(b'\0', b'') if self.telnet else d
 
     def expect(self, pats, timeout):
         """Reads until one of pats is in what has arrived; returns it all."""

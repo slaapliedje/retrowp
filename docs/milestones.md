@@ -3950,6 +3950,15 @@ or run.
       linked program is a volatile file of the package, over a placeholder.
       docs/unix-platform.md. Nothing released yet. Open: sysv_rt.c is GPL-2.0
       only (manx), so the Unix build as a whole is GPL-2.0.
+      AMIX over telnet (2026-12-12): the gate's Amiberry gets an X-Surf 100
+      and a slirp forward to port 23, and the base image pings slirp's
+      gateway at boot, or slirp never learns its address (the MiSTer
+      session's recipe). The local Amiberry binds its forwards to loopback,
+      because AMIX's root has no password and a stock slirp listens on every
+      interface. Logins come 10 s apart instead of 30, and the serial console
+      is left to the base image's boots. UNIX_CI_ONLY=amix, with the base
+      remade: tests 791/791, app, pkg, xretrowp linked, window, input, PASS;
+      about 7 minutes after the base.
 - [x] T28.4 X11 and Motif.
       AC: the Motif 1.1 API only (the user's call, 2026-12-05: Motif is what a
       Unix word processor of the day looked like): ASV's own Motif 1.1, amigaux's

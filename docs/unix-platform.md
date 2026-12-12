@@ -290,9 +290,30 @@ password files -- is a variable at the top of the script, and a machine
 missing one is skipped with its name. Each run boots a copy; the work
 goes in `WP_UNIX_CI_DIR` (`build/unixci`, about 800 MB).
 
-Files reach ASV by ftp. AMIX gets none over its network in the
-emulator, and its console moves 1 KB/s, so the gate keeps a base copy of
-the image, made with two boots (again when the image or kernel is newer,
+Files reach ASV by ftp. AMIX's logins are telnet (2026-12-12): the gate's
+Amiberry has an X-Surf 100 (`xsurf100z3_rom_file=:ENABLED`) and forwards
+`AMIX_TELNET` (the serial port + 2) to the guest's port 23 through slirp
+(`slirp_redir=tcp:PORT:23:10.0.2.15`). Two things make that work:
+
+- AMIX must speak first. slirp learns the guest's address only from a
+  packet the guest sends, so until then the forward accepts and goes
+  nowhere. The base copy's `/etc/inet/network-config` ends with
+  `/usr/sbin/ping 10.0.2.2 2`, added in its first boot. The MiSTer
+  session found this.
+- Amiberry's slirp binds a forward to every interface, and AMIX's root
+  has no password, so a stock Amiberry would hand the LAN a root shell
+  for the length of a run. The Amiberry the gate runs is a local build
+  whose `src/slirp/socket.cpp` (`solisten`) binds loopback instead. Never
+  point `AMIBERRY` at a stock one.
+
+AMIX's telnetd ends a line CR NUL, and `unix_ci.py` drops the NULs. A
+telnet login is a process of its own, so the 30-second spacing the
+serial console needs (below) is not needed: logins come 10 s apart
+(`gap` in the script). The run after the base image now takes about
+7 minutes.
+
+The files still go in through the image, as before, so the gate keeps a
+base copy of it, made with boots over the serial console (again when the image or kernel is newer,
 or the copy lacks either piece): the kernel in AmigaBoot, a 12 MB
 `/home/rwpci.slot` that AMIX wrote itself, and the C Development Set,
 which the stock image lacks (it has `ld` alone) and the package needs to
@@ -331,7 +352,8 @@ What the runs taught:
   takes `now` as the start of the current minute and answers "too late".
   Where `at` refuses, ASV runs the step directly on its telnet login; AMIX
   fails. Found by holding the machine (UNIX_CI_HOLD=1) and logging in on
-  its own screen, where the console still answered.
+  its own screen, where the console still answered. Only the base image's
+  boots use the serial console now.
 
 ## The package
 
