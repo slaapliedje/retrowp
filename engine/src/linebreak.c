@@ -47,7 +47,12 @@ wp_status wp_cstyle_font_open(const wp_document *doc, const wp_char_style *cs, p
    small per-relayout-call font cache; overflow past FONT_CACHE_SIZE
    distinct styles in one paragraph still works, just without caching
    (a temporary font is opened and closed for that one call). The face
-   is the style's own (wp_cstyle_font_open); see docs/layout.md. */
+   is the style's own (wp_cstyle_font_open); see docs/layout.md. A run
+   with a wide character reaches as far as the font says one does
+   (plat_font_metrics' wide_ascent, wide_descent), where that is further:
+   a 16-row Kanji in a 13-pixel X font ran into the line above. */
+static u8 has_wide(const u8 *bytes, u32 len);
+
 static wp_status measure_and_height(font_cache *cache, wp_document *doc, wp_cstyle handle,
                                      const u8 *bytes, u32 len, i32 *width_out, i32 *ascent_out,
                                      i32 *below_out)
@@ -91,6 +96,7 @@ static wp_status measure_and_height(font_cache *cache, wp_document *doc, wp_csty
         return st;
     }
 
+    memset(&metrics, 0, sizeof(metrics));    /* wide_*: 0 unless the backend says */
     st = plat_font_metrics_get(f, &metrics);
     if (st != WP_OK) {
         if (temp_font) plat_font_close(f);
@@ -98,8 +104,13 @@ static wp_status measure_and_height(font_cache *cache, wp_document *doc, wp_csty
     }
     {
         i32 shift = wp_run_baseline_shift_twips(flags, metrics.ascent);
-        *ascent_out = metrics.ascent + (shift > 0 ? shift : 0);
-        *below_out = metrics.descent + metrics.leading + (shift < 0 ? -shift : 0);
+        i32 asc = metrics.ascent, desc = metrics.descent;
+        if ((metrics.wide_ascent > asc || metrics.wide_descent > desc) && has_wide(bytes, len)) {
+            if (metrics.wide_ascent > asc) asc = metrics.wide_ascent;
+            if (metrics.wide_descent > desc) desc = metrics.wide_descent;
+        }
+        *ascent_out = asc + (shift > 0 ? shift : 0);
+        *below_out = desc + metrics.leading + (shift < 0 ? -shift : 0);
     }
 
     if (temp_font) plat_font_close(f);

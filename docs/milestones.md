@@ -3950,7 +3950,7 @@ or run.
       linked program is a volatile file of the package, over a placeholder.
       docs/unix-platform.md. Nothing released yet. Open: sysv_rt.c is GPL-2.0
       only (manx), so the Unix build as a whole is GPL-2.0.
-- [ ] T28.4 X11 and Motif.
+- [x] T28.4 X11 and Motif.
       AC: the Motif 1.1 API only (the user's call, 2026-12-05: Motif is what a
       Unix word processor of the day looked like): ASV's own Motif 1.1, amigaux's
       Motif 2.3.8 on AMIX (and on ASV through apkg), Open Motif 2.3.8 on Linux;
@@ -3999,6 +3999,21 @@ or run.
       them), app, pkg, xretrowp linked at install,
       the same summary line in its window, input taken, quit on F7, PASS.
       The run also found AMIX's sh has no `!' (ASV's has).
+      The criteria not yet seen (2026-12-11), tried under mwm here: Greek,
+      Cyrillic and Japanese shown and typed (Tools > Keyboard, kana to
+      Kanji), a selection dragged across them. Four faults found and fixed:
+      no keyboard chord in a window (now Alt+Right Shift and Alt+Left Shift,
+      from the modifiers' own presses, docs/multilingual.md); a Kanji 16
+      rows tall in a 13-pixel X line ran into the line above (plat_font_
+      metrics' wide_ascent and wide_descent, used for a run with one in
+      it); the diaeresis of Ё, ё and Ї vanished into X's own taller capital
+      (a mark over the face's letter now sits by that letter's ink,
+      glyphrun.h's ink_above); retroplat's letters stood a pixel below X's
+      (glyph_dy -1, measured). And settings.c held the Japanese font's and
+      dictionary's paths in 57 bytes, so a program folder of more than
+      about 47 characters lost them: now a full path. UNIX_CI_ONLY=asv with
+      the fixes: tests 790/790, app, pkg, xapp, PASS (the character sheet;
+      the multilingual file was seen only here, not on ASV's own fonts).
 
 ---
 

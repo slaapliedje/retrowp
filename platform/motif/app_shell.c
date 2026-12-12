@@ -1238,6 +1238,40 @@ static void click_at(i32 x, i32 y, wp_bool extend)
     g_dragging = WP_TRUE;
 }
 
+/* The script keyboard's chords (keymap.h): Alt+Right Shift for the
+   chosen script, Alt+Left Shift for Latin, as on DOS, the ST and the
+   Amiga. They are modifier keys alone, which translate_key passes over,
+   and an X key event's state is the state BEFORE it, so the held set is
+   kept here from the modifiers' own presses and releases; any other
+   key brings it back in step with its state (a release missed while
+   the window was not focused). WP_TRUE when it switched. */
+static wp_bool x_kbd_chord(XKeyEvent *e)
+{
+    static u8 last = 0;
+    static u8 held = 0;
+    KeySym ks = XLookupKeysym(e, 0);
+    u8 bit = 0;
+    int to;
+
+    if (ks == XK_Shift_L) bit = (u8)WP_CHORD_LSHIFT;
+    else if (ks == XK_Shift_R) bit = (u8)WP_CHORD_RSHIFT;
+    else if (ks == XK_Alt_L || ks == XK_Alt_R || ks == XK_Meta_L || ks == XK_Meta_R) bit = (u8)WP_CHORD_ALT;
+    if (bit == 0) {
+        held = (u8)(((e->state & Mod1Mask) ? WP_CHORD_ALT : 0) |
+                    ((e->state & ShiftMask) ? (held & (WP_CHORD_LSHIFT | WP_CHORD_RSHIFT)) : 0));
+        last = held;
+        return WP_FALSE;
+    }
+    held = e->type == KeyPress ? (u8)(held | bit) : (u8)(held & ~bit);
+    to = wp_keymap_kbd_chord(&last, held);
+    if (!g_help_active && g_ctx.doc_loaded &&
+        ((to == WP_CHORD_TO_SCRIPT && !g_ctx.kbd.on) || (to == WP_CHORD_TO_LATIN && g_ctx.kbd.on))) {
+        invoke_action(wp_action_find(WP_ACT_TOOLS_KBD_SWITCH));
+        return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
 static void area_input(Widget w, XtPointer client, XtPointer call)
 {
     XmDrawingAreaCallbackStruct *cb = (XmDrawingAreaCallbackStruct *)call;
@@ -1246,6 +1280,12 @@ static void area_input(Widget w, XtPointer client, XtPointer call)
     WP_UNUSED(w);
     WP_UNUSED(client);
     if (e == NULL) return;
+    if (e->type == KeyPress || e->type == KeyRelease) {
+        if (x_kbd_chord(&e->xkey)) {
+            after_event();
+            return;
+        }
+    }
     if (e->type == KeyPress) {
         wp_key_event ev;
         if (!translate_key(&e->xkey, &ev)) return;

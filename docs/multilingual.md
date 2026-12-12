@@ -89,11 +89,13 @@ watches its shift state and hands it to `wp_keymap_kbd_chord`:
 | Atari 8-bit (gem4xe) | -- | -- | none: no Alt key, and Shift is readable only with no other key down; Tools > Keyboard |
 | Amiga | Alt+Right Shift | Alt+Left Shift | the shift and Alt raw keys (0x60, 0x61, 0x64, 0x65) and their qualifiers |
 | Mac | Command-Space | Command-Space | the key itself, ahead of MenuKey |
+| Unix, in a window (xretrowp) | Alt+Right Shift | Alt+Left Shift | the modifier keys' own presses and releases; an X key event's state is the state before it, so the held set is kept from them |
+| Unix, in a terminal | -- | -- | none: a terminal sends nothing for a modifier key alone; Tools > Keyboard |
 
 The DOS chords are MS-DOS 6.22's own for its Greek keyboard (KEYB GK,
 319: Latin the primary mode on Alt+Left Shift, Greek the secondary on
-Alt+Right Shift). The ST and the Amiga have no Greek keyboard convention
-of their own, so they borrow it. Command-Space is the Mac Script
+Alt+Right Shift). The ST, the Amiga and X have no Greek keyboard
+convention of their own, so they borrow it. Command-Space is the Mac Script
 Manager's key for the next keyboard; where a Greek script system is
 installed it takes the key first, and that keyboard types Greek itself.
 

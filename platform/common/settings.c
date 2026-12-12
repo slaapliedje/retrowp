@@ -25,14 +25,18 @@ void wp_settings_defaults(wp_settings *s)
     s->pi_copy = 0;
 }
 
-/* The clipart folder in the data folder (one program, one of these). */
-static char g_clipart[WP_SETTINGS_TEXT + 16];
+/* The clipart folder in the data folder (one program, one of these).
+   These paths are sized as a document's path is, not as a setting's
+   text: the data folder may be the program's own folder, as long as
+   any path, and a path that does not fit is no path at all -- the
+   Japanese font lost to a 48-character folder name (T28.4). */
+static char g_clipart[WP_APP_PATH_MAX];
 
 /* WPCJK.FNT's path as retroplat last had it: told again only when it
    changes, since telling it closes the file and empties its cache.
    WPSKK.DIC's likewise, for the engine. */
-static char g_cjk_font[WP_SETTINGS_TEXT + 16];
-static char g_kana_dict[WP_SETTINGS_TEXT + 16];
+static char g_cjk_font[WP_APP_PATH_MAX];
+static char g_kana_dict[WP_APP_PATH_MAX];
 
 /* name in the data folder, else dflt, into out (cap bytes). */
 static void data_path(const wp_app_ctx *ctx, const char *name, const char *dflt, char *out, u32 cap)
@@ -64,7 +68,8 @@ void wp_settings_apply(wp_app_ctx *ctx)
                                ? g_clipart : ctx->clipart_default;
     }
     {
-        char path[sizeof(g_cjk_font)];
+        /* static: off the stack, which is 4 KB on the Amiga */
+        static char path[sizeof(g_cjk_font)];
 
         /* The Japanese characters' drawings and the kana-to-Kanji
            dictionary, beside the spelling dictionary. */
