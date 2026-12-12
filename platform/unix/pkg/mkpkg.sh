@@ -45,6 +45,7 @@ mkdir -p "$R/bin" "$R/lib/clipart" "$R/doc"
 
 cp bin/unix/retrowp.o "$R/lib/retrowp.o"
 cp platform/unix/pkg/link.sh "$R/lib/link.sh"
+cp platform/unix/pkg/dsostub.c "$R/lib/dsostub.c"   # link.sh's, for amigaux's Motif
 printf '#!/bin/sh\necho "RetroWP was not linked when it was installed: it needs the C"\necho "Development Set. Install that, then pkgadd RetroWP again."\nexit 1\n' >"$R/lib/retrowp"
 # The window version, when it was built (`make motif-objs`, which needs
 # Atari System V's X headers): its object, its placeholder and its links.
@@ -53,7 +54,8 @@ if [ -f bin/unix/retrowp-x.o ]; then
     X=1
     cp bin/unix/retrowp-x.o "$R/lib/retrowp-x.o"
     printf '#!/bin/sh\necho "The window version of RetroWP needs Motif, which this system did not"\necho "have when RetroWP was installed; retrowp, on a terminal, works without."\nexit 1\n' >"$R/lib/xretrowp"
-    printf '#!/bin/sh\nexec /opt/RetroWP/lib/xretrowp "$@"\n' >"$R/bin/xretrowp"
+    # amigaux's X and Motif live outside /usr/lib; harmless where they are not.
+    printf '#!/bin/sh\nLD_LIBRARY_PATH=/opt/amix/X11R6/lib:/opt/amix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\nexport LD_LIBRARY_PATH\nexec /opt/RetroWP/lib/xretrowp "$@"\n' >"$R/bin/xretrowp"
     chmod 755 "$R/bin/xretrowp" "$R/lib/xretrowp"
 fi
 cp build/WPCJK.FNT build/WPSKK.DIC build/WPJIS.TBL "$R/lib/"

@@ -73,12 +73,18 @@ AMIX_SERIAL="${AMIX_SERIAL:-5575}"
 # serial_hold.py holds Amiberry's port open (its carrier drops whenever
 # the client goes, which hangs AMIX's line up) and relays it here.
 AMIX_RELAY="${AMIX_RELAY:-$((AMIX_SERIAL + 1))}"
-SLOT_BYTES=12582912         # /home/rwpci.slot: the files go into it offline
+SLOT_BYTES=41943040         # /home/rwpci.slot: the files go into it offline (40 MB:
+                            # amigaux's X11R6.3 and Motif packages pass through it)
 # The C Development Set (ld's start-up files, libc, curses), which the
 # package links against as it installs: segment 04 of the AMIX 2.1 tape,
 # a cpio archive of the files from /. The stock image has only ld.
 AMIX_TAPE="${AMIX_TAPE:-$HOME/dev/amix/media/amix_2.1_tape_part1.tar.bz2}"
 AMIX_CDEV_SEG="${AMIX_CDEV_SEG:-Tape_Amiga_Unix_2.1/04}"
+# For xretrowp on AMIX: amigaux's packages (https://amigaux.org, the 1.1
+# repository), amixrt, regex, x11r63 and motif, put in the base image by
+# a third boot. Without them AMIX has no Motif and its window check is
+# skipped. Never in this repository.
+AMIX_MOTIF_PKGS="${AMIX_MOTIF_PKGS:-$HOME/opt/amigaux-pkgs}"
 
 PASS=0
 FAIL=0
@@ -243,6 +249,13 @@ run_pkg() {     # $1 target, $2 dir, $3 label
     fi
     $TOOL run "$1" 60 "rm -rf $2/inst; mkdir $2/inst" >/dev/null
     _r=0
+    # A package with the window version must link it where there is Motif
+    # (pkgci.sh add says xunlinked, with pkgadd's words, when it did not).
+    if grep -q '^xunlinked' "$CI_DIR/pkg.out"; then
+        cat "$CI_DIR/pkg.out"; bad "$3-x" "the postinstall did not link xretrowp"; _r=1
+    elif grep -q '^xlinked' "$CI_DIR/pkg.out"; then
+        echo "$3-x: xretrowp linked at install"
+    fi
     run_app "$1" "$2/inst" "$3-pkg" /usr/bin/retrowp "$2/host/tests/fixtures/CHARSHT.RTF" || _r=1
     run_xapp "$1" "$2" "$3-x" || _r=1
     if ! pkg_step "$1" "$2" rm $_how | tee "$CI_DIR/pkg.out" | grep -q '^removed'; then
@@ -288,7 +301,85 @@ X_NUM=""
 X_HOST=""
 
 # run_xapp $1 target, $2 dir, $3 label: after pkgadd.
+# amix_key KEY: one key into Amiberry, held long enough for it to sample.
+amix_key() {
+    DISPLAY="$AMIX_XD" xdotool keydown "$1"; sleep 0.15; DISPLAY="$AMIX_XD" xdotool keyup "$1"
+}
+
+# run_xapp_amix $1 target, $2 dir, $3 label: AMIX draws xretrowp on its own
+# screen (pkgci.sh xamix starts its X server and twm), so the gate sees it
+# in Amiberry's window and types through Amiberry (Down, then F7). Logins are 30 s apart:
+# AMIX switches its serial login off when they come faster.
+run_xapp_amix() {
+    sleep 30
+    if ! $TOOL run "$1" 60 "test -f /opt/RetroWP/lib/retrowp-x.o && echo has" | grep -q has; then
+        echo "$3: the package has no window version"; return 0
+    fi
+    sleep 30
+    if ! $TOOL run "$1" 60 "test -f /opt/amix/X11R6/lib/libXm.so.4 && echo has" | grep -q has; then
+        echo "$3: no amigaux Motif on this AMIX, the window check is not run"; return 0
+    fi
+    sleep 30
+    _h="$2/xinst"
+    $TOOL run "$1" 300 "cd $2 && sh platform/unix/pkg/pkgci.sh xamix" >"$CI_DIR/x.out" 2>&1
+    grep -q started "$CI_DIR/x.out" || { cat "$CI_DIR/x.out"; bad "$3" "AMIX's X or xretrowp would not start"; return 1; }
+    _a=""
+    _xe=$(( $(date +%s) + 600 ))
+    while [ "$(date +%s)" -lt "$_xe" ]; do
+        sleep 30
+        _a="$($TOOL run "$1" 60 "cat $_h/retrowp.alv 2>/dev/null" 2>/dev/null)"
+        case "$_a" in *"doc paras="*) break ;; esac
+    done
+    _got="$(echo "$_a" | grep '^doc paras=' | tail -1)"
+    if [ -z "$_got" ]; then
+        sleep 30; $TOOL run "$1" 60 "tail -5 $_h/x.log $_h/twm.log $_h/xs.log"
+        bad "$3" "xretrowp opened no window in 600 s"; return 1
+    fi
+    echo "$3 window: $_got"
+    _ev0="$(echo "$_a" | sed -n '1s/ .*//p')"
+    _win="$(DISPLAY="$AMIX_XD" xdotool search --pid "$AMIX_EMU" 2>/dev/null | tail -1)"
+    # The Amiga's keyboard has no End, so Down. A nudge of the mouse first:
+    # the window opened under a pointer that has not moved, and twm gives
+    # the keys to a window only when the pointer enters it.
+    for _i in 1 2 3; do
+        DISPLAY="$AMIX_XD" xdotool mousemove_relative -- 8 8; sleep 0.5
+    done
+    sleep 2
+    amix_key Down
+    sleep 1
+    amix_key Down
+    sleep 20
+    [ -n "$_win" ] && DISPLAY="$AMIX_XD" import -window "$_win" "$CI_DIR/$3-xretrowp.png" 2>/dev/null
+    sleep 10
+    _a="$($TOOL run "$1" 60 "cat $_h/retrowp.alv 2>/dev/null" 2>/dev/null)"
+    _ev1="$(echo "$_a" | sed -n '1s/ .*//p')"
+    amix_key F7
+    _gone=0
+    _xe=$(( $(date +%s) + 150 ))
+    while [ "$(date +%s)" -lt "$_xe" ]; do
+        sleep 30
+        if [ "$($TOOL run "$1" 60 "ps -e | grep -c xretrowp" 2>/dev/null | tail -1)" = "0" ]; then
+            _gone=1; break
+        fi
+    done
+    sleep 30
+    $TOOL run "$1" 60 "cd $2 && sh platform/unix/pkg/pkgci.sh xstop" >/dev/null 2>&1
+    sleep 30
+    echo "$3 window: events $_ev0 -> ${_ev1:-?}, $CI_DIR/$3-xretrowp.png"
+    if [ "$_got" != "$EXPECT" ]; then
+        bad "$3" "xretrowp opened \"$_got\""; return 1
+    fi
+    if [ -z "$_ev1" ] || [ "$_ev1" -le "${_ev0:-0}" ]; then
+        bad "$3" "xretrowp took no input"; return 1
+    fi
+    if [ "$_gone" -ne 1 ]; then
+        bad "$3" "xretrowp did not quit on F7"; return 1
+    fi
+    return 0
+}
+
 run_xapp() {
+    case "$3" in amix*) run_xapp_amix "$@"; return $? ;; esac
     [ -n "$X_NUM" ] || { echo "$3: no X display here, the window check is not run"; return 0; }
     if ! $TOOL run "$1" 60 "test -f /opt/RetroWP/lib/retrowp-x.o && echo has" | grep -q has; then
         echo "$3: the package has no window version (no ASV_X11_INC when it was built)"
@@ -459,6 +550,7 @@ UAE
     _d="$(wp_free_display 680)"
     Xvfb "$_d" -screen 0 1280x1024x24 >/dev/null 2>&1 &
     AMIX_XVFB=$!
+    AMIX_XD="$_d"
     sleep 1
     (cd "$2" && XDG_RUNTIME_DIR="$2/rt" DISPLAY="$_d" SDL_AUDIODRIVER=dummy \
         exec "$AMIBERRY" --log -G -f "$2/run.uae") >"$2/amiberry.log" 2>&1 &
@@ -476,7 +568,8 @@ amix_base() {   # makes $CI_DIR/amix-base.hdf if it is missing or stale
     _b="$CI_DIR/amix-base.hdf"
     if [ -f "$_b" ] && [ ! "$AMIX_IMAGE" -nt "$_b" ] && [ ! "$AMIX_KERNEL" -nt "$_b" ] &&
        python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /home | grep -q " $SLOT_BYTES rwpci.slot" &&
-       python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /usr/ccs/lib | grep -q " crt1.o"; then
+       python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /usr/ccs/lib | grep -q " crt1.o" &&
+       { ! amix_motif_pkgs || python3 -I "$AMIX_UFS1" "$_b" "$AMIX_ROOT_SECTOR" ls /opt/amix/X11R6/lib 2>/dev/null | grep -q " libXm.so.4"; }; then
         return 0
     fi
     echo "amix: making the base image (one boot)"
@@ -517,14 +610,50 @@ amix_base() {   # makes $CI_DIR/amix-base.hdf if it is missing or stale
         _r=0
     fi
     amix_stop
-    if [ "$_r" -eq 0 ] && python3 -I "$AMIX_UFS1" "$_w/amix.hdf" "$AMIX_ROOT_SECTOR" ls /usr/ccs/lib \
+    if [ "$_r" -ne 0 ] || ! python3 -I "$AMIX_UFS1" "$_w/amix.hdf" "$AMIX_ROOT_SECTOR" ls /usr/ccs/lib \
             | grep -q " crt1.o"; then
-        mv -f "$_w/amix.hdf" "$_b"
-        return 0
+        echo "the C Development Set did not go in"
+        rm -f "$_w/amix.hdf"
+        return 1
     fi
-    echo "the C Development Set did not go in"
-    rm -f "$_w/amix.hdf"
-    return 1
+    # A third boot, when there are amigaux's packages: X11R6.3 and Motif,
+    # which xretrowp links against, by pkgadd (platform/unix/pkg/motifinst.sh).
+    if amix_motif_pkgs; then
+        echo "amix: adding amigaux's X11R6.3 and Motif (a third boot)"
+        tar --format=ustar --owner=0 --group=0 -cf "$_w/slot" -C "$AMIX_MOTIF_PKGS" \
+            $(cd "$AMIX_MOTIF_PKGS" && ls amixrt-*.pkg regex-*.pkg x11r63-*.pkg motif-*.pkg) \
+            -C "$REPO/platform/unix/pkg" admin motifinst.sh
+        [ "$(wc -c <"$_w/slot")" -le "$SLOT_BYTES" ] || { echo "amigaux's packages outgrew the slot"; rm -f "$_w/amix.hdf" "$_w/slot"; return 1; }
+        truncate -s "$SLOT_BYTES" "$_w/slot"
+        python3 -I "$AMIX_UFS1" "$_w/amix.hdf" "$AMIX_ROOT_SECTOR" replace /home/rwpci.slot "$_w/slot" >/dev/null
+        rm -f "$_w/slot"
+        amix_start "$_w/amix.hdf" "$_w"
+        _r=1
+        if $TOOL wait "$_t" 600 && \
+           $TOOL run "$_t" 3600 "rm -rf /home/rwpx; mkdir /home/rwpx && cd /home/rwpx && tar xf /home/rwpci.slot && sh motifinst.sh" | tee "$_w/motif.out" | grep -q '^motif'; then
+            $TOOL run "$_t" 60 "cd / && rm -rf /home/rwpx && sync && sync && echo clean" >/dev/null 2>&1
+            $TOOL run "$_t" 20 "uadmin 2 0" >/dev/null 2>&1
+            sleep 10
+            _r=0
+        fi
+        amix_stop
+        if [ "$_r" -ne 0 ]; then
+            cat "$_w/motif.out" 2>/dev/null | tail -20
+            echo "amigaux's X11R6.3 and Motif did not go in"
+            rm -f "$_w/amix.hdf"
+            return 1
+        fi
+    fi
+    mv -f "$_w/amix.hdf" "$_b"
+    return 0
+}
+
+# amix_motif_pkgs: true when AMIX_MOTIF_PKGS holds the four packages.
+amix_motif_pkgs() {
+    for _p in amixrt regex x11r63 motif; do
+        ls "$AMIX_MOTIF_PKGS"/$_p-*.pkg >/dev/null 2>&1 || return 1
+    done
+    return 0
 }
 
 run_amix() {

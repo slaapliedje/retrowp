@@ -174,9 +174,42 @@ in a window, which the postinstall links only where there is a Motif (its
 placeholder says so otherwise, and pkgadd still succeeds).
 
 The gate's xapp check (below) does the same unattended on ASV, from the
-installed package. Not done yet: AMIX with amigaux's Motif, which needs that
-package on the AMIX image and a display there (its network does not come
-up in Amiberry, so AMIX's own X server on the emulated screen).
+installed package.
+
+**On AMIX** the window version uses amigaux 1.1's Motif 2.3.8 and X11R6.3
+(the packages `motif`, `x11r6.3`, `regex` and `amixrt`, under
+`/opt/amix/X11R6/lib` and `/opt/amix/lib`); stock AMIX 2.1 has no Motif.
+Four things were needed:
+
+- **The link.** amigaux builds with GCC 14, and AMIX 2.1's 1990 `ld`
+  cannot read those libraries ("unknown section type"; with the sections
+  retyped, "libelf error: elf_ndxscn"). So `link.sh` links against stubs
+  instead: `platform/unix/pkg/dsostub.c`, compiled there by AMIX's own cc,
+  reads each library's dynamic symbol table and writes C with a function
+  for every function it exports and a zeroed array of the right size for
+  every variable (the size matters: a program copies the variables it
+  uses into itself). AMIX's cc and `ld -G -h SONAME` make each stub a
+  shared library with the real one's name, so the program records the
+  real libraries and gets them when it runs, through the run path
+  (`LD_RUN_PATH`) and, as a fallback, `LD_LIBRARY_PATH` in the
+  `xretrowp` wrapper. The stubs are never run, and are deleted after the
+  link. Names the linker makes itself (`_end`, `_etext`, `_edata`,
+  `_DYNAMIC`, `_GLOBAL_OFFSET_TABLE_`, ...) are left out of them.
+- **The display.** AMIX's network does not come up in Amiberry, so the
+  window is on AMIX's own screen: its X11R4 server `Xdmi` on `:0`,
+  monochrome (`X` is the A2410 card's). That server's local connection is
+  an SVR4 pipe X11R6.3's libX11 cannot use, so xretrowp connects over TCP
+  loopback, `DISPLAY=127.0.0.1:0`.
+- **Access.** The server refuses loopback unless `/etc/X0.hosts` names it
+  (`localhost`, `127.0.0.1`), and it rereads that file, forgetting any
+  `xhost`, whenever its last client leaves.
+- **twm** (AMIX's window manager) waits for the user to place each new
+  window with the mouse, a click Amiberry will not take from xdotool;
+  `/.twmrc` with `RandomPlacement` (and `NoGrabServer`) stops it.
+
+`pkgci.sh xamix` does all of that and starts xretrowp; `xstop` ends it.
+Tried by hand and then by the gate: the character sheet in Motif under
+twm, on AMIX's screen in Amiberry.
 
 ## The backend: retroplat `backends/unix`
 
@@ -232,7 +265,7 @@ K skipped`. On each machine:
 - **pkg**: the package (below) made by the machine's own pkgmk and
   pkgtrans, installed by pkgadd, the app check again as
   `/usr/bin/retrowp`, and pkgrm leaving nothing behind;
-- **xapp**, on ASV, inside pkg: `/usr/bin/xretrowp`, which the postinstall
+- **xapp**, inside pkg: on ASV, `/usr/bin/xretrowp`, which the postinstall
   linked against ASV's own Motif, opens the character sheet in a window on
   an Xvfb here under mwm (ASV reaches it as `192.168.30.1:N`, the slirp
   host; Liberation's faces under the core names Times, Helvetica and
@@ -240,6 +273,14 @@ K skipped`. On each machine:
   must take a click and End, and quit on F7; the window is kept as
   `$WP_UNIX_CI_DIR/asv-x-xretrowp.png`. Run only when the package has the
   window version (ASV's X headers at `ASV_X11_INC` when it was built).
+  On AMIX, against amigaux's Motif, on AMIX's own screen (`pkgci.sh
+  xamix`, above): the same marker, End and F7 typed through Amiberry,
+  and Amiberry's window kept as `amix-x-xretrowp.png`. Run only when
+  amigaux's packages are at `AMIX_MOTIF_PKGS` (default
+  `~/opt/amigaux-pkgs`, kept out of git): the gate's base copy of AMIX
+  then gets a third boot that installs them with pkgadd
+  (`platform/unix/pkg/motifinst.sh`), through a placeholder file grown
+  to 40 MB to carry them.
 
 `host/tools/unix_ci.py` is the hands: telnet and serial-console logins,
 ftp both ways, the app check (`unix_ci.py app local DIR FILE` tries it in
@@ -305,6 +346,8 @@ whatever its admin file said:
 | `/opt/RetroWP/lib/retrowp.o`, `link.sh` | RetroWP as one relocatable object (`make unix-objs`: our objects, `sysv_rt.o` and libgcc, by `ld -r`), and the script that links it |
 | `/opt/RetroWP/lib/retrowp` | the program, made by the postinstall, with WPCJK.FNT, WPSKK.DIC, WPJIS.TBL and `clipart/` beside it, where it looks |
 | `/opt/RetroWP/bin/retrowp` | `exec /opt/RetroWP/lib/retrowp "$@"` |
+| `/opt/RetroWP/lib/retrowp-x.o`, `dsostub.c` | the window version as one object, and the stub writer AMIX needs to link it (above); the postinstall makes `/opt/RetroWP/lib/xretrowp` where there is a Motif |
+| `/opt/RetroWP/bin/xretrowp`, `/usr/bin/xretrowp` | the wrapper, which adds amigaux's library directories to `LD_LIBRARY_PATH`, and its link |
 | `/usr/bin/retrowp` | a symbolic link to that |
 | `/opt/RetroWP/doc` | COPYING, NOTICE.txt, `dist/unix/README.txt`, a sample retrowp.cfg |
 

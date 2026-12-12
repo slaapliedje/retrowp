@@ -3965,7 +3965,8 @@ or run.
       ASV_X11_INC, never in the repo); link.sh's `motif`; the package's
       xretrowp, linked where there is a Motif. Runs on this PC under mwm
       (TrueColor and PseudoColor) and on ASV: linked there against its libXm
-      and shown over the network. Left: the gate, AMIX with amigaux.
+      and shown over the network. Left: the gate, AMIX with amigaux (both
+      done 2026-12-11, below).
       docs/unix-platform.md.
       Gate (2026-12-09): ci_unix_matrix.sh's xapp check on ASV, from the
       package: xretrowp linked by the postinstall against ASV's Motif opens
@@ -3985,6 +3986,19 @@ or run.
       held). Polled every 30 s, AMIX passes app and pkg (UNIX_CI_SKIP_TESTS=1
       run; the suite passed 791/791 earlier the same day).
       UNIX_CI_SKIP_TESTS=1 leaves the suite out of a diagnostic run.
+      AMIX in a window (2026-12-11): amigaux 1.1's motif, x11r6.3, regex and
+      amixrt (~/opt/amigaux-pkgs, never in the repo) go onto the gate's base
+      copy of AMIX in a third boot, by pkgadd (motifinst.sh). AMIX 2.1's ld
+      cannot read amigaux's GCC 14 libraries, so link.sh links against stubs
+      that dsostub.c writes from each library's dynamic symbols and AMIX's
+      own cc and ld build; the program then loads the real ones. It draws on
+      AMIX's own screen (Xdmi, monochrome) over TCP loopback, with
+      /etc/X0.hosts and twm's RandomPlacement (pkgci.sh xamix), and the gate
+      types through Amiberry: Down, not End, which an Amiga keyboard lacks.
+      UNIX_CI_ONLY=amix: tests 791/791 (the run before; the last run skipped
+      them), app, pkg, xretrowp linked at install,
+      the same summary line in its window, input taken, quit on F7, PASS.
+      The run also found AMIX's sh has no `!' (ASV's has).
 
 ---
 
