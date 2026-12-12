@@ -43,10 +43,10 @@ works standalone when nothing is attached.
 ## Screenshots
 
 Real emulator captures of the actual `RETROWP` binary — not a mockup, not
-the smoke-test harness — on all four shipping backends, each showing the
-same document: the character sheet in `host/tests/fixtures/CHARSHT.RTF`,
-in Page View fitted to the window's width (DOS shows it in its text-mode
-view).
+the smoke-test harness — each showing the same document: the character
+sheet in `host/tests/fixtures/CHARSHT.RTF`, in Page View fitted to the
+window's width on the graphical machines (DOS and the Unix terminal show
+it in their text-mode view).
 
 | Atari ST, high resolution (Hatari, TOS 2.06) | Amiga (amiberry) |
 | --- | --- |
@@ -55,6 +55,17 @@ view).
 | Mac Classic (BasiliskII) | DOS (DOSBox) |
 | --- | --- |
 | ![Mac Classic](docs/screenshots/mac.png) | ![DOS](docs/screenshots/dos.png) |
+
+And on Unix: `xretrowp`, the Motif version, linked as the package installs
+against each machine's own Motif, and `retrowp` on a terminal.
+
+| Atari System V, its own Motif 1.1 (Hatari TT030; shown over the network under mwm) | AMIX 2.1, amigaux's Motif, on its own screen under twm (Amiberry) |
+| --- | --- |
+| ![Atari System V](docs/screenshots/asv_motif.png) | ![AMIX](docs/screenshots/amix_motif.png) |
+
+| The terminal version (here built for Linux, in an xterm) |
+| --- |
+| ![RetroWP on a terminal](docs/screenshots/unix_term.png) |
 
 And on paper: the same sheet printed from the ST, as PostScript.
 
