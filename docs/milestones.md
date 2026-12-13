@@ -4059,9 +4059,19 @@ on), used as a copy in scratch, never committed.
       line breaker's 15 KB token buffer, asked for per paragraph, was refused
       on DOS once retroplat 7d26a60 grew the program by 528 bytes. It is now
       sized to the paragraph (docs/dos-platform.md, "The stack is 16 KB").
-- [ ] T29.2 ReAction dialogs in retroplat (backends/reaction).
+- [x] T29.2 ReAction dialogs in retroplat (backends/reaction).
       AC: plat_dialog_message/choice by requester.class, plat_dialog_form by a
       window.class window of string and chooser gadgets; check-reaction.
+      Done 2026-12-12, compiled only: nothing runs them until T29.3's shell
+      does, and T29.3 is where they are seen on OS 3.2. dialog_reaction.c opens
+      the classes by path at V44 (3.5's) and owns their bases
+      (reaction_internal.h); requester.class's body is formatted only from
+      V47, so on 3.2 the text goes in as a "%s" argument and before it as it
+      is; without requester.class, EasyRequest. The window behind is blocked
+      by an empty Intuition Requester and the busy pointer. Return in a text
+      field is OK (a GADGETUP whose code is not Tab or Help), Escape and the
+      close gadget Cancel -- both to be confirmed on target. check-reaction
+      is -Werror and in check-all; it was made to fail once to prove it runs.
 - [ ] T29.3 The ReAction shell.
       AC: AMIGA_UI=reaction: a window.class window, layout.gadget, scroller.gadget
       scroll bars, the document area, Intuition menus built by GadTools, the
