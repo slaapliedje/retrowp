@@ -624,21 +624,31 @@ $(AMIGA_BUILD)/services/%.o: services/grammar/%.c | $(AMIGA_BUILD)/services
 # The shell's toolkit half (M29, platform/amiga/amiga_ui.h): ui_$(AMIGA_UI).c,
 # MUI unless AMIGA_UI says otherwise. ReAction also takes retroplat's
 # backends/reaction (its dialogs) and needs no muimaster.
+# GadTools (Workbench 2.04 and later, nothing else) takes backends/gadtools.
+# Both share ui_common.c: the menu strip made by GadTools, and the clip.
 ifeq ($(AMIGA_UI),reaction)
 AMIGA_UI_BACKEND = $(wildcard $(RETROPLAT)/backends/reaction/*.c)
 AMIGA_UI_INC     = -I$(RETROPLAT)/backends/reaction
+AMIGA_UI_SHARED  = platform/amiga/ui_common.c
+AMIGA_UI_LIBS    =
+else ifeq ($(AMIGA_UI),gadtools)
+AMIGA_UI_BACKEND = $(wildcard $(RETROPLAT)/backends/gadtools/*.c)
+AMIGA_UI_INC     = -I$(RETROPLAT)/backends/gadtools
+AMIGA_UI_SHARED  = platform/amiga/ui_common.c
 AMIGA_UI_LIBS    =
 else
 AMIGA_UI_BACKEND =
 AMIGA_UI_INC     =
+AMIGA_UI_SHARED  =
 AMIGA_UI_LIBS    = -lmui
 endif
 AMIGA_PLATFORM_SRC = $(filter-out platform/amiga/main.c platform/amiga/ui_%.c,$(wildcard platform/amiga/*.c)) \
-                     platform/amiga/ui_$(AMIGA_UI).c \
+                     platform/amiga/ui_$(AMIGA_UI).c $(AMIGA_UI_SHARED) \
                      $(wildcard $(RETROPLAT)/backends/amiga/*.c) $(AMIGA_UI_BACKEND)
 AMIGA_PLATFORM_OBJ = $(patsubst platform/amiga/%.c,$(AMIGA_BUILD)/app/%.o,\
                      $(patsubst $(RETROPLAT)/backends/amiga/%.c,$(AMIGA_BUILD)/app/%.o,\
-                     $(patsubst $(RETROPLAT)/backends/reaction/%.c,$(AMIGA_BUILD)/app/%.o,$(AMIGA_PLATFORM_SRC))))
+                     $(patsubst $(RETROPLAT)/backends/reaction/%.c,$(AMIGA_BUILD)/app/%.o,\
+                     $(patsubst $(RETROPLAT)/backends/gadtools/%.c,$(AMIGA_BUILD)/app/%.o,$(AMIGA_PLATFORM_SRC)))))
 
 $(AMIGA_BUILD)/app/%.o: platform/amiga/%.c | $(AMIGA_BUILD)/app
 	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga $(AMIGA_UI_INC) -Iplatform/amiga -Iplatform/common -Iservices/spell -Iservices/grammar -I$(GENERATED) -c $< -o $@
@@ -648,6 +658,9 @@ $(AMIGA_BUILD)/app/%.o: $(RETROPLAT)/backends/amiga/%.c | $(AMIGA_BUILD)/app
 
 $(AMIGA_BUILD)/app/%.o: $(RETROPLAT)/backends/reaction/%.c | $(AMIGA_BUILD)/app
 	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -I$(RETROPLAT)/backends/reaction -c $< -o $@
+
+$(AMIGA_BUILD)/app/%.o: $(RETROPLAT)/backends/gadtools/%.c | $(AMIGA_BUILD)/app
+	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -I$(RETROPLAT)/backends/gadtools -c $< -o $@
 
 # T9.1a smoke test (memory/file/clipboard/timer only -- no MUI/Intuition
 # yet). -noixemul is a LINK-time-only flag (selects libnix's standalone

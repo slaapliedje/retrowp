@@ -41,6 +41,7 @@
 #include "actions.h"
 #include "appname.h"
 #include "amiga_ui.h"
+#include "amiga_ui_common.h"
 #include "reaction_internal.h"
 
 /* Hook and dispatcher calling convention under plain GCC/m68k, as
@@ -123,6 +124,7 @@ wp_bool amiga_ui_open_library(void)
 
 void amiga_ui_close_library(void)
 {
+    amiga_clip_close();
     reaction_close();
     if (SpaceBase) CloseLibrary(SpaceBase);
     if (ScrollerBase) CloseLibrary(ScrollerBase);
@@ -152,14 +154,18 @@ static wp_bool doc_area(amiga_area *a)
 void amiga_ui_redraw(void)
 {
     amiga_area a;
-    if (doc_area(&a)) amiga_core_paint(&a);
+    if (doc_area(&a)) amiga_paint_clipped(g_win, &a, amiga_core_paint);
+}
+
+static void paint_ruler(const amiga_area *a)
+{
+    if (!amiga_core_paint_ruler(a)) amiga_core_paint(a);
 }
 
 void amiga_ui_redraw_ruler(void)
 {
     amiga_area a;
-    if (!doc_area(&a)) return;
-    if (!amiga_core_paint_ruler(&a)) amiga_core_paint(&a);
+    if (doc_area(&a)) amiga_paint_clipped(g_win, &a, paint_ruler);
 }
 
 /* -- The scroll bars ------------------------------------------------------ */
@@ -229,73 +235,6 @@ static WP_HOOK(idcmp_hook)
 
 static struct Hook g_idcmp_hook;
 
-/* -- The menu strip: GadTools' NewMenu, grouped as every toolkit groups
-   it (amiga_menu_group), each item's user data its action. */
-static struct NewMenu *build_newmenu(void)
-{
-    struct NewMenu *nm;
-    u32 gi, ai, n = 0;
-
-    nm = (struct NewMenu *)AllocVec((ULONG)sizeof(struct NewMenu) * (WP_ACT_COUNT + AMIGA_MENU_GROUP_COUNT + 1),
-                                    MEMF_CLEAR);
-    if (nm == NULL) return NULL;
-    for (gi = 0; gi < AMIGA_MENU_GROUP_COUNT; gi++) {
-        u32 title = n;
-        wp_bool any = WP_FALSE;
-
-        nm[n].nm_Type = NM_TITLE;
-        nm[n].nm_Label = (CONST_STRPTR)amiga_menu_group_title(amiga_menu_group(gi));
-        n++;
-        for (ai = 0; ai < (u32)WP_ACT_COUNT; ai++) {
-            const wp_action *act = wp_action_menu_order(ai);
-            if (act->group != amiga_menu_group(gi)) continue;
-            nm[n].nm_Type = NM_ITEM;
-            nm[n].nm_Label = (CONST_STRPTR)act->label_utf8;
-            nm[n].nm_CommKey = (CONST_STRPTR)amiga_menu_shortcut(act);
-            nm[n].nm_UserData = (APTR)(ULONG)(act->id + 1);   /* 0 is none */
-            n++;
-            any = WP_TRUE;
-        }
-        if (!any) n = title;                     /* an empty menu is left out */
-    }
-    nm[n].nm_Type = NM_END;
-    return nm;
-}
-
-static wp_bool build_menus(void)
-{
-    struct NewMenu *nm = build_newmenu();
-
-    if (nm == NULL) return WP_FALSE;
-    g_menus = CreateMenus(nm, GTMN_FullMenu, TRUE, TAG_DONE);
-    FreeVec(nm);                                 /* CreateMenus copied it */
-    if (g_menus == NULL) return WP_FALSE;
-    if (!LayoutMenus(g_menus, g_visual, GTMN_NewLookMenus, TRUE, TAG_DONE)) {
-        FreeMenus(g_menus);
-        g_menus = NULL;
-        return WP_FALSE;
-    }
-    return WP_TRUE;
-}
-
-/* Every item picked in one go (Intuition's NextSelect chain), in order.
-   WP_TRUE when one ended the program. */
-static wp_bool menu_picked(UWORD code)
-{
-    while (code != MENUNULL && g_menus != NULL) {
-        struct MenuItem *item = ItemAddress(g_menus, code);
-        ULONG ud;
-        if (item == NULL) break;
-        ud = (ULONG)GTMENUITEM_USERDATA(item);
-        if (ud > 0 && ud <= (ULONG)WP_ACT_COUNT) {
-            if (amiga_core_menu((wp_action_id)(ud - 1))) return WP_TRUE;
-            if (g_win == NULL || g_menus == NULL) break;
-        }
-        code = item->NextSelect;
-    }
-    return WP_FALSE;
-}
-
 /* -- The small things ------------------------------------------------------ */
 
 void amiga_ui_set_title(const char *title)
@@ -338,7 +277,7 @@ static void dispose_all(void)
     g_winobj = NULL;
     g_win = NULL;
     g_space = g_vbar = g_hbar = NULL;
-    if (g_menus != NULL) FreeMenus(g_menus);
+    amiga_gtmenu_free(g_menus);
     g_menus = NULL;
     if (g_visual != NULL) FreeVisualInfo(g_visual);
     g_visual = NULL;
@@ -358,7 +297,8 @@ void amiga_ui_run(void)
     if (g_screen == NULL) { ui_fail("could not open its window:", "no screen"); return; }
     g_dri = GetScreenDrawInfo(g_screen);
     g_visual = GetVisualInfo(g_screen, TAG_DONE);
-    if (g_dri == NULL || g_visual == NULL || !build_menus()) {
+    if (g_dri == NULL || g_visual == NULL ||
+        (g_menus = amiga_gtmenu_create(g_visual)) == NULL) {
         dispose_all();
         ui_fail("could not open its window:", "the menus");
         return;
@@ -467,7 +407,7 @@ void amiga_ui_run(void)
                     end = amiga_core_menu(WP_ACT_FILE_QUIT);
                     break;
                 case WMHI_MENUPICK:
-                    end = menu_picked(code);
+                    end = amiga_gtmenu_picked(g_menus, code);
                     break;
                 case WMHI_NEWSIZE:
                     amiga_ui_redraw();

@@ -4098,8 +4098,28 @@ on), used as a copy in scratch, never committed.
       build/amiga-<ui> and bin/amiga-<ui>, so switching never relinks one
       toolkit's program from the other's objects. MUI's charsheet gate passes
       unchanged.
-- [ ] T29.4 GadTools, for any Workbench 2.04+.
+- [x] T29.4 GadTools, for any Workbench 2.04+.
       AC: AMIGA_UI=gadtools, sharing ReAction's menus and most of its shell.
+      Done 2026-12-12 (platform/amiga/ui_gadtools.c; retroplat
+      backends/gadtools; docs/amiga-platform.md, "The GadTools build"). An
+      Intuition window with its bars in its borders as Workbench draws them
+      (propgclass knobs, buttongclass arrows with sysiclass images), the
+      menu strip and the paint's clip shared with ReAction (ui_common.c),
+      the dialogs EasyRequests and a GadTools form. On the Workbench 3.1
+      fixture under Kickstart 3.1 and 2.04 (an emulated A500) it opened the
+      character sheet with the gate's line. Seen there: the bars, typing,
+      Right Amiga-Q to the EasyRequest (Left Amiga-B Cancel kept the
+      document, Left Amiga-V Discard quit to the Shell), and the form by
+      vi's :set on both Kickstarts (Return saved what was typed; Escape
+      closed it with the file unchanged, on 3.1).
+      Found on the way: the page painted past the document area into the
+      border, over the scroll bar, where the window is narrower than the
+      page (as the A500's screen is). Both new builds now paint through a
+      clip region on the window's layer. MUI's own build does not clip; it
+      has not been seen to need it, but a narrow MUI window may. And
+      Escape in an active GadTools text field did nothing (Intuition's
+      editing swallows it): an edit hook now ends the field on it as Cancel.
+      Not seen: mouse clicks and drags (Amiberry takes no injected clicks).
       OS4 (PowerPC, its own compiler) is not in this milestone.
 
 ---

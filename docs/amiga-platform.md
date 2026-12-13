@@ -1628,9 +1628,9 @@ RastPort, DrawInfo, screen and inner box) with each paint and each
 IntuiMessage, and the shell asks the toolkit to redraw, set a bar, set
 the title, show a requester or quit.
 
-`make amiga-app AMIGA_UI=<name>` builds with `ui_<name>.c`; `mui` is
-the default, `reaction` is the second (below), GadTools comes next
-(docs/milestones.md, M29). Two rules a new toolkit must keep: a
+`make amiga-app AMIGA_UI=<name>` builds with `ui_<name>.c`: `mui`, the
+default; `reaction` (AmigaOS 3.5 and later); `gadtools` (any Workbench
+from 2.04). The last two are below. Two rules a new toolkit must keep: a
 requester's body is shown as it is, never as a format (pass it to a
 "%s"), and gadgets number 1, 2, ... from the left with 0 for the
 rightmost, as MUI_Request and EasyRequest both do.
@@ -1673,6 +1673,35 @@ boot, because PFS3 writes to it at start-up; and with SYS: elsewhere,
 IPrefs stops the Startup-Sequence with a requester about the Workbench
 backdrop unless ENV:Sys/WBPattern.prefs is deleted first. Right Amiga is
 the host's Right Super key; Page Down is the Amiga's Help.
+
+## The GadTools build (M29 T29.4, 2026-12-12)
+
+`make amiga-app AMIGA_UI=gadtools` gives `bin/amiga-gadtools/RETROWP`,
+which needs nothing a Workbench 2.04 machine lacks: no MUI, no classes.
+`ui_gadtools.c` opens a plain Intuition window whose scroll bars sit in
+its borders as Workbench's own do: propgclass knobs and buttongclass
+arrows with sysiclass images, placed relative to the size gadget, the
+borders widened for them by `WA_SizeBRight`/`WA_SizeBBottom`. The
+document area is the window inside its borders. The main loop reads the
+window's own port and hands app_shell.c the IntuiMessage itself, as the
+other toolkits do; a knob dragged or an arrow held reports through
+`IDCMP_IDCMPUPDATE`. propgclass keeps its numbers in 16 bits, so a bar
+longer than 32,767 is scaled down by a power of two. The dialogs are
+retroplat's `backends/gadtools`.
+
+`ui_common.c` is what the ReAction and GadTools builds share: the menu
+strip, made by GadTools from the same groups as MUI's, and the paint's
+clip. Neither toolkit clips the document area for you, and a page wider
+than the window painted over the scroll bar in the border until every
+paint went through a clip region on the window's layer
+(`amiga_paint_clipped`).
+
+Tried on the Workbench 3.1 fixture (an emulated A500) under Kickstart 3.1
+and 2.04: the character sheet with the gate's line, the bars, typing,
+the quit question as an EasyRequest, the Settings form. An EasyRequest
+answers to Left Amiga-V (the first gadget) and Left Amiga-B (the last),
+not Escape. In a GadTools text field Intuition's own editing ignores
+Escape; the form's edit hook ends the field on it, as Cancel.
 
 ## The look (M19, 2026-11-13)
 
