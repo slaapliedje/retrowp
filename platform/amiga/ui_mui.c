@@ -330,6 +330,84 @@ void amiga_ui_quit(void)
     if (g_app != NULL) DoMethod(g_app, MUIM_Application_ReturnID, (LONG)MUIV_Application_ReturnID_Quit);
 }
 
+/* -- plat_dialog_choice (platform.h): one requester with a gadget per
+   option ("Yes|No|Cancel"-style), MUI_Request (amiga_ui_request). Here,
+   not in app_shell.c, because the ReAction build takes retroplat's
+   (backends/reaction), which does the same with requester.class.
+   MUI_Request is documented in doc/muimaster.doc; EasyRequest has the
+   same shape and numbering. Which end answers what is verified on target
+   under amiberry -- see docs/amiga-platform.md. */
+wp_status plat_dialog_choice(plat_window *parent,
+                              const u8 *title_utf8, u32 title_len,
+                              const u8 * const *option_labels_utf8,
+                              const u32 *option_label_lens,
+                              u32 option_count, u32 default_index,
+                              wp_bool *out_cancelled, u32 *out_index)
+{
+    char gadgets[256];
+    char body[256];
+    u32 i, pos, n;
+    u32 caller_cancel = option_count;     /* none */
+    LONG result;
+
+    WP_UNUSED(parent);
+    WP_UNUSED(default_index);
+
+    /* platform.h's Cancel rule: a caller's own "Cancel" is the way out,
+       so it becomes the one this requester adds on the right, not a
+       second one beside it. */
+    if (option_count > 1) {
+        for (i = 0; i < option_count; i++) {
+            if (option_label_lens[i] == 6u && memcmp(option_labels_utf8[i], "Cancel", 6) == 0) {
+                caller_cancel = i;
+                break;
+            }
+        }
+    }
+
+    pos = 0;
+    for (i = 0; i < option_count; i++) {
+        if (i == caller_cancel) continue;
+        n = option_label_lens[i];
+        if (pos > 0 && pos < sizeof(gadgets) - 1) gadgets[pos++] = '|';
+        if (pos + n > sizeof(gadgets) - 1) n = (u32)sizeof(gadgets) - 1 - pos;
+        memcpy(gadgets + pos, option_labels_utf8[i], n);
+        pos += n;
+    }
+    /* MUI_Request (and EasyRequest) numbers its gadgets 1, 2, ... from the left and gives the
+       RIGHTMOST 0, its cancel answer -- so a choice needs a Cancel of its
+       own on the right, or its last option can never be picked: Page
+       Setup's "Margins..." read as a cancel, and a mouse user had no way
+       out of it but a size. A message (one option) keeps its lone OK. */
+    if (option_count > 1 && pos + 7 < sizeof(gadgets)) {
+        memcpy(gadgets + pos, "|Cancel", 7);
+        pos += 7;
+    }
+    gadgets[pos] = '\0';
+
+    /* The message is the requester's BODY, under the program's name, as an
+       Amiga requester has it. It used to be the window title over an empty
+       body, which MUI drew as a requester a few pixels wide with nothing in
+       it -- every message RetroWP showed on the Amiga, seen on a MiSTer
+       Minimig. */
+    for (i = 0, pos = 0; i < title_len && pos < sizeof(body) - 2; i++) {
+        body[pos++] = (char)title_utf8[i];
+    }
+    body[pos] = '\0';
+
+    result = amiga_ui_request(WP_APP_NAME, gadgets, body);
+    if (result <= 0) {
+        if (out_cancelled) *out_cancelled = WP_TRUE;
+        return WP_OK;
+    }
+    if (out_cancelled) *out_cancelled = WP_FALSE;
+    if (out_index) {
+        *out_index = (u32)(result - 1);
+        if (*out_index >= caller_cancel) (*out_index)++;   /* past the caller's Cancel */
+    }
+    return WP_OK;
+}
+
 /* -- plat_dialog_form (platform.h): a MUI window ----------------------
    The fields in a two-column group -- a label, then a String gadget for
    text or a Cycle gadget for a choice, MUI's own -- with OK and Cancel

@@ -568,8 +568,17 @@ AMIGA_STRICT_CFLAGS  = -std=c89 -pedantic -Wall -Wextra -Werror $(AMIGA_CPU) $(D
 AMIGA_RELAXED_CFLAGS = -Wall -Wextra $(AMIGA_CPU) $(DEPFLAGS)
 AMIGA_INCLUDES       = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -Iplatform/amiga -Iplatform/common -Ioffload/transport -I$(GENERATED) -Iservices/spell -Iservices/grammar
 
+# The toolkit (M29): MUI is build/amiga and bin/amiga as it always was;
+# another builds beside it, so switching AMIGA_UI never relinks one
+# toolkit's program from the other's objects.
+AMIGA_UI ?= mui
+ifeq ($(AMIGA_UI),mui)
 AMIGA_BUILD = build/amiga
 AMIGA_BIN   = bin/amiga
+else
+AMIGA_BUILD = build/amiga-$(AMIGA_UI)
+AMIGA_BIN   = bin/amiga-$(AMIGA_UI)
+endif
 
 AMIGA_ENGINE_OBJ    = $(patsubst engine/src/%.c,$(AMIGA_BUILD)/engine/%.o,$(patsubst $(RETROPLAT)/src/%.c,$(AMIGA_BUILD)/engine/%.o,$(ENGINE_SRC)))
 AMIGA_TRANSPORT_OBJ = $(patsubst offload/transport/%.c,$(AMIGA_BUILD)/transport/%.o,$(TRANSPORT_SRC))
@@ -613,19 +622,32 @@ $(AMIGA_BUILD)/services/%.o: services/grammar/%.c | $(AMIGA_BUILD)/services
 # backend comes from retroplat. Both map into the same object directory,
 # so the link lines below are unchanged.
 # The shell's toolkit half (M29, platform/amiga/amiga_ui.h): ui_$(AMIGA_UI).c,
-# MUI unless AMIGA_UI says otherwise.
-AMIGA_UI ?= mui
+# MUI unless AMIGA_UI says otherwise. ReAction also takes retroplat's
+# backends/reaction (its dialogs) and needs no muimaster.
+ifeq ($(AMIGA_UI),reaction)
+AMIGA_UI_BACKEND = $(wildcard $(RETROPLAT)/backends/reaction/*.c)
+AMIGA_UI_INC     = -I$(RETROPLAT)/backends/reaction
+AMIGA_UI_LIBS    =
+else
+AMIGA_UI_BACKEND =
+AMIGA_UI_INC     =
+AMIGA_UI_LIBS    = -lmui
+endif
 AMIGA_PLATFORM_SRC = $(filter-out platform/amiga/main.c platform/amiga/ui_%.c,$(wildcard platform/amiga/*.c)) \
                      platform/amiga/ui_$(AMIGA_UI).c \
-                     $(wildcard $(RETROPLAT)/backends/amiga/*.c)
+                     $(wildcard $(RETROPLAT)/backends/amiga/*.c) $(AMIGA_UI_BACKEND)
 AMIGA_PLATFORM_OBJ = $(patsubst platform/amiga/%.c,$(AMIGA_BUILD)/app/%.o,\
-                     $(patsubst $(RETROPLAT)/backends/amiga/%.c,$(AMIGA_BUILD)/app/%.o,$(AMIGA_PLATFORM_SRC)))
+                     $(patsubst $(RETROPLAT)/backends/amiga/%.c,$(AMIGA_BUILD)/app/%.o,\
+                     $(patsubst $(RETROPLAT)/backends/reaction/%.c,$(AMIGA_BUILD)/app/%.o,$(AMIGA_PLATFORM_SRC))))
 
 $(AMIGA_BUILD)/app/%.o: platform/amiga/%.c | $(AMIGA_BUILD)/app
-	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -Iplatform/amiga -Iplatform/common -Iservices/spell -Iservices/grammar -I$(GENERATED) -c $< -o $@
+	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga $(AMIGA_UI_INC) -Iplatform/amiga -Iplatform/common -Iservices/spell -Iservices/grammar -I$(GENERATED) -c $< -o $@
 
 $(AMIGA_BUILD)/app/%.o: $(RETROPLAT)/backends/amiga/%.c | $(AMIGA_BUILD)/app
 	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -Iplatform/amiga -Iplatform/common -Iservices/spell -Iservices/grammar -I$(GENERATED) -c $< -o $@
+
+$(AMIGA_BUILD)/app/%.o: $(RETROPLAT)/backends/reaction/%.c | $(AMIGA_BUILD)/app
+	$(AMIGACC) $(AMIGA_RELAXED_CFLAGS) -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/amiga -I$(RETROPLAT)/backends/reaction -c $< -o $@
 
 # T9.1a smoke test (memory/file/clipboard/timer only -- no MUI/Intuition
 # yet). -noixemul is a LINK-time-only flag (selects libnix's standalone
@@ -681,7 +703,7 @@ $(AMIGA_BIN)/AMISMOKE: $(AMIGA_PLATFORM_OBJ) $(AMIGA_BUILD)/smoke/amiga_smoke.o 
 	$(AMIGACC) -noixemul $^ -o $@ -lmui
 
 $(AMIGA_BIN)/RETROWP: $(AMIGA_PLATFORM_OBJ) $(AMIGA_BUILD)/app/main.o $(AMIGA_COMMON_OBJ) $(AMIGA_ENGINE_OBJ) $(AMIGA_TRANSPORT_OBJ) $(AMIGA_SERVICES_OBJ) | $(AMIGA_BIN)
-	$(AMIGACC) -noixemul $^ -o $@ -lmui
+	$(AMIGACC) -noixemul $^ -o $@ $(AMIGA_UI_LIBS)
 
 .PHONY: amiga-app
 amiga-app: $(AMIGA_BIN)/RETROWP

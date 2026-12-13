@@ -1629,11 +1629,50 @@ IntuiMessage, and the shell asks the toolkit to redraw, set a bar, set
 the title, show a requester or quit.
 
 `make amiga-app AMIGA_UI=<name>` builds with `ui_<name>.c`; `mui` is
-the default and the only one yet. ReAction and GadTools come next
+the default, `reaction` is the second (below), GadTools comes next
 (docs/milestones.md, M29). Two rules a new toolkit must keep: a
 requester's body is shown as it is, never as a format (pass it to a
 "%s"), and gadgets number 1, 2, ... from the left with 0 for the
 rightmost, as MUI_Request and EasyRequest both do.
+
+## The ReAction build (M29 T29.3, 2026-12-12)
+
+`make amiga-app AMIGA_UI=reaction` gives `bin/amiga-reaction/RETROWP`, for
+AmigaOS 3.5 and later, which ship ReAction; it needs no MUI. `ui_reaction.c`
+builds a window.class window whose layout.gadget holds a space.gadget (the
+document area) beside a vertical scroller.gadget, over a horizontal one.
+The menus are an Intuition strip made by GadTools' CreateMenus, each item's
+user data its action. The dialogs are retroplat's `backends/reaction`.
+
+How the parts fit:
+
+- **Input.** window.class's `WINDOW_IDCMPHook` hands every RAWKEY,
+  MOUSEBUTTONS and MOUSEMOVE IntuiMessage to `amiga_core_input` whole, as
+  MUI's event handler did, before window.class sees it. The space.gadget
+  is `GA_ReadOnly`, so a click on the document is the window's
+  MOUSEBUTTONS, not the gadget's.
+- **Paint.** Straight into the window's RastPort over the space.gadget's
+  box, which is `SPACE_Transparent` so a relayout does not clear it; again
+  after each `WMHI_NEWSIZE`. The window is smart-refresh, so menus and
+  requesters over it need no repaint.
+- **Bars.** A scroller's knob being dragged reports through
+  `IDCMP_IDCMPUPDATE` (its `ICA_TARGET`), which the same hook reads, so the
+  view follows the knob; its release is a `WMHI_GADGETUP`.
+- **Classes by `*_GetClass()`, never by name.** OS 3.2's classes do not
+  all make their names public: `NewObject(NULL, "space.gadget", ...)`
+  answered NULL there, and the first run built no window and said nothing.
+  If a class will not open, or the window cannot be built, an EasyRequest
+  now says which.
+
+Tried on OS 3.2.3 (Kickstart 47.115, window.class 47.38, layout.gadget
+47.61, scroller.gadget 47.23, space.gadget 47.3, requester.class 47.11)
+in Amiberry: an A4000 configuration booted from a host directory, which
+is also SYS: (where the CI marker goes), over a copy of a 3.2.3 hard disk.
+Two things that cost a run each: a hard file mounted read-only does not
+boot, because PFS3 writes to it at start-up; and with SYS: elsewhere,
+IPrefs stops the Startup-Sequence with a requester about the Workbench
+backdrop unless ENV:Sys/WBPattern.prefs is deleted first. Right Amiga is
+the host's Right Super key; Page Down is the Amiga's Help.
 
 ## The look (M19, 2026-11-13)
 

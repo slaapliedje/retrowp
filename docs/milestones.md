@@ -4072,11 +4072,32 @@ on), used as a copy in scratch, never committed.
       field is OK (a GADGETUP whose code is not Tab or Help), Escape and the
       close gadget Cancel -- both to be confirmed on target. check-reaction
       is -Werror and in check-all; it was made to fail once to prove it runs.
-- [ ] T29.3 The ReAction shell.
+- [x] T29.3 The ReAction shell.
       AC: AMIGA_UI=reaction: a window.class window, layout.gadget, scroller.gadget
       scroll bars, the document area, Intuition menus built by GadTools, the
       scheme's keys; runs on AmigaOS 3.2 (and 3.5/3.9, which ship ReAction) and
       opens the character sheet with the charsheet gate's summary line.
+      Done 2026-12-12 (platform/amiga/ui_reaction.c; docs/amiga-platform.md,
+      "The ReAction build"). On OS 3.2.3 (Kickstart 47.115, an emulated A4000
+      booted from a host directory over a copy of a 3.2.3 hard disk) it opened
+      the character sheet with the gate's line, "doc paras=87 pictures=0
+      drawings=2 rows=16 frames=1", in 24 s. Seen there: typing, Help,
+      Right Amiga-Q through the GadTools menu to the requester.class question,
+      Escape on it as Cancel; and T29.2's form (Settings, by vi's :set): the
+      first text field active, Return as OK (the folder typed reached
+      RetroWP.cfg), Escape as Cancel (the file unchanged). Not seen: a mouse
+      click or a dragged scroller (Amiberry takes no injected clicks), and
+      3.5/3.9, which there is no system here to try.
+      Found on the way: 3.2 does not make every ReAction class's name public,
+      so NewObject by name built nothing; each class is reached by its
+      *_GetClass() now, here and in retroplat's dialogs. A class that will not
+      open, or a window that cannot be built, is said in an EasyRequest
+      naming it, where the first try ended without a word.
+      plat_dialog_choice moved from app_shell.c to ui_mui.c, as the ReAction
+      build takes retroplat's. AMIGA_UI other than mui builds in
+      build/amiga-<ui> and bin/amiga-<ui>, so switching never relinks one
+      toolkit's program from the other's objects. MUI's charsheet gate passes
+      unchanged.
 - [ ] T29.4 GadTools, for any Workbench 2.04+.
       AC: AMIGA_UI=gadtools, sharing ReAction's menus and most of its shell.
       OS4 (PowerPC, its own compiler) is not in this milestone.
