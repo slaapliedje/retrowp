@@ -918,7 +918,11 @@ static const char *menu_hint(wp_action_id id)
         if (k == WP_KEYMAP_FINALWRITER) return "";
         return (k == WP_KEYMAP_MSWORD || k == WP_KEYMAP_ATARIWORKS) ? "Ctrl+P" : "Shift+F7";
     case WP_ACT_HELP_CONTENTS:
-        return wp_keymap_claims_f1(k) ? "F3" : "F1";
+        switch (wp_keymap_help_fkey(k)) {
+        case 1: return "F1";
+        case 3: return "F3";
+        default: return "";
+        }
     default: break;
     }
     a = wp_action_find(id);
@@ -1128,7 +1132,7 @@ static void dispatch_key(wp_key_event ev)
        rule, platform/text). */
     if (ev.special == (u16)WP_KEY_HELP ||
         (ev.special == (u16)WP_KEY_F1 && !wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id)) ||
-        (ev.special == (u16)WP_KEY_F3 && ev.mods == 0 && wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id))) {
+        (ev.special == (u16)WP_KEY_F3 && ev.mods == 0 && wp_keymap_help_fkey((wp_keymap_id)g_ctx.keymap_id) == 3)) {
         open_help_node("Main", 4);
         return;
     }

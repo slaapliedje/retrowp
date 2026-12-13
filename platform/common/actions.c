@@ -4,6 +4,7 @@
 #include "format_stw.h"
 #include "merge.h"
 #include "styles.h"
+#include "typemacro.h"
 #include "notes.h"
 #include "paper.h"
 #include "labels.h"
@@ -2876,7 +2877,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FILE_SAVE_TO_PI,    WP_MENU_FILE,   "Save to Pi",      0,      0,    NULL, NULL },
     { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL },
     { WP_ACT_TOOLS_KEYBOARD,     WP_MENU_TOOLS,  "Keyboard...",     0,      0,    act_tools_keyboard, NULL },
-    { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL }
+    { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL },
+    { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

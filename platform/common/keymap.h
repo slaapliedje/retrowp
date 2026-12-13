@@ -53,6 +53,12 @@ typedef enum {
    (WP_KEY_HELP) that no scheme competes for. */
 wp_bool wp_keymap_claims_f1(wp_keymap_id id);
 
+/* Which function key opens Help where a machine has no Help key (DOS,
+   Unix): 1 for F1, 3 for F3 under WordPerfect (whose F3 is Help), 0
+   under a scheme that binds all ten (Atari Works' type macros): Help is
+   then the menu's alone. */
+u8 wp_keymap_help_fkey(wp_keymap_id id);
+
 /* Does this scheme bind plain F10 itself? WordPerfect does (Save). On
    DOS, F10 otherwise lights the menu bar (T21.5), as it does in MS-DOS
    Edit and Works; under WordPerfect the bar is Alt's alone. */

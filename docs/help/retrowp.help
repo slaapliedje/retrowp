@@ -180,13 +180,13 @@ The Atari's keys are Atari Works'. ^ is Control.
   ^T swap the two letters before the caret
   ^M merge the selected paragraphs into one
   Shift^C Capitalise, Shift^U UPPER, Shift^L lower case
+  F1-F10, Shift+F1-F10  type macros 1-20 (see Styles)
 
 The arrows move, Control+Left/Right by word, Control+Up/Down
 by paragraph, Clr Home to the start and Control+Clr Home to
 the end; with Shift they select (Shift+Up/Down page). Also
 ^Q quit, ^G insert image, ^D dictate. Not here yet: ^E
-outline, ^K copy format, the date and time keys, and the
-function key macros.
+outline, ^K copy format, and the date and time keys.
 
 {Back to Main|Main}
 @endnode
@@ -337,6 +337,15 @@ emphasis -- as a style you name; give an existing name and every
 paragraph in that style changes to match. Enter at the end of a
 title or heading starts a Normal paragraph. Styles are saved in
 the RTF, which Word reads as its own.
+
+Type macros are Atari Works' font, size and style macros: twenty
+named settings, each a font, a size and its emphasis. Type Macros
+(Format menu) lists yours; choose one to give it to the selection,
+or to what you type next. Define... sets one up: pick its key,
+then its name, font (blank keeps the text's own), size and
+emphasis. With Atari Works' keys they are on F1-F10 and
+Shift+F1-F10. They are yours, not the document's: kept in
+RETROWP.STY beside RETROWP.CFG, for every document.
 
 View > Page View shows the document as its pages, each whole as
 it will print -- margins, header and footer, footnotes at the

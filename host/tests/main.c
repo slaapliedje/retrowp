@@ -622,6 +622,14 @@ void test_pistore_without_a_store(void);
 void test_pistore_git_keeps_every_version(void);
 void test_pistore_git_unchanged_is_not_a_version(void);
 
+/* test_typemacro.c */
+void test_typemacro_file_reads_back_what_it_wrote(void);
+void test_typemacro_file_sits_beside_the_configuration(void);
+void test_typemacro_function_key_styles_the_selection(void);
+void test_typemacro_without_a_selection_sets_the_typing(void);
+void test_typemacro_empty_key_says_so(void);
+void test_typemacro_define_writes_the_file(void);
+void test_typemacro_define_cancel_writes_nothing(void);
 /* test_settings.c */
 void test_settings_ok_applies_and_writes_the_config(void);
 void test_settings_pi_copy_and_machine_name(void);
@@ -1532,6 +1540,13 @@ static const test_case g_cases[] = {
     { "pistore_without_a_store", test_pistore_without_a_store },
     { "pistore_git_keeps_every_version", test_pistore_git_keeps_every_version },
     { "pistore_git_unchanged_is_not_a_version", test_pistore_git_unchanged_is_not_a_version },
+    { "typemacro_file_reads_back_what_it_wrote", test_typemacro_file_reads_back_what_it_wrote },
+    { "typemacro_file_sits_beside_the_configuration", test_typemacro_file_sits_beside_the_configuration },
+    { "typemacro_function_key_styles_the_selection", test_typemacro_function_key_styles_the_selection },
+    { "typemacro_without_a_selection_sets_the_typing", test_typemacro_without_a_selection_sets_the_typing },
+    { "typemacro_empty_key_says_so", test_typemacro_empty_key_says_so },
+    { "typemacro_define_writes_the_file", test_typemacro_define_writes_the_file },
+    { "typemacro_define_cancel_writes_nothing", test_typemacro_define_cancel_writes_nothing },
     { "settings_ok_applies_and_writes_the_config", test_settings_ok_applies_and_writes_the_config },
     { "settings_pi_copy_and_machine_name", test_settings_pi_copy_and_machine_name },
     { "settings_cancel_changes_nothing", test_settings_cancel_changes_nothing },

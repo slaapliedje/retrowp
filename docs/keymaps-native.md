@@ -62,6 +62,9 @@ From the manual:
   selected paragraphs, Shift^C capitalise, Shift^U upper case, Shift^L lower case,
   Shift^D insert date, Shift^T insert time (3-4, 3-27).
 - **F1-F10 and Shift+F1-F10:** the user's font/size/style macros 1-20 (3-14).
+  RetroWP: type macros (platform/common/typemacro.h, M30 T30.1), the Format
+  menu's Type Macros... on every keymap; under this one F1 is no longer Help
+  (the Help key is) and on DOS and Unix F10 no longer lights the menu bar (Alt does).
 - **Mouse:** drag selects (auto-scrolls past the edge); double-click a word,
   Shift+double-click a line, Control+double-click a paragraph, and a drag after
   any of them extends by that unit (3-5, 3-6).

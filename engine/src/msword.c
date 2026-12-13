@@ -561,6 +561,7 @@ static wp_msword_action_kind run_op(wp_msword_state *vs, const wp_ml_binding *b,
 #define SEL WP_ML_SHIFT_SELECTS
 #define ANYSHIFT WP_ML_SHIFT_IGNORED
 #define CTRL ((u8)WP_MOD_CTRL)
+#define SHIFT ((u8)WP_MOD_SHIFT)
 #define ACT(c, a) { WP_KEY_NONE, (c), CTRL, WP_MLOP_ACTION, (a), 0 }
 
 /* Classic Word (M10 T10.5, M11): the bindings this scheme always had. */
@@ -671,7 +672,28 @@ static const wp_ml_binding ml_atariworks[] = {
     /* RetroWP's own, on keys Atari Works leaves free: Insert Image and
        Dictate, as every other layout has them (actions.c). */
     ACT('g', WP_MSACTION_INSERT_IMAGE),
-    ACT('d', WP_MSACTION_DICTATE)
+    ACT('d', WP_MSACTION_DICTATE),
+    /* Font/Style/Size macros 1-20 (3-14): F1-F10, then Shift+F1-F10. */
+    { WP_KEY_F1, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 0), 0 },
+    { WP_KEY_F1, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 10), 0 },
+    { WP_KEY_F2, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 1), 0 },
+    { WP_KEY_F2, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 11), 0 },
+    { WP_KEY_F3, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 2), 0 },
+    { WP_KEY_F3, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 12), 0 },
+    { WP_KEY_F4, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 3), 0 },
+    { WP_KEY_F4, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 13), 0 },
+    { WP_KEY_F5, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 4), 0 },
+    { WP_KEY_F5, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 14), 0 },
+    { WP_KEY_F6, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 5), 0 },
+    { WP_KEY_F6, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 15), 0 },
+    { WP_KEY_F7, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 6), 0 },
+    { WP_KEY_F7, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 16), 0 },
+    { WP_KEY_F8, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 7), 0 },
+    { WP_KEY_F8, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 17), 0 },
+    { WP_KEY_F9, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 8), 0 },
+    { WP_KEY_F9, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 18), 0 },
+    { WP_KEY_F10, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 9), 0 },
+    { WP_KEY_F10, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 19), 0 }
 };
 
 const wp_ml_layout wp_ml_layout_atariworks = {

@@ -144,6 +144,9 @@ typedef enum {
     /* The chosen layout on or off, from Latin: each machine's own chord
        (Alt+Shift, Command-Space on the Mac); in no menu. */
     WP_ACT_TOOLS_KBD_SWITCH,
+    /* M30 T30.1: Format > Type Macros -- Atari Works' Font/Style/Size
+       macros (typemacro.h): apply one, or define one. */
+    WP_ACT_FORMAT_TYPEMACROS,
     WP_ACT_COUNT
 } wp_action_id;
 

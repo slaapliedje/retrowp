@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "keymap.h"
+#include "typemacro.h"
 #include "table.h"
 #include "app_ctx.h"
 #include "actions.h"
@@ -483,6 +484,12 @@ static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
     case WP_MSACTION_NONE:
         break;
     default:
+        if (action >= WP_MSACTION_MACRO_FIRST && action <= WP_MSACTION_MACRO_LAST) {
+            /* A type macro (typemacro.h), on its function key: like Normal,
+               not a registry action -- the menu has one item for all twenty. */
+            (void)wp_type_macro_apply(ctx, (u32)(action - WP_MSACTION_MACRO_FIRST));
+            break;
+        }
         for (i = 0; i < (u32)(sizeof(g_mw_actions) / sizeof(g_mw_actions[0])); i++) {
             if (g_mw_actions[i].ms == (u8)action) {
                 outcome.kind = (u8)WP_KEYMAP_RESULT_ACTION;
@@ -1142,14 +1149,21 @@ wp_bool wp_keymap_take_pending_path(char *out, u32 out_cap)
 
 wp_bool wp_keymap_claims_f1(wp_keymap_id id)
 {
-    /* WordPerfect and nothing else -- see keymap.h. Word binds Shift-F4
-       and no plain F-key, so it does not compete for F1; vi and Emacs
-       bind no function keys at all. */
-    return (id == WP_KEYMAP_WORDPERFECT) ? WP_TRUE : WP_FALSE;
+    /* WordPerfect (Undelete) and Atari Works (type macro 1) -- see
+       keymap.h. Word binds Shift-F4 and no plain F-key, so it does not
+       compete for F1; vi and Emacs bind no function keys at all. */
+    return (id == WP_KEYMAP_WORDPERFECT || id == WP_KEYMAP_ATARIWORKS) ? WP_TRUE : WP_FALSE;
 }
 
 wp_bool wp_keymap_claims_f10(wp_keymap_id id)
 {
-    /* WordPerfect's F10 is Save (wordperfect.c); no other scheme binds it. */
-    return (id == WP_KEYMAP_WORDPERFECT) ? WP_TRUE : WP_FALSE;
+    /* WordPerfect's F10 is Save (wordperfect.c); Atari Works' is type
+       macro 10 (typemacro.h). */
+    return (id == WP_KEYMAP_WORDPERFECT || id == WP_KEYMAP_ATARIWORKS) ? WP_TRUE : WP_FALSE;
+}
+
+u8 wp_keymap_help_fkey(wp_keymap_id id)
+{
+    if (id == WP_KEYMAP_WORDPERFECT) return 3;
+    return wp_keymap_claims_f1(id) ? 0 : 1;
 }

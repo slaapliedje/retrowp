@@ -851,7 +851,11 @@ static const char *tx_menu_hint(wp_action_id id)
         return ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_MSWORD ||
                 (wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_ATARIWORKS) ? "Ctrl+P" : "Shift+F7";
     case WP_ACT_HELP_CONTENTS:
-        return wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id) ? "F3" : "F1";
+        switch (wp_keymap_help_fkey((wp_keymap_id)g_ctx.keymap_id)) {
+        case 1: return "F1";
+        case 3: return "F3";
+        default: return "";
+        }
     case WP_ACT_FORMAT_BORDERS:       return "Alt+R";
     case WP_ACT_TOOLS_INSERTCLIPART:  return "Alt+K";
     case WP_ACT_FILE_MERGE:           return "Alt+M";
@@ -927,7 +931,11 @@ static void tx_draw_menubar(void)
     right[0] = '\0';
     strcat(right, name);
     if (right[0] != '\0') strcat(right, "   ");
-    strcat(right, wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id) ? "F3=Help" : "F1=Help");
+    switch (wp_keymap_help_fkey((wp_keymap_id)g_ctx.keymap_id)) {
+    case 1: strcat(right, "F1=Help"); break;
+    case 3: strcat(right, "F3=Help"); break;
+    default: strcat(right, "Alt=Menu"); break;
+    }
     n = (int)strlen(right);
     rc = TX_SCREEN_COLS - 1 - n;            /* one cell short of the edge */
     if (rc < end + 2) {                      /* a long name: its end shows */
@@ -1920,7 +1928,7 @@ static wp_bool tx_dispatch_key(void)
     /* There Help is F3, as it was in WordPerfect 5.1, which this
        scheme leaves free. */
     if (ev.special == (u16)WP_KEY_F3 && ev.mods == 0 &&
-        wp_keymap_claims_f1((wp_keymap_id)g_ctx.keymap_id)) {
+        wp_keymap_help_fkey((wp_keymap_id)g_ctx.keymap_id) == 3) {
         open_help_node("Main", 4);
         return WP_FALSE;
     }

@@ -225,7 +225,11 @@ typedef enum {
     /* Final Writer's own. */
     WP_MSACTION_UNDO,             /* the menu's Undo: the same as WP_MLOP_UNDO */
     WP_MSACTION_PAGE_BREAK,
-    WP_MSACTION_PARAGRAPH         /* the Paragraph requester: alignment and spacing */
+    WP_MSACTION_PARAGRAPH,        /* the Paragraph requester: alignment and spacing */
+    /* Atari Works' Font/Style/Size macros (M30 T30.1): F1-F10 and
+       Shift+F1-F10 are macros 1-20, FIRST + slot. */
+    WP_MSACTION_MACRO_FIRST,
+    WP_MSACTION_MACRO_LAST = WP_MSACTION_MACRO_FIRST + 19
 } wp_msword_action_kind;
 
 /* doc/journal are borrowed, same convention every other scheme uses.

@@ -250,7 +250,9 @@
 #define WP_MENU_OBJ_FILE_SAVE_TO_PI      62
 #define WP_MENU_OBJ_FILE_OPEN_FROM_PI    63
 #define WP_MENU_OBJ_TOOLS_KEYBOARD          64
-#define WP_MENU_OBJ_COUNT        65
+/* Format > Type Macros... (M30 T30.1), appended last in the Format chain. */
+#define WP_MENU_OBJ_FORMAT_TYPEMACROS       65
+#define WP_MENU_OBJ_COUNT        66
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

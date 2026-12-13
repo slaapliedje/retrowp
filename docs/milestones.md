@@ -4122,6 +4122,108 @@ on), used as a copy in scratch, never committed.
       Not seen: mouse clicks and drags (Amiberry takes no injected clicks).
       OS4 (PowerPC, its own compiler) is not in this milestone.
 
+
+---
+
+## M30 — Atari Works parity, and what it made you do by hand
+Goal: everything Atari Works' word processor does, and the things its users
+did by hand, done for them. The user (2026-12-12), with *Papa's Grafik Guide
+to AtariWorks Word Processor* (Michael Hebert, Papa's Grafik Press, 1993;
+the user's printed copy, laid out in Atari Works itself): "we want to have
+feature parity at minimum, no rules against making it better." The guide is
+the measure of what people actually did; the *AtariWorks User's Manual*
+(docs/keymaps-native.md) remains the measure of what the program offered.
+Page numbers below are the guide's. The book is copyrighted and stays out of
+the repo; only our notes on it go here.
+
+What the guide shows Atari Works had and RetroWP lacks:
+- Font/Style/Size macros (p. 32; manual 3-14): up to 20 named type settings
+  (font, size, style), F1-F10 and Shift+F1-F10. Saved, with the paragraph
+  formats ("Copy Format", the PF icon), in a .FMT file by Save Format/Style;
+  the last loaded is the default at the next start.
+- Outline, beside N B I U S S on the toolbar (manual 3-13: Control+E).
+- Title Page (Format menu, p. 67): no header or footer on page 1.
+- Marginalia (pp. 66-67): notes beside the text, an icon in the left bar,
+  Enter/Show/Delete; audio notes on an STe or Falcon. Used to flag
+  bibliography, glossary and index entries while writing.
+- Pictures stacked (p. 51): the first placed is the background, each later
+  one a step in front; text may sit under or over them.
+
+What the guide does by hand, which RetroWP should do itself:
+- Tables of contents (p. 68): a right tab, then periods typed until the
+  page number moves. Wants tab leaders, and a table made from the headings.
+- The index (pp. 68-69): typed into a separate file, two pages copied as
+  pictures and pasted side by side as columns. Wants marked entries and a
+  generated, sorted index in columns.
+- Footnotes (p. 66): typed above the page break by hand. RetroWP has them
+  (M19 T19.2).
+- Booklets (pp. 81-84): page order for folding worked out by hand.
+
+- [x] T30.1 Type macros on the function keys.
+      AC: 20 named settings (font, size, style), defined in one dialog
+      (Format > Type Macros...), applied to the selection by F1-F10 and
+      Shift+F1-F10 in the Atari Works keymap and from the menu in every
+      other. Check the function keys against every keymap's own before
+      binding.
+      Done 2026-12-13 (platform/common/typemacro.c). Changed from the plan:
+      they belong to the writer, as Atari Works' did (it kept them with the
+      program until another .FMT was loaded), not to each document -- kept
+      in RETROWP.STY beside RETROWP.CFG (`macroN=Name|Face|Points|Styles`),
+      read the first time one is wanted, written when one is defined.
+      Applied as the face, the size and the styles on, the rest off, in
+      one undo step; with no selection, to what is typed next. One Format
+      menu item for all twenty: the defined ones to apply, then Define...
+      (which key, then a form: name, font, size, four styles, position).
+      Under Atari Works F1 and F10 are the keymap's now
+      (wp_keymap_claims_f1/f10): Help stays on the Help key; on DOS and
+      Unix, where F1 or F3 was Help, Help is the menu's and Alt lights the
+      bar (wp_keymap_help_fkey). The ST's menu tree gained the item
+      (object 65, its self-check updated). Seen on the ST under Hatari
+      (TOS 1.04): Control+A, F1 and Control+S saved `{\f1\b\fs48 Hello
+      world}`. Tests: the file both ways, its path, F1 and Shift+F1 over a
+      selection and Undo, typing, an empty key, Define and Cancel; the key
+      dispatch and the styles' clearing each broken once and seen to fail.
+- [ ] T30.2 Style sheets as files.
+      AC: File > Save Styles / Load Styles write and read a document's
+      named paragraph styles and type macros to their own small file;
+      the last loaded is the default for new documents (config). A loaded
+      sheet restyles the paragraphs in its styles.
+- [ ] T30.3 Outline text.
+      AC: WP_STYLE_OUTLINE; Control+E in the Atari Works keymap, a menu
+      item everywhere; drawn on every machine (GDOS's outline effect on the
+      ST, QuickDraw's outline style on the Mac, retroplat's own where the
+      machine has none), printed (PostScript and PDF stroked text), and kept
+      by RTF (\outl), ODT and DOCX.
+- [ ] T30.4 Title page.
+      AC: a section option leaving its first page without header and
+      footer (Format > Title Page); RTF \titlepg both ways.
+- [ ] T30.5 Tab leaders.
+      AC: a leader (none, dots, dashes, line) on any tab stop, set in the
+      tab dialog, drawn and printed; RTF \tldot \tlhyph \tlul both ways.
+- [ ] T30.6 A table of contents made from the headings.
+      AC: Insert > Table of Contents builds one from Heading 1-3 with page
+      numbers on dot-leader right tabs, in its own styles; Update refreshes
+      it after the pages move.
+- [ ] T30.7 An index made from marked entries.
+      AC: mark a word or phrase as an index entry (RTF \xe), with an
+      optional sub-entry; Insert > Index builds it sorted, grouped by first
+      letter, page numbers merged ("1-6, 3-4"), in two columns; Update.
+- [ ] T30.8 Marginalia.
+      AC: a note anchored to a place in the text, shown as a mark in the
+      margin, opened to read or edit, deleted; kept by RTF (\annotation),
+      ODT (office:annotation) and DOCX comments. Audio notes not in this
+      milestone.
+- [ ] T30.9 Stacked pictures.
+      AC: overlapping pictures and drawings draw in the order placed, the
+      first behind; Bring to Front and Send to Back; a picture in front of
+      or behind text.
+- [ ] T30.10 Booklets.
+      AC: Print > Booklet puts the pages in folding order, two to a sheet,
+      for printing both sides (pp. 81-84).
+
+Read from the guide still to come: keyboard controls (pp. 10-11), text
+effects (p. 58), graphic formats (p. 43), the newsletter, brochure and
+business card chapters (pp. 77-88); its .STW templates if a disk exists.
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
