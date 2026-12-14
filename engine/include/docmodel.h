@@ -80,6 +80,12 @@ typedef enum {
 typedef enum {
     WP_TAB_LEFT = 0, WP_TAB_CENTER = 1, WP_TAB_RIGHT = 2, WP_TAB_DECIMAL = 3
 } wp_tab_kind;
+/* What fills the gap a tab leaves (M30 T30.5): nothing, dots, dashes or
+   a line -- RTF's \tldot, \tlhyph, \tlul. Drawn as '.', '-' or '_'
+   repeated up to the text after the tab (wp_tab_leader_char). */
+typedef enum {
+    WP_LEADER_NONE = 0, WP_LEADER_DOTS = 1, WP_LEADER_DASHES = 2, WP_LEADER_LINE = 3
+} wp_tab_leader;
 
 /* Paragraph borders (RTF \brdrt \brdrb \brdrl \brdrr \box). Each
    paragraph rules its own sides: a box around three paragraphs is the
@@ -129,6 +135,7 @@ typedef struct {
     u16 style_id;       /* the named style it is in (styles.h): 1.. into doc->named; 0 none */
     u8  _pad3[2];
     u8  tab_kind[WP_MAX_TABS];  /* wp_tab_kind */
+    u8  tab_leader[WP_MAX_TABS];  /* wp_tab_leader */
     i32 tab_pos[WP_MAX_TABS];   /* twips from the column's left edge */
 } wp_para_style;
 

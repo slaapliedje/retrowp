@@ -138,7 +138,8 @@ wp_status wp_document_pstyle_find_or_add(wp_document *doc, const wp_para_style *
             existing->border_space == style->border_space &&
             (style->tab_count == 0 ||
              (memcmp(existing->tab_pos, style->tab_pos, (size_t)style->tab_count * sizeof(i32)) == 0 &&
-              memcmp(existing->tab_kind, style->tab_kind, (size_t)style->tab_count) == 0))) {
+              memcmp(existing->tab_kind, style->tab_kind, (size_t)style->tab_count) == 0 &&
+              memcmp(existing->tab_leader, style->tab_leader, (size_t)style->tab_count) == 0))) {
             *out = (wp_pstyle)i;
             return WP_OK;
         }

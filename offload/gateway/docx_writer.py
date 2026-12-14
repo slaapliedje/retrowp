@@ -138,10 +138,13 @@ def _ppr_xml(p, sect_xml=''):
     if p.get('pagebb'):
         out.append('<w:pageBreakBefore/>')
     tabs = p.get('tabs') or []
+    leaders = p.get('tab_leaders') or {}
     if tabs:
         out.append('<w:tabs>%s</w:tabs>' % ''.join(
-            '<w:tab w:val="%s" w:pos="%d"/>' % (kind if kind in ('left', 'right', 'center', 'decimal') else 'left',
-                                               int(pos))
+            '<w:tab w:val="%s"%s w:pos="%d"/>' % (kind if kind in ('left', 'right', 'center', 'decimal') else 'left',
+                                                 ' w:leader="%s"' % leaders[pos]
+                                                 if leaders.get(pos) in ('dot', 'hyphen', 'underscore') else '',
+                                                 int(pos))
             for pos, kind in tabs))
     sb, sa, sl, slmult = p.get('sb', 0), p.get('sa', 0), p.get('sl', 0), p.get('slmult', 0)
     spacing = ['w:before="%d"' % sb, 'w:after="%d"' % sa]

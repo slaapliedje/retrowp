@@ -735,26 +735,29 @@ static void drag_preview(const wp_para_style *ps, const wp_rulerbar_drag *d, wp_
                 for (j = i; j + 1 < out->tab_count; j++) {
                     out->tab_pos[j] = out->tab_pos[j + 1];
                     out->tab_kind[j] = out->tab_kind[j + 1];
+                    out->tab_leader[j] = out->tab_leader[j + 1];
                 }
                 out->tab_count--;
                 break;
             }
         }
         if (!d->off && d->twips > 0 && out->tab_count < WP_MAX_TABS) {
-            u8 kind = (u8)WP_TAB_LEFT;
+            u8 kind = (u8)WP_TAB_LEFT, leader = (u8)WP_LEADER_NONE;
             for (j = 0; j < ps->tab_count; j++) {
                 i32 dd = ps->tab_pos[j] - d->from_twips;
                 if (dd < 0) dd = -dd;
-                if (d->kind == (u8)WP_RB_DRAG_TAB && dd < 180) { kind = ps->tab_kind[j]; break; }
+                if (d->kind == (u8)WP_RB_DRAG_TAB && dd < 180) { kind = ps->tab_kind[j]; leader = ps->tab_leader[j]; break; }
             }
             i = out->tab_count;
             while (i > 0 && out->tab_pos[i - 1] > d->twips) {
                 out->tab_pos[i] = out->tab_pos[i - 1];
                 out->tab_kind[i] = out->tab_kind[i - 1];
+                out->tab_leader[i] = out->tab_leader[i - 1];
                 i--;
             }
             out->tab_pos[i] = d->twips;
             out->tab_kind[i] = kind;
+            out->tab_leader[i] = leader;
             out->tab_count++;
         }
         break;
@@ -841,7 +844,7 @@ u32 wp_rulerbar_signature(const wp_rulerbar *rb, wp_app_ctx *ctx)
         h = mix(h, (u32)ps->indent_left); h = mix(h, (u32)ps->indent_right);
         h = mix(h, (u32)ps->indent_first); h = mix(h, (u32)ps->tab_count);
         for (i = 0; i < ps->tab_count && i < WP_MAX_TABS; i++) {
-            h = mix(h, (u32)ps->tab_pos[i]); h = mix(h, (u32)ps->tab_kind[i]);
+            h = mix(h, (u32)ps->tab_pos[i]); h = mix(h, (u32)ps->tab_kind[i]); h = mix(h, (u32)ps->tab_leader[i]);
         }
     }
     return h;

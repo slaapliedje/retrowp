@@ -447,6 +447,15 @@ Click the ruler to set a tab stop there; click a stop to
 remove it. Paragraph buttons, indents and tab stops act on
 every paragraph the selection touches, or the caret's.
 
+Format > Tab Marks sets one tab stop exactly: its place in
+inches, its kind (Left, Center, Right or Decimal) and its
+leader -- dots, dashes or a line filling the space up to the
+text after the tab, as in a table of contents:
+
+  Introduction ........................ 5
+
+Choose Remove as the kind to take the stop at that place out.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

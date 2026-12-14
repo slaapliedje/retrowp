@@ -156,6 +156,10 @@ typedef enum {
        Page). Last in Format: after Footer it would take Table's T and
        leave Style Sheet no letter in the DOS menu bar. */
     WP_ACT_FORMAT_TITLEPAGE,
+    /* M30 T30.5: Format > Tab Marks -- one tab stop's place, kind and
+       leader, or its removal, in the caret's or selected paragraphs.
+       "Tab Stop" would have no letter of its own in the DOS menu bar. */
+    WP_ACT_FORMAT_TABMARKS,
     WP_ACT_COUNT
 } wp_action_id;
 

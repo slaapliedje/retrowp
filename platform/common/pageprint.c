@@ -425,6 +425,30 @@ static void draw_line(wp_document *doc, const page_frame *fr, wp_paragraph *para
         i32 w = 0;
 
         if (frag.is_tab) {
+            /* Its leader (M30 T30.5), in the face of the text before it. */
+            if (frag.leader != (u8)WP_LEADER_NONE && *have_font && *font != NULL) {
+                u8 ch = wp_tab_leader_char(frag.leader);
+                i32 cw = 0, start = 0;
+                u32 n = 0;
+                const u8 *fill;
+                /* On screen the drawing face's own width (unzoomed),
+                   since that is how far apart it draws them. */
+                i32 ink = fr->screen ? unzoom_ink(wp_dev_ink_twips(*font, &ch, 1)) : -1;
+                if (ink > 0) cw = ink;
+                else if (g_zoom != 100) cw = base_width(doc, *cached, &ch, 1);
+                else (void)plat_measure_text(*font, &ch, 1, &cw);
+                fill = wp_tab_leader_fill(frag.leader, frag.tab_twips, cw, &n, &start);
+                if (fill != NULL) {
+                    const wp_char_style *tcs = wp_document_cstyle_get(doc, *cached);
+                    i32 asc = wp_run_baseline_twips(line, (u16)(tcs != NULL ? tcs->flags : 0), *ascent);
+                    u8 r = 0, g = 0, b = 0;
+                    if (fr->screen && tcs != NULL) { r = tcs->color_r; g = tcs->color_g; b = tcs->color_b; }
+                    (void)wp_dev_text(fr->dev->gc, *font, doc, tcs, at_x(fr, x + start), at_y(fr, text_top + asc),
+                                      at_x(fr, x + start + (i32)n * cw) - at_x(fr, x + start),
+                                      at_y(fr, text_top + asc + *descent) - at_y(fr, text_top),
+                                      fill, n, r, g, b);
+                }
+            }
             x += frag.tab_twips;
             continue;
         }

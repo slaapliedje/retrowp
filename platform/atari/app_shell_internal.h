@@ -257,7 +257,9 @@
 #define WP_MENU_OBJ_FORMAT_OUTLINE          67
 /* Format > Title Page (M30 T30.4), appended last in the Format chain. */
 #define WP_MENU_OBJ_FORMAT_TITLEPAGE        68
-#define WP_MENU_OBJ_COUNT        69
+/* Format > Tab Marks... (M30 T30.5), appended last in the Format chain. */
+#define WP_MENU_OBJ_FORMAT_TABMARKS         69
+#define WP_MENU_OBJ_COUNT        70
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

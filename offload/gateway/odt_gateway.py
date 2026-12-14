@@ -529,6 +529,10 @@ def _odt_text(text):
     return xml_escape(text).replace('\t', '<text:tab/>')
 
 
+# A leader as ODF draws one: its line style and its character.
+_ODT_LEADERS = {'dot': ('dotted', '.'), 'hyphen': ('dash', '-'), 'underscore': ('solid', '_')}
+
+
 def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', sections=None):
     """Minimal but real, spec-valid ODT: mimetype + META-INF/manifest.xml
     + content.xml only -- no styles.xml/meta.xml/settings.xml/Thumbnails,
@@ -573,9 +577,31 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
             last_sec = psec
         elif p.get('pagebb'):
             pp_attrs.append('fo:break-before="page"')
+        # Tab stops (M30 T30.5, with their leaders): ODF counts them from
+        # the paragraph's indent, the engine from the column's edge.
+        tab_xml = ''
+        if p.get('tabs'):
+            leaders = p.get('tab_leaders') or {}
+            stops = []
+            for pos, kind in p['tabs']:
+                at = pos - (p.get('li') or 0)
+                if at <= 0:
+                    continue
+                a = ['style:position="%s"' % odf_len_from_twips(at)]
+                if kind == 'decimal':
+                    a.append('style:type="char" style:char="."')
+                elif kind in ('right', 'center'):
+                    a.append('style:type="%s"' % kind)
+                lead = leaders.get(pos)
+                if lead in _ODT_LEADERS:
+                    a.append('style:leader-style="%s" style:leader-text="%s"' % _ODT_LEADERS[lead])
+                stops.append('<style:tab-stop %s/>' % ' '.join(a))
+            if stops:
+                tab_xml = '<style:tab-stops>%s</style:tab-stops>' % ''.join(stops)
         styles.append(
             '<style:style style:name="%s" style:family="paragraph" style:parent-style-name="Standard"%s>'
-            '<style:paragraph-properties %s/></style:style>' % (pstyle_name, master, ' '.join(pp_attrs)))
+            '<style:paragraph-properties %s>%s</style:paragraph-properties></style:style>'
+            % (pstyle_name, master, ' '.join(pp_attrs), tab_xml))
 
         run_xml = []
         runs = p['runs'] or [_new_run()]
@@ -783,8 +809,10 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
             parts.append('\\pagebb')
         if p.get('sl'):
             parts.append('\\sl%d\\slmult%d' % (p['sl'], 1 if p.get('slmult') else 0))
+        leaders = p.get('tab_leaders') or {}
         for pos, kind in p.get('tabs', []):
-            parts.append({'right': '\\tqr', 'center': '\\tqc', 'decimal': '\\tqdec'}.get(kind, '') +
+            parts.append({'dot': '\\tldot', 'hyphen': '\\tlhyph', 'underscore': '\\tlul'}.get(leaders.get(pos), '') +
+                         {'right': '\\tqr', 'center': '\\tqc', 'decimal': '\\tqdec'}.get(kind, '') +
                          '\\tx%d' % pos)
 
         for r in (p['runs'] or [_new_run()]):
@@ -828,6 +856,7 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
     uc = 1          # \\ucN: fallback characters after each \\uN
     skip = 0        # fallback characters still to drop
     tab_kind = 'left'
+    tab_leader = None   # M30 T30.5: 'dot', 'hyphen' or 'underscore' (DOCX's names)
     section = 0     # \\sect so far: every paragraph says which section it is in
     fonts = {}      # RTF font number -> (name, family)
     ft_num, ft_family, ft_name = None, None, ''
@@ -974,8 +1003,10 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             cur_para['li'] = cur_para['ri'] = cur_para['fi'] = cur_para['sb'] = cur_para['sa'] = 0
             cur_para['sl'] = cur_para['slmult'] = 0
             cur_para['tabs'] = []
+            cur_para['tab_leaders'] = {}
             cur_para['pagebb'] = break_next   # a pending \\page survives Word's "\\page\\pard"
             tab_kind = 'left'
+            tab_leader = None
         elif word == 'pagebb':
             cur_para['pagebb'] = (n != 0)
         elif word in ('page', 'sect'):
@@ -1002,10 +1033,22 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             cur_para['slmult'] = n or 0
         elif word in ('tqr', 'tqc', 'tqdec'):
             tab_kind = {'tqr': 'right', 'tqc': 'center', 'tqdec': 'decimal'}[word]
+        elif word in ('tldot', 'tlmdot'):
+            tab_leader = 'dot'
+        elif word == 'tlhyph':
+            tab_leader = 'hyphen'
+        elif word in ('tlul', 'tlth', 'tleq'):
+            tab_leader = 'underscore'
         elif word == 'tx':
             if n:
                 cur_para['tabs'] = sorted(cur_para['tabs'] + [(n, tab_kind)])
+                if tab_leader:
+                    # Beside the (position, kind) pairs, which stay pairs.
+                    leaders = dict(cur_para.get('tab_leaders') or {})
+                    leaders[n] = tab_leader
+                    cur_para['tab_leaders'] = leaders
             tab_kind = 'left'
+            tab_leader = None
         elif word == 'plain':
             if cur_run['text']:
                 cur_para['runs'].append(cur_run)
@@ -1585,10 +1628,15 @@ def _pdf_next_stop(tabs, x_pt):
     return (int(x // 36.0) + 1) * 36.0, 'left'
 
 
-def _pdf_line_tab_widths(line_items, x0_pt, tabs):
+# A leader's character in the PDF, by its DOCX name (M30 T30.5).
+_PDF_LEADER_CHARS = {'dot': '.', 'hyphen': '-', 'underscore': '_'}
+
+
+def _pdf_line_tab_widths(line_items, x0_pt, tabs, stops_out=None):
     """Every tab's width on one line, now that the text after it is
     known: a right (or decimal) tab ends its segment on the stop, a
-    centre tab centres it there, a left tab starts it there."""
+    centre tab centres it there, a left tab starts it there. stops_out,
+    when given, gets each tab's stop, in points."""
     widths = []
     x = x0_pt
     for idx, (kind, frags) in enumerate(line_items):
@@ -1607,6 +1655,8 @@ def _pdf_line_tab_widths(line_items, x0_pt, tabs):
                 w = stop - x
             w = max(0.0, w)
             widths.append(w)
+            if stops_out is not None:
+                stops_out.append(stop)
             x += w
         else:
             x += _pdf_item_width_pt(frags)
@@ -1842,7 +1892,9 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
             ensure_room(leading)
 
             indent = li + (fi if is_first else 0.0)
-            tab_widths = _pdf_line_tab_widths(line_items, indent, tabs)
+            tab_stops = []
+            tab_widths = _pdf_line_tab_widths(line_items, indent, tabs, tab_stops)
+            tab_leaders = para.get('tab_leaders') or {}
             line_width = (sum(_pdf_item_width_pt(frags) for k, frags in line_items if k != 'tab') +
                           sum(tab_widths))
             col = column_w - li - ri - (fi if is_first else 0.0)
@@ -1875,10 +1927,32 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
             running_x = x0
             deco = []  # (x_start, x_end, y) segments to stroke AFTER this ET
             tab_i = 0
+            last_run = None   # the text before a tab: its leader's face
             for is_space, frags in line_items:
                 if is_space == 'tab':
                     # Never drawn: the text after it starts at its stop,
-                    # in a text object of its own.
+                    # in a text object of its own -- but a leader (M30
+                    # T30.5) fills the gap, half a character clear of the
+                    # text after it, as on the machines (layout.h).
+                    lead = _PDF_LEADER_CHARS.get(tab_leaders.get(int(round(tab_stops[tab_i] * 20))))
+                    if lead and last_run is not None:
+                        lfont, lwidths = _pdf_font_for_run(last_run)
+                        lsize = _pdf_effective_size_pt(last_run)
+                        cw = _pdf_text_width_pt(lead, lwidths, lsize)
+                        gap = tab_widths[tab_i]
+                        n = int((gap - cw) // cw) if cw > 0 else 0
+                        if n > 0:
+                            lcolor = last_run.get('color') or (0, 0, 0)
+                            cur_ops.append('ET')
+                            cur_ops.append('BT')
+                            cur_ops.append('%.2f %.2f Td' % (running_x + gap - cw / 2.0 - n * cw, cur_y))
+                            cur_ops.append('%s %.2f Tf' % (lfont, lsize))
+                            cur_font, cur_size = lfont, lsize
+                            if lcolor != cur_color:
+                                cur_ops.append('%.3f %.3f %.3f rg' % (lcolor[0] / 255.0, lcolor[1] / 255.0,
+                                                                      lcolor[2] / 255.0))
+                                cur_color = lcolor
+                            cur_ops.append(_pdf_show(_pdf_run_slot(last_run), lead * n, lsize, 0.0, used_chars))
                     running_x += tab_widths[tab_i]
                     tab_i += 1
                     cur_ops.append('ET')
@@ -1886,6 +1960,7 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
                     cur_ops.append('%.2f %.2f Td' % (running_x, cur_y))
                     continue
                 for text, run in frags:
+                    last_run = run
                     font_name, widths = _pdf_font_for_run(run)
                     size_pt = _pdf_effective_size_pt(run)
                     if font_name != cur_font or size_pt != cur_size:

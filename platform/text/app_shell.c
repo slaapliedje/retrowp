@@ -668,9 +668,19 @@ static void paint_document_body(int top_row, int bottom_row, plat_gc *gc,
                     const u8 *bytes;
                     u32 frag_len = frag.byte_end - frag.byte_start;
 
-                    /* A tab is never drawn: it moves to its stop. */
+                    /* A tab moves to its stop; a leader (M30 T30.5) fills
+                       the cells between, a cell clear of the text each
+                       side. */
                     if (frag.is_tab) {
-                        col += (int)tcell_twips_to_col(frag.tab_twips);
+                        int cells = (int)tcell_twips_to_col(frag.tab_twips);
+                        if (frag.leader != (u8)WP_LEADER_NONE && font != NULL && cells >= 3) {
+                            u32 n = 0;
+                            i32 start = 0;
+                            const u8 *fill = wp_tab_leader_fill(frag.leader, (i32)cells - 1, 1, &n, &start);
+                            if (fill != NULL)
+                                plat_draw_text(gc, font, col + (int)start, text_row, fill, n, text_r, text_g, text_b);
+                        }
+                        col += cells;
                         continue;
                     }
 

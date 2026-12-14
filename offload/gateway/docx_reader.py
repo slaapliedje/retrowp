@@ -310,16 +310,25 @@ class _Docx(object):
                         into['sl'], into['slmult'] = n, 0
             elif ln == 'tabs':
                 tabs = list(into.get('tabs', []))
+                leaders = dict(into.get('tab_leaders') or {})
                 for t in c:
                     if _local(t.tag) != 'tab':
                         continue
                     kind = _attr(t, 'val') or 'left'
                     pos = _int(_attr(t, 'pos'))
+                    leaders.pop(pos, None)
                     if kind == 'clear':
                         tabs = [x for x in tabs if x[0] != pos]
                     elif kind in _TAB_KINDS and pos > 0:
                         tabs = [x for x in tabs if x[0] != pos] + [(pos, _TAB_KINDS[kind])]
+                        # Word's leaders, as the engine has them: middle dots are dots,
+                        # a heavy line a line.
+                        leader = {'dot': 'dot', 'middleDot': 'dot', 'hyphen': 'hyphen',
+                                  'underscore': 'underscore', 'heavy': 'underscore'}.get(_attr(t, 'leader') or '')
+                        if leader:
+                            leaders[pos] = leader
                 into['tabs'] = sorted(tabs)
+                into['tab_leaders'] = leaders
             elif ln == 'pageBreakBefore':
                 into['pagebb'] = bool(_on(c))
             elif ln == 'pStyle':

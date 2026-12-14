@@ -4246,9 +4246,41 @@ What the guide does by hand, which RetroWP should do itself:
       the way in, and Atari Works' own .STW flag (its byte is unknown).
       Tests: test_titlepage.c, format_prn_title_page,
       pageprint_title_page; each fails with its part taken out.
-- [ ] T30.5 Tab leaders.
+- [x] T30.5 Tab leaders.
       AC: a leader (none, dots, dashes, line) on any tab stop, set in the
       tab dialog, drawn and printed; RTF \tldot \tlhyph \tlul both ways.
+      Done 2026-12-14: wp_para_style.tab_leader beside tab_kind. There was
+      no tab dialog -- nothing let a writer pick a tab's kind either -- so
+      Format > Tab Marks is new: place (inches), kind (Left, Center,
+      Right, Decimal, Remove) and leader, for the caret's or selected
+      paragraphs; "Tab Stop" would have no letter of its own in the DOS
+      menu bar. Like every paragraph format change it is not journaled
+      (change_paragraphs; Undo does not reach alignment or the ruler's
+      tabs either). Layout keeps each tab's leader beside its width
+      (tab_leaders, made only for a paragraph that has one), the fragment
+      walker hands it to the painter, and wp_tab_leader_fill says how many
+      of '.', '-' or '_' fit, ending half a character clear of the text
+      after so leaders to one stop end in a column. Drawn on the ST,
+      Amiga, Mac, Motif and DOS/Unix text screens, in Page View and
+      PostScript, and on dot-matrix printers (a column clear each side),
+      in the face of the text before the tab. RTF \tldot \tlhyph \tlul
+      both ways (\tlmdot, \tlth and \tleq read as dots and a line);
+      style sheets "R.8640". The gateway: PDF draws them, ODT writes its
+      tab stops (not written before) with leader-style/leader-text, DOCX
+      w:leader both ways. A stop past the line's right end now acts as a
+      right tab there (clamp_stop): in a view wrapped to a narrow window a
+      contents line used to break at its tab, the leader running a whole
+      line and on the Amiga over the scroll bar. On screen the leader's
+      character is measured in the face that draws it
+      (wp_dev_leader_char_twips): with paper metrics the printed width of
+      '.' or '-' put the ST's dots into the page number and its dashes
+      short of it. Not yet: ODT's tab stops on the way in, and the .STW
+      leader bits. Seen: a contents page on the ST, Amiga, Mac and DOS,
+      and the gateway's PDF. The Amiga drew no dashes at 12 point: its
+      bitmap Times scaled by diskfont to a size it lacks drops the
+      hyphen's one pixel row (ordinary hyphens too, at 9 and 12 point) --
+      retroplat's, not this task's. Tests: test_tableader.c, each failing
+      with its part taken out.
 - [ ] T30.6 A table of contents made from the headings.
       AC: Insert > Table of Contents builds one from Heading 1-3 with page
       numbers on dot-leader right tabs, in its own styles; Update refreshes
@@ -4301,6 +4333,71 @@ choice, 2026-12-13), so the code must share memory.
 - [ ] T31.3 The rule written down: what may be resident, what must be
       overlaid, and a gate that fails when the free heap after opening
       the character sheet drops below a floor.
+---
+
+## M32 — Translate a document on the Pi
+
+Asked 2026-12-14: a writer finishes a novel and wants, say, a Greek
+edition. Tools > Translate... offers a language list; the Pi translates the
+whole document with its local LLM and hands back a new document in the
+format Settings names as preferred. The original is never touched.
+
+- [ ] T32.1 Protocol and gateway. A translate request carries the document
+      as RTF and a target language; the gateway translates paragraph by
+      paragraph so formatting, styles, footnotes and tables survive, and
+      streams progress so a long book never looks hung. Text the LLM must
+      not touch (field codes, page-number fields, bookmarks) is protected.
+      AC: a host test sends a styled sample with a footnote and a table and
+      gets back the same structure with every paragraph translated; the
+      engine works unchanged with no Pi attached.
+- [ ] T32.2 The dialog. Language list (the scripts RetroWP can draw:
+      Latin languages, Greek, Russian, Ukrainian, Japanese), a progress
+      line with Cancel, and the result opened as a new untitled document
+      or saved straight to the preferred format (RTF, ODT, DOCX, PDF).
+      AC: on the ST, an English page becomes Greek and is saved as ODT.
+- [ ] T32.3 Long documents: chapter-sized chunks, resumable after a
+      dropped link, and a per-chunk review so a writer can retranslate one
+      passage. AC: a 300-page sample translates end to end over serial.
+
+---
+
+## M33 — The old formats, both ways
+
+Asked 2026-12-14: open and save what people really have on their disks.
+RetroWP reads WordStar and Atari Works `.STW` today; the rest go through
+RTF. Each format gets an importer, an exporter where the format is simple
+enough to write, fixtures made by the real program, and a round-trip test.
+Small, plain formats live in the engine; big or binary-heavy ones may live
+on the Pi, with the engine importer as the goal.
+
+- [ ] T33.1 WordStar export (the importer exists), dot commands included.
+- [ ] T33.2 WordPerfect 4.2 and 5.1 (DOS; also the Atari ST and Amiga
+      versions, which share the 5.x file format).
+- [ ] T33.3 Word for DOS (3.x-5.5) and Word for Mac 4/5.
+- [ ] T33.4 MacWrite (and MacWrite II) — resource fork and data fork.
+- [ ] T33.5 AppleWorks (Apple II) word-processor files and AppleWorks GS.
+- [ ] T33.6 Final Writer (Amiga) and ProWrite / Excellence where samples
+      exist.
+- [ ] T33.7 Atari Works `.STW` export, and First Word / 1st Word Plus.
+      AC for each: a document saved by the real program on its emulator
+      opens with its text, bold/italic/underline, alignment, tabs and page
+      breaks intact; what is lost is listed in docs/formats/.
+
+---
+
+## M34 — Amiga: hyphens missing at scaled bitmap sizes
+
+Found 2026-12-14 during T30.5. The Amiga backend opens times.font at any
+size and lets diskfont scale it; times.font is designed at 11, 13, 15, 18
+and 24, and its hyphen is one pixel row, which scaling to 9 and 12 point
+drops. Ordinary hyphens vanish ("a-b" shows as "a b"), not just leaders.
+The fix is in retroplat's backends/amiga.
+
+- [ ] T34.1 Open the nearest designed size (FPB_DESIGNED / AvailFonts), or
+      use the outline CGTimes for Times. AC: "a-b" at 9, 10 and 12 point
+      shows its hyphen; the character-sheet gate's Amiga screenshot is
+      compared before and after and the change described.
+
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)

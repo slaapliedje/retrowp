@@ -572,6 +572,9 @@ static void rtf_emit_para_props(rtf_writer *w, const wp_para_style *ps)
         {
             u8 t;
             for (t = 0; t < ps->tab_count && t < WP_MAX_TABS; t++) {
+                if (ps->tab_leader[t] == (u8)WP_LEADER_DOTS) rtf_write_str(w, "\\tldot");
+                else if (ps->tab_leader[t] == (u8)WP_LEADER_DASHES) rtf_write_str(w, "\\tlhyph");
+                else if (ps->tab_leader[t] == (u8)WP_LEADER_LINE) rtf_write_str(w, "\\tlul");
                 if (ps->tab_kind[t] == (u8)WP_TAB_RIGHT) rtf_write_str(w, "\\tqr");
                 else if (ps->tab_kind[t] == (u8)WP_TAB_CENTER) rtf_write_str(w, "\\tqc");
                 else if (ps->tab_kind[t] == (u8)WP_TAB_DECIMAL) rtf_write_str(w, "\\tqdec");

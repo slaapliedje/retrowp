@@ -173,7 +173,9 @@ typedef struct {
        on a stack this parser no longer lives on, but did. */
     u8  tab_count;
     u8  tab_kind_pending;
+    u8  tab_leader_pending;
     u8  tab_kind[WP_MAX_TABS];
+    u8  tab_leader[WP_MAX_TABS];
     i32 tab_pos[WP_MAX_TABS];
 
     wp_status error;   /* sticky first error; once set, parsing short-circuits */
@@ -464,6 +466,7 @@ static void rtf_apply_pstyle_to_current_paragraph(rtf_parser *p)
     p->break_this = 0;
     ps.tab_count = p->tab_count;
     memcpy(ps.tab_kind, p->tab_kind, sizeof(ps.tab_kind));
+    memcpy(ps.tab_leader, p->tab_leader, sizeof(ps.tab_leader));
     memcpy(ps.tab_pos, p->tab_pos, sizeof(ps.tab_pos));
 
     /* In a named style: the paragraph carries it (styles.h). */
@@ -1217,6 +1220,7 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         p->border_on_cell = 0;
         p->tab_count = 0;
         p->tab_kind_pending = (u8)WP_TAB_LEFT;
+        p->tab_leader_pending = (u8)WP_LEADER_NONE;
         return;
     }
     if (strcmp(name, "par") == 0)  { rtf_end_paragraph(p); return; }
@@ -1316,6 +1320,15 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
     if (strcmp(name, "tqc") == 0) { p->tab_kind_pending = (u8)WP_TAB_CENTER; return; }
     if (strcmp(name, "tqdec") == 0) { p->tab_kind_pending = (u8)WP_TAB_DECIMAL; return; }
     if (strcmp(name, "tb") == 0) { p->tab_kind_pending = (u8)WP_TAB_LEFT; return; }   /* bar tab: not drawn */
+    /* Leaders: dots (\tldot, and Word's middle dots \tlmdot), dashes,
+       and a line (\tlul, and a thick one \tlth); \tleq's double line
+       is read as a line. */
+    if (strcmp(name, "tldot") == 0 || strcmp(name, "tlmdot") == 0) { p->tab_leader_pending = (u8)WP_LEADER_DOTS; return; }
+    if (strcmp(name, "tlhyph") == 0) { p->tab_leader_pending = (u8)WP_LEADER_DASHES; return; }
+    if (strcmp(name, "tlul") == 0 || strcmp(name, "tlth") == 0 || strcmp(name, "tleq") == 0) {
+        p->tab_leader_pending = (u8)WP_LEADER_LINE;
+        return;
+    }
     if (strcmp(name, "tx") == 0) {
         /* A stop, kept sorted; past twelve the rest are dropped. */
         if (has_param && param > 0 && p->tab_count < WP_MAX_TABS) {
@@ -1323,13 +1336,16 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             while (at > 0 && p->tab_pos[at - 1] > param) {
                 p->tab_pos[at] = p->tab_pos[at - 1];
                 p->tab_kind[at] = p->tab_kind[at - 1];
+                p->tab_leader[at] = p->tab_leader[at - 1];
                 at--;
             }
             p->tab_pos[at] = param;
             p->tab_kind[at] = p->tab_kind_pending;
+            p->tab_leader[at] = p->tab_leader_pending;
             p->tab_count++;
         }
         p->tab_kind_pending = (u8)WP_TAB_LEFT;
+        p->tab_leader_pending = (u8)WP_LEADER_NONE;
         return;
     }
     /* \sectd: this section's properties back to the document's. */

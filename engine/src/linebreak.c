@@ -259,16 +259,46 @@ static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
     return WP_OK;
 }
 
+u8 wp_tab_leader_char(u8 leader)
+{
+    return leader == (u8)WP_LEADER_DOTS ? (u8)'.' : leader == (u8)WP_LEADER_DASHES ? (u8)'-'
+         : leader == (u8)WP_LEADER_LINE ? (u8)'_' : (u8)0;
+}
+
+const u8 *wp_tab_leader_fill(u8 leader, i32 gap, i32 char_w, u32 *n_out, i32 *start_out)
+{
+    static u8 buf[WP_LEADER_MAX];
+    u8 c = wp_tab_leader_char(leader);
+    u32 n;
+
+    *n_out = 0;
+    *start_out = 0;
+    if (c == 0 || char_w <= 0 || gap < 2 * char_w) return NULL;
+    n = (u32)((gap - char_w) / char_w);
+    if (n > WP_LEADER_MAX) n = WP_LEADER_MAX;
+    memset(buf, c, n);
+    *n_out = n;
+    *start_out = gap - char_w / 2 - (i32)n * char_w;
+    return buf;
+}
+
 i32 wp_tab_next_stop(const wp_para_style *pstyle, i32 x_twips, u8 *kind_out)
+{
+    return wp_tab_next_stop_leader(pstyle, x_twips, kind_out, NULL);
+}
+
+i32 wp_tab_next_stop_leader(const wp_para_style *pstyle, i32 x_twips, u8 *kind_out, u8 *leader_out)
 {
     i32 last = 0;
     u8 i;
 
     if (kind_out != NULL) *kind_out = (u8)WP_TAB_LEFT;
+    if (leader_out != NULL) *leader_out = (u8)WP_LEADER_NONE;
     if (pstyle != NULL) {
         for (i = 0; i < pstyle->tab_count && i < WP_MAX_TABS; i++) {
             if (pstyle->tab_pos[i] > x_twips) {
                 if (kind_out != NULL) *kind_out = pstyle->tab_kind[i];
+                if (leader_out != NULL) *leader_out = pstyle->tab_leader[i];
                 return pstyle->tab_pos[i];
             }
             last = pstyle->tab_pos[i];
@@ -306,13 +336,33 @@ static wp_status tab_array_ensure(wp_paragraph_layout *layout, u32 needed_count)
     if (needed_count <= layout->tab_capacity) return WP_OK;
 
     new_cap = wp_grow_capacity(layout->tab_capacity, needed_count, 4);
+    if (layout->tab_leaders != NULL) {
+        /* Grown first, so a failure leaves both at the old capacity. */
+        new_mem = mem_realloc(layout->tab_leaders, layout->tab_capacity, new_cap);
+        if (new_mem == NULL) return WP_NOMEM;
+        layout->tab_leaders = (u8 *)new_mem;
+    }
     new_mem = mem_realloc(layout->tab_widths,
                            layout->tab_capacity * (u32)sizeof(i32),
                            new_cap * (u32)sizeof(i32));
-    if (new_mem == NULL) return WP_NOMEM;
+    if (new_mem == NULL) return WP_NOMEM;   /* tab_leaders may be bigger: harmless */
 
     layout->tab_widths = (i32 *)new_mem;
     layout->tab_capacity = new_cap;
+    return WP_OK;
+}
+
+/* Tab `at`'s leader into the layout: the array made only when the first
+   leader comes, so a paragraph without one costs nothing. */
+static wp_status tab_leader_set(wp_paragraph_layout *layout, u32 at, u8 leader)
+{
+    if (layout->tab_leaders == NULL) {
+        if (leader == (u8)WP_LEADER_NONE) return WP_OK;
+        layout->tab_leaders = (u8 *)mem_alloc(layout->tab_capacity);
+        if (layout->tab_leaders == NULL) return WP_NOMEM;
+        memset(layout->tab_leaders, 0, layout->tab_capacity);
+    }
+    layout->tab_leaders[at] = leader;
     return WP_OK;
 }
 
@@ -402,6 +452,22 @@ static wp_status emit_line(wp_paragraph_layout *layout, u32 start_run, u32 start
     return WP_OK;
 }
 
+/* A stop past the line's right end (the right indent) acts as a right
+   tab there, as in other word processors: on paper that is a stop set
+   past the margin, and in a view wrapped to a narrow window it keeps a
+   contents line's number at the window's edge, its leader filling up to
+   it, instead of breaking the line at the tab. */
+static i32 clamp_stop(const para_geom *g, i32 stop, u8 *kind)
+{
+    i32 end = g->content_width - g->indent_right;
+
+    if (stop > end) {
+        stop = end;
+        if (kind != NULL) *kind = (u8)WP_TAB_RIGHT;
+    }
+    return stop;
+}
+
 /* Second pass over one line's tokens [ts, te]: every tab's real advance
    now that the text after it is known (a right tab ends its segment at
    the stop, a centre tab centres it there; decimal is treated as right),
@@ -415,8 +481,8 @@ static wp_status resolve_line_tabs(wp_paragraph_layout *layout, wp_line *line, c
 
     for (i = ts; i <= te; i++) {
         if (tokens[i].kind == TOK_TAB) {
-            u8 kind;
-            i32 stop = wp_tab_next_stop(g->pstyle, x, &kind);
+            u8 kind, leader;
+            i32 stop = clamp_stop(g, wp_tab_next_stop_leader(g->pstyle, x, &kind, &leader), &kind);
             i32 seg = 0, w;
             u32 j;
             wp_status st;
@@ -429,6 +495,8 @@ static wp_status resolve_line_tabs(wp_paragraph_layout *layout, wp_line *line, c
             tokens[i].width = w;
 
             st = tab_array_ensure(layout, layout->tab_count + 1);
+            if (st != WP_OK) return st;
+            st = tab_leader_set(layout, layout->tab_count, leader);
             if (st != WP_OK) return st;
             layout->tab_widths[layout->tab_count++] = w;
             line->tab_count++;
@@ -446,6 +514,7 @@ void wp_paragraph_layout_free(wp_paragraph *para)
     if (layout == NULL) return;
     mem_free(layout->lines);
     if (layout->tab_widths != NULL) mem_free(layout->tab_widths);
+    if (layout->tab_leaders != NULL) mem_free(layout->tab_leaders);
     mem_free(layout);
     para->layout = NULL;
 }
@@ -638,7 +707,20 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
         if (t->kind == TOK_TAB) {
             i32 at = line_x0(&g, is_first_line) +
                      (have_line_content ? line_width + pending_space_width : 0);
-            t->width = wp_tab_next_stop(g.pstyle, at, NULL) - at;
+            i32 stop = wp_tab_next_stop(g.pstyle, at, NULL);
+
+            if (stop > g.content_width - g.indent_right) {
+                /* A right tab at the line's end (clamp_stop): room for
+                   the text after it, up to the next tab, so the line
+                   breaks only if that text does not fit either. */
+                i32 seg = 0;
+                u32 j;
+                for (j = i + 1; j < token_count && tokens[j].kind != TOK_TAB; j++) seg += tokens[j].width;
+                t->width = clamp_stop(&g, stop, NULL) - at - seg;
+                if (t->width < 0) t->width = 0;
+            } else {
+                t->width = stop - at;
+            }
         }
 
         /* Japanese has no spaces to break at: a word holding wide text
@@ -721,7 +803,8 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
                 is_first_line = WP_FALSE;
                 if (t->kind == TOK_TAB) {
                     i32 at = line_x0(&g, WP_FALSE);
-                    t->width = wp_tab_next_stop(g.pstyle, at, NULL) - at;
+                    t->width = clamp_stop(&g, wp_tab_next_stop(g.pstyle, at, NULL), NULL) - at;
+                    if (t->width < 0) t->width = 0;
                 }
                 line_first_tok = i;
                 line_width = t->width;

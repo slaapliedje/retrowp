@@ -57,6 +57,7 @@ wp_bool wp_line_next_fragment(wp_document *doc, wp_paragraph *para, const wp_lin
     seg_start = iter->byte_offset;
     out->is_tab = WP_FALSE;
     out->tab_twips = 0;
+    out->leader = (u8)WP_LEADER_NONE;
     if (bytes[seg_start] == '\t') {
         /* One tab, one fragment; its advance is the layout's. */
         const wp_paragraph_layout *layout = (const wp_paragraph_layout *)para->layout;
@@ -65,6 +66,7 @@ wp_bool wp_line_next_fragment(wp_document *doc, wp_paragraph *para, const wp_lin
         out->is_tab = WP_TRUE;
         if (layout != NULL && iter->tab_index < layout->tab_count) {
             out->tab_twips = layout->tab_widths[iter->tab_index];
+            if (layout->tab_leaders != NULL) out->leader = layout->tab_leaders[iter->tab_index];
         }
         iter->tab_index++;
     } else {

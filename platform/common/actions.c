@@ -1192,6 +1192,7 @@ static void toggle_tab(wp_para_style *ps, i32 x)
             for (j = i; j + 1 < ps->tab_count; j++) {
                 ps->tab_pos[j] = ps->tab_pos[j + 1];
                 ps->tab_kind[j] = ps->tab_kind[j + 1];
+                ps->tab_leader[j] = ps->tab_leader[j + 1];
             }
             ps->tab_count--;
             return;
@@ -1202,10 +1203,12 @@ static void toggle_tab(wp_para_style *ps, i32 x)
     while (i > 0 && ps->tab_pos[i - 1] > x) {
         ps->tab_pos[i] = ps->tab_pos[i - 1];
         ps->tab_kind[i] = ps->tab_kind[i - 1];
+        ps->tab_leader[i] = ps->tab_leader[i - 1];
         i--;
     }
     ps->tab_pos[i] = x;
     ps->tab_kind[i] = (u8)WP_TAB_LEFT;
+    ps->tab_leader[i] = (u8)WP_LEADER_NONE;
     ps->tab_count++;
 }
 
@@ -1223,7 +1226,7 @@ static void set_indents(wp_para_style *ps, i32 unused)
 
 static void move_tab(wp_para_style *ps, i32 unused)
 {
-    u8 i, j, kind = (u8)WP_TAB_LEFT;
+    u8 i, j, kind = (u8)WP_TAB_LEFT, leader = (u8)WP_LEADER_NONE;
     wp_bool found = WP_FALSE;
 
     (void)unused;
@@ -1232,9 +1235,11 @@ static void move_tab(wp_para_style *ps, i32 unused)
         if (d < 0) d = -d;
         if (d < 180) {
             kind = ps->tab_kind[i];
+            leader = ps->tab_leader[i];
             for (j = i; j + 1 < ps->tab_count; j++) {
                 ps->tab_pos[j] = ps->tab_pos[j + 1];
                 ps->tab_kind[j] = ps->tab_kind[j + 1];
+                ps->tab_leader[j] = ps->tab_leader[j + 1];
             }
             ps->tab_count--;
             found = WP_TRUE;
@@ -1249,11 +1254,99 @@ static void move_tab(wp_para_style *ps, i32 unused)
     while (i > 0 && ps->tab_pos[i - 1] > g_drag_to) {
         ps->tab_pos[i] = ps->tab_pos[i - 1];
         ps->tab_kind[i] = ps->tab_kind[i - 1];
+        ps->tab_leader[i] = ps->tab_leader[i - 1];
         i--;
     }
     ps->tab_pos[i] = g_drag_to;
     ps->tab_kind[i] = kind;
+    ps->tab_leader[i] = leader;
     ps->tab_count++;
+}
+
+/* Format > Tab Marks (M30 T30.5): one stop set -- its place, kind and
+   leader -- or taken out, in the paragraphs the caret or selection is
+   in. A stop within an eighth of an inch of the place is replaced. */
+static i32 g_set_tab_pos;
+static u8 g_set_tab_kind, g_set_tab_leader;
+#define SET_TAB_REMOVE 4u
+
+static void set_tab(wp_para_style *ps, i32 unused)
+{
+    u8 i, j;
+
+    (void)unused;
+    for (i = 0; i < ps->tab_count; i++) {
+        i32 d = ps->tab_pos[i] - g_set_tab_pos;
+        if (d < 0) d = -d;
+        if (d < 180) {
+            for (j = i; j + 1 < ps->tab_count; j++) {
+                ps->tab_pos[j] = ps->tab_pos[j + 1];
+                ps->tab_kind[j] = ps->tab_kind[j + 1];
+                ps->tab_leader[j] = ps->tab_leader[j + 1];
+            }
+            ps->tab_count--;
+            break;
+        }
+    }
+    if (g_set_tab_kind == SET_TAB_REMOVE || ps->tab_count >= WP_MAX_TABS) return;
+    i = ps->tab_count;
+    while (i > 0 && ps->tab_pos[i - 1] > g_set_tab_pos) {
+        ps->tab_pos[i] = ps->tab_pos[i - 1];
+        ps->tab_kind[i] = ps->tab_kind[i - 1];
+        ps->tab_leader[i] = ps->tab_leader[i - 1];
+        i--;
+    }
+    ps->tab_pos[i] = g_set_tab_pos;
+    ps->tab_kind[i] = g_set_tab_kind;
+    ps->tab_leader[i] = g_set_tab_leader;
+    ps->tab_count++;
+}
+
+static wp_status act_format_tab_marks(wp_app_ctx *ctx)
+{
+    static const char *const kinds[] = { "Left", "Center", "Right", "Decimal", "Remove" };
+    static const char *const leaders[] = { "None", "Dots", "Dashes", "Line" };
+    static char where[16];
+    plat_form_field f[3];
+    wp_bool cancelled = WP_FALSE;
+    const wp_pos *cur;
+    const wp_para_style *ps = NULL;
+    const u8 *p;
+    wp_status st;
+    i32 pos;
+    u32 n;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    cur = wp_keymap_cursor(ctx);
+    if (cur->section < ctx->doc->section_count) {
+        wp_section *sec = wp_document_section_get(ctx->doc, cur->section);
+        if (cur->paragraph < sec->para_count)
+            ps = wp_document_pstyle_get(ctx->doc, sec->paras[cur->paragraph].style);
+    }
+    /* Offered: the paragraph's last stop (a contents line's page numbers
+       go to its right one), else an inch. */
+    memset(f, 0, sizeof(f));
+    n = fmt_inches(ps != NULL && ps->tab_count > 0 ? ps->tab_pos[ps->tab_count - 1] : 1440, where);
+    where[n] = '\0';
+    f[0].kind = PLAT_FORM_TEXT;   f[0].label = "Place (inches)"; f[0].text = where; f[0].text_cap = (u32)sizeof(where);
+    f[1].kind = PLAT_FORM_CHOICE; f[1].label = "Kind";   f[1].options = kinds;   f[1].option_count = 5;
+    f[2].kind = PLAT_FORM_CHOICE; f[2].label = "Leader"; f[2].options = leaders; f[2].option_count = 4;
+    if (ps != NULL && ps->tab_count > 0) {
+        f[1].index = ps->tab_kind[ps->tab_count - 1] & 3u;
+        f[2].index = ps->tab_leader[ps->tab_count - 1] & 3u;
+    }
+    st = plat_dialog_form(ctx->window, (const u8 *)"Tab Marks", 9, f, 3, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+    p = (const u8 *)where;
+    pos = parse_length(&p, p + strlen(where));
+    if (pos <= 0) {
+        wp_action_tell(ctx, "Give the tab's place in inches, as 6.5");
+        return WP_OK;
+    }
+    g_set_tab_pos = pos;
+    g_set_tab_kind = (u8)f[1].index;
+    g_set_tab_leader = (u8)(f[1].index == SET_TAB_REMOVE ? 0u : f[2].index);
+    return change_paragraphs(ctx, set_tab, 0);
 }
 
 wp_status wp_action_set_indents(wp_app_ctx *ctx, i32 left, i32 first_abs, i32 right)
@@ -2912,7 +3005,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
     { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL },
     { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL },
-    { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL }
+    { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL },
+    { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

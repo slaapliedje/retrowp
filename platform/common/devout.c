@@ -38,6 +38,17 @@ i32 wp_dev_ink_twips(plat_font *f, const u8 *utf8, u32 len)
     return w;
 }
 
+i32 wp_dev_leader_char_twips(plat_font *f, u8 ch)
+{
+    i32 w = wp_dev_ink_twips(f, &ch, 1);
+
+    if (w < 0) {
+        w = 0;
+        if (f == NULL || plat_measure_text(f, &ch, 1, &w) != WP_OK) w = 0;
+    }
+    return w;
+}
+
 wp_status wp_dev_text_fit(plat_gc *gc, plat_font *f, const wp_document *doc, const wp_char_style *cs,
                           i32 x, i32 y, i32 w, i32 h, i32 ink_px, const u8 *utf8, u32 len,
                           u8 r, u8 g, u8 b)

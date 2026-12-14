@@ -1000,14 +1000,16 @@ static u32 justify_line(prn_state *s, u32 start, u32 len, u32 width)
     return n;
 }
 
-static u32 tab_col(const prn_state *s, const wp_para_style *ps, u32 col)
+/* The column the next stop is at, and its leader (*leader). */
+static u32 tab_col(const prn_state *s, const wp_para_style *ps, u32 col, u8 *leader)
 {
     u32 i, step;
 
+    *leader = (u8)WP_LEADER_NONE;
     if (ps != NULL) {
         for (i = 0; i < ps->tab_count; i++) {
             u32 at = twips_to(ps->tab_pos[i], s->cpi);
-            if (at > col) return at;
+            if (at > col) { *leader = ps->tab_leader[i]; return at; }
         }
     }
     step = twips_to(WP_DEFAULT_TAB_TWIPS, s->cpi);
@@ -1164,9 +1166,18 @@ static void print_text(prn_state *s, const wp_para_style *ps, const u8 *text,
             continue;
         }
         if (c == '\t') {
-            u32 to = tab_col(s, ps, col);
+            u8 leader;
+            u32 to = tab_col(s, ps, col, &leader);
             if (to <= limit) {
-                while (col < to) { s->la[col] = 0; s->lb[col++] = ' '; }
+                /* A leader (M30 T30.5) fills the gap a column clear of
+                   the text each side. */
+                u8 fill = wp_tab_leader_char(leader);
+                u32 from = col;
+                while (col < to) {
+                    s->la[col] = 0;
+                    s->lb[col] = (fill != 0 && col > from && col + 1 < to) ? fill : (u8)' ';
+                    col++;
+                }
                 has_tab = WP_TRUE;
                 i++;
                 brk_src = i; brk_col = col; have_brk = WP_TRUE;

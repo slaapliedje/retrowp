@@ -1697,6 +1697,19 @@ static void draw_content(WindowPtr w)
                        path that walks engine-supplied indices. */
                     /* A tab is never drawn: it moves x to its stop. */
                     if (frag.is_tab) {
+                        /* Its leader (M30 T30.5), in the face of the text before it. */
+                        if (frag.leader != (u8)WP_LEADER_NONE && font != NULL) {
+                            u8 ch = wp_tab_leader_char(frag.leader);
+                            i32 cw = 0, start = 0;
+                            u32 n = 0;
+                            const u8 *fill;
+                            cw = wp_dev_leader_char_twips(font, ch);
+                            fill = wp_tab_leader_fill(frag.leader, frag.tab_twips, cw, &n, &start);
+                            if (fill != NULL)
+                                wp_dev_text((plat_gc *)&gc, font, NULL, NULL, x_px + mac_twips_to_px(start),
+                                            text_y + mac_twips_to_px(wp_run_baseline_twips(line, run_flags, own_ascent_tw)),
+                                            mac_twips_to_px((i32)n * cw), 0, fill, n, text_r, text_g, text_b);
+                        }
                         x_px += mac_twips_to_px(frag.tab_twips);
                         continue;
                     }

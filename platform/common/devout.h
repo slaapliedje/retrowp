@@ -53,6 +53,12 @@ wp_status wp_dev_text(plat_gc *gc, plat_font *f, const wp_document *doc, const w
    falls, scaled into w. A word that fits is drawn whole, as is one
    character. */
 i32 wp_dev_ink_twips(plat_font *f, const u8 *utf8, u32 len);
+/* A tab leader's character (M30 T30.5) as the screen draws it: the
+   face's own advance when paper metrics are on (a leader is a row of
+   them drawn as one string, so a printed width the face does not have
+   makes it overrun or fall short), else plat_measure_text's. 0 when the
+   face cannot say. */
+i32 wp_dev_leader_char_twips(plat_font *f, u8 ch);
 wp_status wp_dev_text_fit(plat_gc *gc, plat_font *f, const wp_document *doc, const wp_char_style *cs,
                           i32 x, i32 y, i32 w, i32 h, i32 ink_px, const u8 *utf8, u32 len,
                           u8 r, u8 g, u8 b);

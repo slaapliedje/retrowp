@@ -102,6 +102,8 @@ typedef struct {
     u32      line_count;
     u32      line_capacity;
     i32     *tab_widths;    /* the advance of every tab in the paragraph, in text order */
+    u8      *tab_leaders;   /* each tab's wp_tab_leader, beside tab_widths (tab_capacity
+                               of them); NULL while the paragraph has no leader */
     u32      tab_count;
     u32      tab_capacity;
     i32      wrap_twips;    /* the column width this layout was broken at */
@@ -119,6 +121,20 @@ typedef struct {
 wp_status wp_cstyle_font_open(const wp_document *doc, const wp_char_style *cs, plat_font **out);
 
 i32 wp_tab_next_stop(const wp_para_style *pstyle, i32 x_twips, u8 *kind_out);
+/* As wp_tab_next_stop, and the stop's leader (wp_tab_leader; none for a
+   default stop) into *leader_out when that is not NULL. */
+i32 wp_tab_next_stop_leader(const wp_para_style *pstyle, i32 x_twips, u8 *kind_out, u8 *leader_out);
+/* The character a leader is drawn with: '.', '-' or '_'; 0 for none. */
+u8 wp_tab_leader_char(u8 leader);
+/* A leader in a tab's gap of `gap` (any unit) with its character
+   `char_w` wide in the same unit: the characters to draw (*n_out of them,
+   at most WP_LEADER_MAX, from a static buffer) and where they begin from
+   the gap's left end (*start_out). They end half a character clear of
+   the text after, and leave at least that before; so every leader that
+   runs to the same stop ends in the same place, and a column of them
+   lines up. NULL, *n_out 0, when there is no leader or no room. */
+#define WP_LEADER_MAX 255u
+const u8 *wp_tab_leader_fill(u8 leader, i32 gap, i32 char_w, u32 *n_out, i32 *start_out);
 
 /* Recomputes para->layout via greedy word wrap at content_width_twips
    (the section's usable column width; per-line width is further
@@ -217,6 +233,7 @@ typedef struct {
     wp_bool is_space;
     wp_bool is_tab;
     i32     tab_twips;   /* meaningful only when is_tab */
+    u8      leader;      /* a tab's wp_tab_leader: what fills its tab_twips */
 } wp_line_fragment;
 
 typedef struct {

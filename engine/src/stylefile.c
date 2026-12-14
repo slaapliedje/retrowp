@@ -125,6 +125,8 @@ static void put_style(sink *s, const wp_document *doc, u16 id)
         for (i = 0; i < ps->tab_count && i < WP_MAX_TABS; i++) {
             if (i > 0) puts_(s, ",");
             put(s, (const u8 *)&g_tab_kinds[ps->tab_kind[i] & 3], 1);
+            if (ps->tab_leader[i] != (u8)WP_LEADER_NONE && ps->tab_leader[i] <= (u8)WP_LEADER_LINE)
+                put(s, (const u8 *)&".-_"[ps->tab_leader[i] - 1], 1);   /* its leader */
             put_int(s, ps->tab_pos[i]);
         }
     }
@@ -206,17 +208,24 @@ static void read_tabs(wp_para_style *ps, const u8 *s, u32 len)
     u32 i = 0;
     ps->tab_count = 0;
     while (i < len && ps->tab_count < WP_MAX_TABS) {
-        u8 kind = WP_TAB_LEFT, c = (u8)(lower(s[i]));
+        u8 kind = WP_TAB_LEFT, leader = WP_LEADER_NONE, c = (u8)(lower(s[i]));
         u32 used = 0;
         i32 pos;
         if (c == 'l' || c == 'c' || c == 'r' || c == 'd') {
             kind = (u8)(c == 'c' ? WP_TAB_CENTER : c == 'r' ? WP_TAB_RIGHT : c == 'd' ? WP_TAB_DECIMAL : WP_TAB_LEFT);
             i++;
+            /* Its leader, only after the letter: "L-720" is dashes, "-720" a
+               negative position, as it always was. */
+            if (i < len && (s[i] == '.' || s[i] == '-' || s[i] == '_')) {
+                leader = (u8)(s[i] == '.' ? WP_LEADER_DOTS : s[i] == '-' ? WP_LEADER_DASHES : WP_LEADER_LINE);
+                i++;
+            }
         }
         pos = read_int(s + i, len - i, &used);
         i += used;
         if (used > 0 && pos >= 0 && (ps->tab_count == 0 || pos > ps->tab_pos[ps->tab_count - 1])) {
             ps->tab_kind[ps->tab_count] = kind;
+            ps->tab_leader[ps->tab_count] = leader;
             ps->tab_pos[ps->tab_count] = pos;
             ps->tab_count++;
         }
