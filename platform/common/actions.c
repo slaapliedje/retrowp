@@ -6,6 +6,8 @@
 #include "styles.h"
 #include "typemacro.h"
 #include "notes.h"
+#include "toc.h"
+#include "pageview.h"
 #include "paper.h"
 #include "labels.h"
 #include "actions.h"
@@ -1347,6 +1349,91 @@ static wp_status act_format_tab_marks(wp_app_ctx *ctx)
     g_set_tab_kind = (u8)f[1].index;
     g_set_tab_leader = (u8)(f[1].index == SET_TAB_REMOVE ? 0u : f[2].index);
     return change_paragraphs(ctx, set_tab, 0);
+}
+
+static void contents_all_dirty(wp_document *doc)
+{
+    u32 si, pi;
+    for (si = 0; si < doc->section_count; si++) {
+        wp_section *sec = wp_document_section_get(doc, si);
+        for (pi = 0; pi < sec->para_count; pi++) wp_section_paragraph_get(sec, pi)->layout_dirty = WP_TRUE;
+    }
+}
+
+/* Tools > Contents (M30 T30.6; toc.h): a table of contents from the
+   headings, put in at the caret, or the document's own brought up to
+   date where it is. The pages are laid out as on paper first, and again
+   after each rewrite until the numbers stop changing -- the contents
+   themselves push the pages after them on. One Undo step. */
+static wp_status act_tools_contents(wp_app_ctx *ctx)
+{
+    wp_pos *cur;
+    wp_paragraph *para;
+    u32 at_si, at_pi, si = 0, pi = 0, old_count = 0, new_si, new_pi, new_count = 0, headings = 0, pass;
+    wp_bool had, changed = WP_TRUE;
+    wp_status st = WP_OK;
+    char msg[64];
+
+    if (!ctx->doc_loaded) return WP_OK;
+    cur = wp_keymap_cursor(ctx);
+    if (cur->section >= ctx->doc->section_count) return WP_OK;
+    if (wp_toc_heading_count(ctx->doc) == 0) {
+        wp_action_tell(ctx, "No headings: put titles in Heading 1, 2 or 3 first");
+        return WP_OK;
+    }
+    had = wp_toc_find(ctx->doc, &si, &pi, &old_count);
+    at_si = cur->section;
+    at_pi = cur->paragraph;
+    if (!had) {
+        para = wp_section_paragraph_get(wp_document_section_get(ctx->doc, at_si), at_pi);
+        if (para->note != 0 || para->frame != 0 || para->trow != 0) {
+            wp_action_tell(ctx, "Put the caret in the text itself, not a note, frame or table");
+            return WP_OK;
+        }
+        if (cur->run != 0 || cur->offset != 0) at_pi++;   /* after the caret's paragraph */
+    }
+
+    wp_undo_group_begin(ctx->journal);
+    for (pass = 0; pass < 4u && changed && st == WP_OK; pass++) {
+        contents_all_dirty(ctx->doc);
+        (void)wp_pageview_relayout(ctx->doc, 0);
+        st = wp_toc_refresh(ctx->doc, ctx->journal, at_si, at_pi, &headings, &changed);
+        if (headings == 0) break;
+    }
+    wp_undo_group_end(ctx->journal);
+    if (st != WP_OK) return st;
+    if (headings == 0) {
+        wp_action_tell(ctx, "No headings: put titles in Heading 1, 2 or 3 first");
+        return WP_OK;
+    }
+
+    /* The caret: at the contents when they are new; else kept on its own
+       text, moved by however many entries came or went before it. */
+    if (wp_toc_find(ctx->doc, &new_si, &new_pi, &new_count)) {
+        if (!had) {
+            cur->section = new_si; cur->paragraph = new_pi; cur->run = 0; cur->offset = 0;
+        } else if (cur->section == si && cur->paragraph >= pi) {
+            if (cur->paragraph < pi + old_count) {
+                cur->paragraph = new_pi; cur->run = 0; cur->offset = 0;
+            } else {
+                cur->paragraph = cur->paragraph + new_count - old_count;
+            }
+        }
+    }
+    contents_all_dirty(ctx->doc);   /* laid out as paper: the window lays them out its own way again */
+    if (headings == 1) wp_action_tell(ctx, had ? "Contents brought up to date: 1 heading" : "Contents: 1 heading");
+    else {
+        u32 n = 0, v = headings;
+        char num[12];
+        u32 k = 0;
+        do { num[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 10);
+        memcpy(msg, had ? "Contents brought up to date: " : "Contents: ", had ? 29 : 10);
+        n = had ? 29u : 10u;
+        while (k > 0) msg[n++] = num[--k];
+        memcpy(msg + n, " headings", 10);
+        wp_action_tell(ctx, msg);
+    }
+    return WP_OK;
 }
 
 wp_status wp_action_set_indents(wp_app_ctx *ctx, i32 left, i32 first_abs, i32 right)
@@ -3006,7 +3093,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL },
     { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL },
     { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL },
-    { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL }
+    { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL },
+    { WP_ACT_TOOLS_CONTENTS,    WP_MENU_TOOLS,  "Contents",       0,       0,    act_tools_contents, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

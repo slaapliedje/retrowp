@@ -456,6 +456,15 @@ text after the tab, as in a table of contents:
 
 Choose Remove as the kind to take the stop at that place out.
 
+Tools > Contents makes a table of contents from the paragraphs
+in Heading 1, Heading 2 and Heading 3 (Format > Style): one line
+each, indented by level, with dots running to its page number.
+It goes in at the caret. Choose it again after editing and the
+same contents are brought up to date where they are -- new
+headings, new names, new page numbers. Undo takes either back.
+The lines are ordinary text in the styles Contents 1-3, so
+restyle those to change how the contents look.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

@@ -41,6 +41,9 @@ void test_tableader_layout_fragment(void);
 void test_tableader_dot_matrix(void);
 void test_tableader_tab_marks_action(void);
 void test_tableader_stop_past_the_line_end(void);
+void test_toc_build_and_undo(void);
+void test_toc_update_in_place(void);
+void test_toc_no_headings(void);
 void test_titlepage_action_and_undo(void);
 void test_format_prn_title_page(void);
 void test_pageprint_title_page(void);
@@ -1051,6 +1054,9 @@ static const test_case g_cases[] = {
     { "tableader_dot_matrix", test_tableader_dot_matrix },
     { "tableader_tab_marks_action", test_tableader_tab_marks_action },
     { "tableader_stop_past_the_line_end", test_tableader_stop_past_the_line_end },
+    { "toc_build_and_undo", test_toc_build_and_undo },
+    { "toc_update_in_place", test_toc_update_in_place },
+    { "toc_no_headings", test_toc_no_headings },
     { "titlepage_action_and_undo", test_titlepage_action_and_undo },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },

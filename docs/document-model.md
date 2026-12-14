@@ -523,6 +523,26 @@ paragraph styles and are passed over. Format > Style (eight to a page,
 "More..."), Format > Define Style (the status line, the current
 style's name offered); on DOS, Alt+S and Alt+Y.
 
+## Contents (M30 T30.6)
+
+A table of contents is ordinary paragraphs in the styles Contents 1-3,
+one per Heading 1-3 paragraph in the text's own flow (footnotes, frames
+and table cells are passed over): the heading's text, a tab, its page.
+Nothing else marks them; the document's first unbroken run of them is
+its contents (engine/include/toc.h). So they save, print and convert
+like any text, and a reader that knows nothing of contents still shows
+them right.
+
+The styles are made the first time, unless the document has its own:
+each level indented 360 twips more, one right tab at the column's end
+with a dot leader, Contents 1 bold with space above. `wp_toc_refresh`
+writes the new entries in ahead of the old ones and then empties and
+removes the old, all journaled; Tools > Contents brackets it in one
+undo group. Page numbers are the headings' first lines' marked pages,
+laid out as paper (`wp_pageview_relayout(doc, 0)`); since the contents
+move the pages after them, the action lays out and refreshes again
+until nothing changes (at most four passes).
+
 ## Page view (M19)
 
 The screen's usual view is the text as one scroll, page breaks ruled

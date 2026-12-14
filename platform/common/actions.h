@@ -160,6 +160,10 @@ typedef enum {
        leader, or its removal, in the caret's or selected paragraphs.
        "Tab Stop" would have no letter of its own in the DOS menu bar. */
     WP_ACT_FORMAT_TABMARKS,
+    /* M30 T30.6: Tools > Contents -- a table of contents built from
+       Heading 1-3 at the caret, or the one the document has brought up
+       to date (toc.h). */
+    WP_ACT_TOOLS_CONTENTS,
     WP_ACT_COUNT
 } wp_action_id;
 

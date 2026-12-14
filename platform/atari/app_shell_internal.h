@@ -259,7 +259,9 @@
 #define WP_MENU_OBJ_FORMAT_TITLEPAGE        68
 /* Format > Tab Marks... (M30 T30.5), appended last in the Format chain. */
 #define WP_MENU_OBJ_FORMAT_TABMARKS         69
-#define WP_MENU_OBJ_COUNT        70
+/* Tools > Contents (M30 T30.6), appended last in the Tools chain. */
+#define WP_MENU_OBJ_TOOLS_CONTENTS          70
+#define WP_MENU_OBJ_COUNT        71
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

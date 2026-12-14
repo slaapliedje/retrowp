@@ -4281,10 +4281,27 @@ What the guide does by hand, which RetroWP should do itself:
       hyphen's one pixel row (ordinary hyphens too, at 9 and 12 point) --
       retroplat's, not this task's. Tests: test_tableader.c, each failing
       with its part taken out.
-- [ ] T30.6 A table of contents made from the headings.
+- [x] T30.6 A table of contents made from the headings.
       AC: Insert > Table of Contents builds one from Heading 1-3 with page
       numbers on dot-leader right tabs, in its own styles; Update refreshes
       it after the pages move.
+      **Met (2026-12-14).** Tools > Contents, on every keymap (RetroWP has
+      no Insert menu; inserting lives in Tools, and one item both builds
+      and updates). engine/src/toc.c: one paragraph per Heading 1-3 in
+      the text's own flow, "text<TAB>page", in Contents 1-3 (made unless
+      the document has its own: 360 twips more indent per level, a right
+      tab at the column's end with dots, level 1 bold). The first
+      unbroken run of Contents paragraphs is the contents; choosing the
+      item again rewrites them there. Pages are laid out as paper and the
+      refresh repeats until the numbers settle (the contents push later
+      pages on); one Undo step; the caret stays on its own text. Nothing
+      new in any file format: the entries are ordinary styled text with a
+      leader tab, so RTF, ODT, DOCX and PDF carry them already. ST menu:
+      Tools gains a ninth row. Tests: toc_build_and_undo,
+      toc_update_in_place, toc_no_headings; each fails when its part is
+      broken (page number, the up-to-date check, the caret's move).
+      Not done: a contents per section, levels past 3, and hyperlinks
+      from an entry to its heading.
 - [ ] T30.7 An index made from marked entries.
       AC: mark a word or phrase as an index entry (RTF \xe), with an
       optional sub-entry; Insert > Index builds it sorted, grouped by first
