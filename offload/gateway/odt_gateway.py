@@ -346,6 +346,26 @@ def _odt_margin_xml(text):
         part(t) for t in _margin_parts(text))
 
 
+class Section(tuple):
+    """A section's (page, header, footer), unpacked as three as ever, and
+    title_page: its first page without header and footer (RTF's
+    \\titlepg, the engine's wp_section.title_page; M30 T30.4)."""
+    def __new__(cls, page, header, footer, title_page=False):
+        s = tuple.__new__(cls, (page, header, footer))
+        s.title_page = bool(title_page)
+        return s
+
+
+def title_page_of(sec):
+    return bool(getattr(sec, 'title_page', False))
+
+
+def _odt_title_master_name(si):
+    """A title page's master: section si's first page, no header or
+    footer, then on to the section's own master."""
+    return 'RWPTitle%d' % (si + 1)
+
+
 def _odt_master_name(si):
     """Section si's master page: the first is Standard, the default every
     ODF reader starts on; the rest are RetroWP's own."""
@@ -361,7 +381,8 @@ def _odt_styles_xml(sections):
     w, h, ml, mr, mt, mb = sections[0][0]
     col = max(72.0, w - ml - mr)
     layouts, masters = [], []
-    for si, (page, header, footer) in enumerate(sections):
+    for si, sec in enumerate(sections):
+        page, header, footer = sec
         w, h, ml, mr, mt, mb = page
         layouts.append('<style:page-layout style:name="RWPPage%d">'
                        '<style:page-layout-properties fo:page-width="%.2fpt" fo:page-height="%.2fpt" '
@@ -374,6 +395,10 @@ def _odt_styles_xml(sections):
             inner += '<style:footer>%s</style:footer>' % _odt_margin_xml(footer)
         masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPPage%d">%s'
                        '</style:master-page>' % (_odt_master_name(si), si + 1, inner))
+        if title_page_of(sec):
+            masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPPage%d" '
+                           'style:next-style-name="%s"/>' % (_odt_title_master_name(si), si + 1,
+                                                              _odt_master_name(si)))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<office:document-styles ' + _ODF_NS_DECLS + 'office:version="1.2">'
             '<office:styles>'
@@ -521,7 +546,7 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
     default_page = (612.0, 792.0, 72.0, 72.0, 72.0, 72.0)
     if not sections:
         sections = [(page, header, footer)]
-    sections = [(pg or default_page, hd or '', ft or '') for pg, hd, ft in sections]
+    sections = [Section(s[0] or default_page, s[1] or '', s[2] or '', title_page_of(s)) for s in sections]
     last_sec = -1   # the first paragraph of each section names its master page
 
     for pi, p in enumerate(paragraphs):
@@ -543,7 +568,8 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
         psec = min(max(0, p.get('section', 0)), len(sections) - 1)
         master = ''
         if psec != last_sec:
-            master = ' style:master-page-name="%s"' % _odt_master_name(psec)
+            master = ' style:master-page-name="%s"' % (
+                _odt_title_master_name(psec) if title_page_of(sections[psec]) else _odt_master_name(psec))
             last_sec = psec
         elif p.get('pagebb'):
             pp_attrs.append('fo:break-before="page"')
@@ -705,6 +731,8 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
     if page is not None:
         parts.append('\\paperw%d\\paperh%d\\margl%d\\margr%d\\margt%d\\margb%d' %
                      tuple(int(round(v * 20)) for v in page))
+    if sections and title_page_of(sections[0]):
+        parts.append('\\titlepg')
     if header:
         parts.append(_rtf_margin_group('header', header))
     if footer:
@@ -725,6 +753,8 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
             if spage is not None:
                 parts.append('\\pgwsxn%d\\pghsxn%d\\marglsxn%d\\margrsxn%d\\margtsxn%d\\margbsxn%d' %
                              tuple(int(round(v * 20)) for v in spage))
+            if title_page_of(sections[psec]):
+                parts.append('\\titlepg')
             if shead or phead:
                 parts.append(_rtf_margin_group('header', shead or []))
             if sfoot or pfoot:
@@ -1160,6 +1190,7 @@ def rtf_margin_texts(rtf_bytes, missing=''):
 
 _RTF_PAGE_RE = re.compile(rb"\\(paperw|paperh|margl|margr|margt|margb)(-?[0-9]+)")
 _RTF_SECT_RE = re.compile(rb"\\sect(?![a-z])")
+_RTF_TITLEPG_RE = re.compile(rb"\\titlepg(-?[0-9]+)?(?![a-z])")
 _RTF_SECT_PAGE_RE = re.compile(rb"\\(pgwsxn|pghsxn|marglsxn|margrsxn|margtsxn|margbsxn)(-?[0-9]+)")
 
 
@@ -1173,12 +1204,15 @@ def rtf_sections(rtf_bytes):
     chunks = _RTF_SECT_RE.split(rtf_bytes)
     doc_page = rtf_page_setup(chunks[0])
     out = []
-    page, header, footer = doc_page, '', ''
+    page, header, footer, title = doc_page, '', '', False
     for k, chunk in enumerate(chunks):
         if k == 0:
             page = doc_page
         else:
-            base = doc_page if re.search(rb"\\sectd(?![a-z])", chunk) else page
+            sectd = re.search(rb"\\sectd(?![a-z])", chunk)
+            base = doc_page if sectd else page
+            if sectd:
+                title = False
             found = {}
             for m in _RTF_SECT_PAGE_RE.finditer(chunk):
                 found.setdefault(m.group(1).decode('ascii'), int(m.group(2)) / 20.0)
@@ -1188,7 +1222,9 @@ def rtf_sections(rtf_bytes):
         h, f = rtf_margin_texts(chunk, missing=None)
         header = header if h is None else h
         footer = footer if f is None else f
-        out.append((page, header, footer))
+        for m in _RTF_TITLEPG_RE.finditer(chunk):
+            title = m.group(1) is None or int(m.group(1)) != 0
+        out.append(Section(page, header, footer, title))
     return out
 
 
@@ -1904,6 +1940,8 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
     for k, ops in enumerate(pages):
         pw, ph, ml, _, mt, mb, cw, _, _ = geometry(page_secs[k])
         _, sec_header, sec_footer = sections[page_secs[k]]
+        if title_page_of(sections[page_secs[k]]) and (k == 0 or page_secs[k - 1] != page_secs[k]):
+            sec_header = sec_footer = ''   # a title page: none on the section's first
         ops += _pdf_margin_ops(sec_header, k + 1, ph - mt / 2.0, ml, cw, used_chars)
         ops += _pdf_margin_ops(sec_footer, k + 1, mb / 2.0, ml, cw, used_chars)
         media.append((pw, ph))

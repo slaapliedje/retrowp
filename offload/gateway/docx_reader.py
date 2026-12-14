@@ -690,7 +690,7 @@ class _Docx(object):
 
     def section_info(self, sect):
         if sect is None:
-            return (None, None, None)
+            return _Section(None, None, None)
         pg = _child(sect, 'pgSz')
         mar = _child(sect, 'pgMar')
         page = None
@@ -702,7 +702,18 @@ class _Docx(object):
                 m = [_int(_attr(mar, k), 1440) / 20.0 for k in ('left', 'right', 'top', 'bottom')]
                 m = [abs(x) for x in m]
             page = (w, h, m[0], m[1], m[2], m[3])
-        return (page, self._margin(sect, 'header'), self._margin(sect, 'footer'))
+        tp = _child(sect, 'titlePg')
+        title = tp is not None and (_attr(tp, 'val') or 'true') not in ('0', 'false', 'off')
+        return _Section(page, self._margin(sect, 'header'), self._margin(sect, 'footer'), title)
+
+
+class _Section(tuple):
+    """(page, header, footer), and title_page from w:titlePg -- the shape
+    odt_gateway's Section has."""
+    def __new__(cls, page, header, footer, title_page=False):
+        s = tuple.__new__(cls, (page, header, footer))
+        s.title_page = bool(title_page)
+        return s
 
 
 def field_is_page(instr):
@@ -776,8 +787,9 @@ def docx_bytes_to_paragraphs(data, new_para, new_run, family_guess, zip_read):
     # [] for "names an empty one".
     for k in range(1, len(sections)):
         page, header, footer = sections[k]
-        sections[k] = (page, sections[k - 1][1] if header is None else header,
-                       sections[k - 1][2] if footer is None else footer)
+        sections[k] = _Section(page, sections[k - 1][1] if header is None else header,
+                               sections[k - 1][2] if footer is None else footer,
+                               getattr(sections[k], 'title_page', False))
     for p in paragraphs:
         p.pop('_base_run', None)
         for r in p['runs']:

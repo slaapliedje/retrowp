@@ -427,6 +427,11 @@ and right. A # is the page number. For example:
 
   My Report|Page #
 
+Format > Title Page leaves the first page of the section you are
+in without its header and footer -- a cover page -- and choosing
+it again puts them back. The pages after it keep their numbers,
+so the second page still shows 2. Undo takes it back.
+
 A button shown pressed in (inverted on a black-and-white
 screen) is the one in force at the caret. The ruler under the
 buttons measures the page's text column in inches: the

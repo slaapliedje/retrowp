@@ -90,6 +90,37 @@ void test_pageprint_pages(void)
     wp_document_free(&doc);
 }
 
+/* A title page (M30 T30.4): page 1 has no header; page 2 has it, its
+   number still 2. */
+void test_pageprint_title_page(void)
+{
+    wp_document doc;
+    wp_page_device dev;
+    u32 pages = 0;
+    plat_gc *gc = (plat_gc *)&dev;
+
+    make_doc(&doc);
+    wp_document_section_get(&doc, 0)->title_page = 1;
+    memset(&dev, 0, sizeof(dev));
+    dev.gc = gc;
+    dev.x_px = same;
+    dev.y_px = same;
+    dev.end_page = count_end;
+    g_ends = 0;
+    draw_host_reset_text();
+
+    ASSERT_TRUE(wp_pageprint(&doc, &dev, &pages) == WP_OK);
+    ASSERT_EQ_U32(pages, 2);
+    ASSERT_EQ_U32(draw_host_text_count(), 6);
+    expect_text(0, "One", 500, 840);
+    expect_text(1, "Two", 500, 1140);
+    expect_text(2, "Three", 500, 1440);
+    expect_text(3, "Left", 500, 390);
+    expect_text(4, "2", 3380, 390);
+    expect_text(5, "Four", 500, 840);
+    wp_document_free(&doc);
+}
+
 /* A printable area 200 smaller than the paper each way: the paper is
    centred on it, so everything lands 100 up and to the left. An empty
    document prints nothing and ends no page. */

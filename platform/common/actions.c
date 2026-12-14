@@ -868,7 +868,8 @@ static void section_changed(wp_app_ctx *ctx, wp_section *sec, const wp_section *
         setup->margin_top == sec->margin_top && setup->margin_bottom == sec->margin_bottom &&
         setup->header.offset == sec->header.offset && setup->header.length == sec->header.length &&
         setup->footer.offset == sec->footer.offset && setup->footer.length == sec->footer.length &&
-        setup->columns == sec->columns && setup->col_gap == sec->col_gap) {
+        setup->columns == sec->columns && setup->col_gap == sec->col_gap &&
+        setup->title_page == sec->title_page) {
         return;
     }
     if (wp_edit_set_section(ctx->doc, ctx->journal, si, setup) != WP_OK) {
@@ -2353,6 +2354,27 @@ static wp_status act_format_columns(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+/* Format > Title Page: the caret's section's first page without its
+   header and footer, or with them again. Undo takes it back. */
+static wp_status act_format_title_page(wp_app_ctx *ctx)
+{
+    wp_pos *cur;
+    wp_section *sec;
+    wp_section setup;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    cur = wp_keymap_cursor(ctx);
+    if (cur->section >= ctx->doc->section_count) return WP_OK;
+    sec = wp_document_section_get(ctx->doc, cur->section);
+    setup = *sec;
+    setup.title_page = (u8)!sec->title_page;
+    section_changed(ctx, sec, &setup);
+    if (sec->title_page != setup.title_page) return WP_OK;   /* not enough memory: told */
+    wp_action_tell(ctx, sec->title_page ? "Title page: the first page has no header or footer"
+                                        : "Title page off: the first page has its header and footer");
+    return WP_OK;
+}
+
 /* ---- Envelopes (M19; paper.h) ----------------------------------------- */
 
 static const wp_paper *g_env_paper;
@@ -2889,7 +2911,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL },
     { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
     { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL },
-    { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL }
+    { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL },
+    { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

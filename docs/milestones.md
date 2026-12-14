@@ -4227,9 +4227,25 @@ What the guide does by hand, which RetroWP should do itself:
       after Underline in every menu (wp_action_menu_order; on the ST the
       row is linked in there). Four host tests (test_outline.c).
 
-- [ ] T30.4 Title page.
+- [x] T30.4 Title page.
       AC: a section option leaving its first page without header and
       footer (Format > Title Page); RTF \titlepg both ways.
+      Done 2026-12-13: wp_section.title_page. Format > Title Page turns it
+      on or off for the caret's section, journaled (Undo), and says which
+      in the status line. It is last in Format: after Footer it took
+      Table's T and left Style Sheet no letter in the DOS menu bar. The
+      ST tree gains the row (object 68, y 14, the box to fifteen rows).
+      Both printers leave the section's first page bare -- format_prn
+      (dot matrix, blank lines where the header and footer go) and
+      pageprint (PostScript and Page View) -- and the page numbers go on
+      counting. RTF \titlepg both ways (\sect carries it on, \sectd
+      clears it, \titlepg0 turns it off). The gateway: PDF drops the
+      first page's margin lines, ODT gives the section a title master
+      page with no header or footer whose next style is the section's,
+      DOCX writes and reads <w:titlePg/>. Not yet: ODT's title master on
+      the way in, and Atari Works' own .STW flag (its byte is unknown).
+      Tests: test_titlepage.c, format_prn_title_page,
+      pageprint_title_page; each fails with its part taken out.
 - [ ] T30.5 Tab leaders.
       AC: a leader (none, dots, dashes, line) on any tab stop, set in the
       tab dialog, drawn and printed; RTF \tldot \tlhyph \tlul both ways.

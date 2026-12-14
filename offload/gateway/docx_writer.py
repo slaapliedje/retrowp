@@ -193,7 +193,8 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
     paragraph's 'section' indexes it. margin_parts: odt_gateway's, the
     left/centre/right split every format shares."""
     sections = sections or [(None, '', '')]
-    sections = [(pg or _DEFAULT_PAGE, hd or '', ft or '') for pg, hd, ft in sections]
+    titles = [bool(getattr(s, 'title_page', False)) for s in sections]
+    sections = [(s[0] or _DEFAULT_PAGE, s[1] or '', s[2] or '') for s in sections]
 
     # Header and footer parts, one per distinct text. A section names
     # its own even when empty, since Word gives a section that names none
@@ -227,8 +228,10 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
         orient = ' w:orient="landscape"' if w > h else ''
         return ('<w:sectPr>%s<w:pgSz w:w="%d" w:h="%d"%s/>'
                 '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>'
-                '</w:sectPr>' % (refs, _twips(w), _twips(h), orient, _twips(mt), _twips(mr), _twips(mb), _twips(ml),
-                                 _twips(mt / 2.0), _twips(mb / 2.0)))
+                '%s</w:sectPr>' % (refs, _twips(w), _twips(h), orient, _twips(mt), _twips(mr), _twips(mb), _twips(ml),
+                                   _twips(mt / 2.0), _twips(mb / 2.0),
+                                   # A title page: Word's first-page header, which there is none of.
+                                   '<w:titlePg/>' if titles[si] else ''))
 
     body = []
     secs = [min(max(0, p.get('section', 0)), len(sections) - 1) for p in paragraphs]

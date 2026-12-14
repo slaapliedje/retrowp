@@ -264,8 +264,24 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
     plat_font_close(font);
 }
 
-static void begin_page(wp_document *doc, const page_frame *fr, const wp_section *sec, u32 page_no)
+/* The page a section's first line is on, or (u32)-1 for a section with
+   no lines laid out. */
+static u32 section_first_page(const wp_section *sec)
 {
+    u32 pi;
+    for (pi = 0; pi < sec->para_count; pi++) {
+        const wp_paragraph_layout *layout = (const wp_paragraph_layout *)sec->paras[pi].layout;
+        if (layout != NULL && layout->line_count > 0) return layout->lines[0].page;
+    }
+    return (u32)-1;
+}
+
+/* A page's header and footer -- none on a title page, the first of a
+   section that asks for one. `page` counts from 0 as wp_line's does;
+   page_no is the number shown for '#'. */
+static void begin_page(wp_document *doc, const page_frame *fr, const wp_section *sec, u32 page, u32 page_no)
+{
+    if (sec->title_page && page == section_first_page(sec)) return;
     draw_margin_text(doc, fr, sec, sec->header, sec->margin_top / 2, page_no);
     draw_margin_text(doc, fr, sec, sec->footer, sec->page_height - sec->margin_bottom / 2, page_no);
 }
@@ -590,7 +606,7 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
                         st = dev->begin_page(dev->user, sec, pages);
                         if (st != WP_OK) break;
                     }
-                    begin_page(doc, &fr, sec, pages);
+                    begin_page(doc, &fr, sec, cur_page, pages);
                     wp_line_walk_start(&walk, sec->margin_top);
                     walk.paper = WP_TRUE;
                 }
@@ -645,7 +661,7 @@ wp_status wp_pageprint_page(wp_document *doc, const wp_page_device *dev, u32 pag
                     fr.clip_y0 = clip_y0;
                     fr.clip_y1 = clip_y1;
                     g_zoom = zoom;
-                    begin_page(doc, &fr, sec, page + 1);
+                    begin_page(doc, &fr, sec, page, page + 1);
                     wp_line_walk_start(&walk, sec->margin_top);
                     walk.paper = WP_TRUE;
                 }

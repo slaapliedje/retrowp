@@ -237,6 +237,7 @@ static void rtf_open_section(rtf_parser *p)
     sec->footer = prev.footer;
     sec->columns = prev.columns;
     sec->col_gap = prev.col_gap;
+    sec->title_page = prev.title_page;
     p->section_idx = idx;
     p->sec_has_header = p->sec_has_footer = 0;
     p->para_pending = WP_TRUE;
@@ -1344,6 +1345,16 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         sec->margin_bottom = p->doc_page[5];
         sec->columns = 0;   /* one column, as RTF's default */
         sec->col_gap = 0;
+        sec->title_page = 0;
+        return;
+    }
+    /* \titlepg: the section's first page has its own header and footer
+       (\headerf, \footerf) -- none, as RetroWP keeps it. */
+    if (strcmp(name, "titlepg") == 0) {
+        wp_section *sec;
+        rtf_open_section(p);
+        sec = wp_document_section_get(p->doc, p->section_idx);
+        sec->title_page = (u8)(!has_param || param != 0);
         return;
     }
     /* Columns (M19): \colsN and the gap between them, \colsxN. */

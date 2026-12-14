@@ -276,6 +276,10 @@ typedef struct {
        the next, the last onto a new page (paginate.c). */
     u8  columns;
     i32 col_gap;
+    /* Title page (M30, Atari Works' Title Page; RTF's \titlepg): the
+       section's first page is printed and shown without its header and
+       footer. Its page number still counts. */
+    u8  title_page;
     wp_paragraph *paras;
     u32           para_count;
     u32           para_capacity;

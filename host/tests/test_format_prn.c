@@ -203,6 +203,32 @@ void test_format_prn_pages_header_footer(void)
     wp_document_free(&doc);
 }
 
+/* A title page (M30 T30.4): the section's first page without header and
+   footer, blank lines where they would be; the second has both, its
+   number still 2. */
+void test_format_prn_title_page(void)
+{
+    wp_document doc;
+    wp_section *sec;
+    wp_span span;
+    prn_sink k;
+    u32 pages;
+
+    make_doc(&doc, "1\n2\n3\n4\n5\n", 12, 6, 0, 1);
+    sec = wp_document_section_get(&doc, 0);
+    ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"Doc|#", 5, &span) == WP_OK);
+    sec->header = span;
+    ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"- # -", 5, &span) == WP_OK);
+    sec->footer = span;
+    sec->title_page = 1;
+    print_doc(&doc, 0, &k, &pages);
+    ASSERT_EQ_U32(pages, 2);
+    assert_out(&k,
+        "\n1\n2\n3\n4\n\f"
+        "Doc        2\n5\n\n\n\n   - 2 -\n\f");
+    wp_document_free(&doc);
+}
+
 void test_format_prn_page_break_and_top_space(void)
 {
     wp_document doc;

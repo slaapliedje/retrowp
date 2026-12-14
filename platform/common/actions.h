@@ -151,6 +151,11 @@ typedef enum {
     /* M30 T30.3: Format > Outline, hollow letters (Atari Works' ^E);
        shown in the menus right after Underline. */
     WP_ACT_FORMAT_OUTLINE,
+    /* M30 T30.4: Format > Title Page, on or off for the caret's section:
+       its first page without header and footer (Atari Works' Title
+       Page). Last in Format: after Footer it would take Table's T and
+       leave Style Sheet no letter in the DOS menu bar. */
+    WP_ACT_FORMAT_TITLEPAGE,
     WP_ACT_COUNT
 } wp_action_id;
 

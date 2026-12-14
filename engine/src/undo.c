@@ -405,6 +405,7 @@ static void copy_setup(wp_section *dst, const wp_section *src)
     dst->footer = src->footer;
     dst->columns = src->columns;
     dst->col_gap = src->col_gap;
+    dst->title_page = src->title_page;
 }
 
 static void section_dirty(wp_section *sec)

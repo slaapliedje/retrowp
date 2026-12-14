@@ -44,6 +44,8 @@ typedef struct {
     wp_ps_wide wide;         /* PostScript: Japanese glyphs written */
     i32     sent_w, sent_h;  /* the paper size last sent to the printer */
     u32     page_no;         /* pages begun so far, the document through */
+    u32     sec_pages;       /* pages begun so far in this section */
+    wp_bool bare;            /* this page: a title page, no header or footer */
     u32     pending;         /* blank lines owed to spacing */
     i32     space_acc;       /* spacing in twips not yet a whole line */
 
@@ -810,6 +812,7 @@ static void set_section(prn_state *s, const wp_section *sec)
     u32 lines = twips_to(sec->page_height, s->lpi);
 
     s->sec = sec;
+    s->sec_pages = 0;
     s->cols = twips_to(text_w, s->cpi);
     if (s->cols < 1) s->cols = 1;
     if (s->cols > PRN_MAX_COLS) s->cols = PRN_MAX_COLS;
@@ -889,11 +892,13 @@ static void begin_page(prn_state *s)
 
     if (s->page_no == 0) drv_begin_doc(s);   /* with the first page: no pages, no bytes */
     s->page_no++;
+    s->sec_pages++;
+    s->bare = (wp_bool)(s->sec->title_page && s->sec_pages == 1);
     s->page_open = WP_TRUE;
     s->row = 0;
     s->pending = 0;
     drv_begin_page(s);
-    if (s->sec->header.length > 0 && s->top > 0) {
+    if (s->sec->header.length > 0 && s->top > 0 && !s->bare) {
         blank_lines(s, hrow);
         put_margin_line(s, s->sec->header);
         blank_lines(s, s->top - hrow - 1);
@@ -905,7 +910,7 @@ static void begin_page(prn_state *s)
 static void end_page(prn_state *s)
 {
     if (!s->page_open) return;
-    if (s->sec->footer.length > 0 && s->bottom > 0) {
+    if (s->sec->footer.length > 0 && s->bottom > 0 && !s->bare) {
         blank_lines(s, s->body - s->row + (s->bottom - 1) / 2u);
         put_margin_line(s, s->sec->footer);
     }

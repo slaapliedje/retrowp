@@ -211,6 +211,12 @@ static void rtf_emit_columns(rtf_writer *w, const wp_section *sec)
     rtf_write_str(w, "\\colsx"); rtf_write_i32(w, sec->col_gap > 0 ? sec->col_gap : 720);
 }
 
+/* A title page: the section's first page without header and footer. */
+static void rtf_emit_title_page(rtf_writer *w, const wp_section *sec)
+{
+    if (sec->title_page) rtf_write_str(w, "\\titlepg");
+}
+
 static void rtf_emit_header(rtf_writer *w, const wp_document *doc, const rtf_color_table *ct)
 {
     u32 i;
@@ -281,6 +287,7 @@ static void rtf_emit_header(rtf_writer *w, const wp_document *doc, const rtf_col
         rtf_write_str(w, "\\margt");  rtf_write_i32(w, sec->margin_top);
         rtf_write_str(w, "\\margb");  rtf_write_i32(w, sec->margin_bottom);
         rtf_emit_columns(w, sec);
+        rtf_emit_title_page(w, sec);
         rtf_write_str(w, "\r\n");
     }
 }
@@ -742,6 +749,7 @@ static void rtf_emit_document(rtf_writer *w, const wp_document *doc, const rtf_c
             rtf_write_str(w, "\\margtsxn"); rtf_write_i32(w, sec->margin_top);
             rtf_write_str(w, "\\margbsxn"); rtf_write_i32(w, sec->margin_bottom);
             rtf_emit_columns(w, sec);
+            rtf_emit_title_page(w, sec);
             rtf_write_str(w, "\r\n");
         }
         /* Its header and footer -- an empty one only where the section
