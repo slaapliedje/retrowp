@@ -31,7 +31,8 @@ static void font_cache_close_all(font_cache *cache)
 wp_status wp_cstyle_font_open(const wp_document *doc, const wp_char_style *cs, plat_font **out)
 {
     const wp_font_desc *fd = wp_document_font_get(doc, cs->font);
-    u16 flags = (u16)(cs->flags & (PLAT_STYLE_BOLD | PLAT_STYLE_ITALIC | PLAT_STYLE_UNDERLINE | PLAT_STYLE_STRIKE));
+    u16 flags = (u16)(cs->flags & (PLAT_STYLE_BOLD | PLAT_STYLE_ITALIC | PLAT_STYLE_UNDERLINE | PLAT_STYLE_STRIKE |
+                         PLAT_STYLE_OUTLINE));
     /* Raised or lowered text (a footnote's mark) is set two thirds the
        size, and moved off the line's baseline by wp_run_baseline_twips. */
     i32 size = (cs->flags & (WP_STYLE_SUPER | WP_STYLE_SUB)) ? (cs->size_twips * 2) / 3 : cs->size_twips;

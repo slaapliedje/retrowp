@@ -11,12 +11,13 @@
 #include "stylefile.h"
 
 #define ALL_STYLES ((u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE | \
-                          WP_STYLE_STRIKE | WP_STYLE_SUPER | WP_STYLE_SUB))
+                          WP_STYLE_STRIKE | WP_STYLE_OUTLINE | WP_STYLE_SUPER | WP_STYLE_SUB))
 #define FILE_MAX 16384u   /* a sheet: twenty macros and a few dozen styles */
 
 static const struct { char letter; u16 flag; } g_letters[] = {
     { 'b', WP_STYLE_BOLD }, { 'i', WP_STYLE_ITALIC }, { 'u', WP_STYLE_UNDERLINE },
-    { 's', WP_STYLE_STRIKE }, { '+', WP_STYLE_SUPER }, { '-', WP_STYLE_SUB }
+    { 's', WP_STYLE_STRIKE }, { 'o', WP_STYLE_OUTLINE },
+    { '+', WP_STYLE_SUPER }, { '-', WP_STYLE_SUB }
 };
 #define LETTERS ((u32)(sizeof(g_letters) / sizeof(g_letters[0])))
 
@@ -504,7 +505,7 @@ static wp_status define(wp_app_ctx *ctx)
     static const char *const onoff[] = { "Off", "On" };
     static const char *const script[] = { "Normal", "Superscript", "Subscript" };
     char name[WP_TYPE_NAME_MAX + 1], face[WP_TYPE_FACE_MAX + 1], size[8];
-    plat_form_field f[8];
+    plat_form_field f[9];
     wp_type_macro *m, old;
     wp_bool cancelled = WP_TRUE;
     u32 slot, i, k;
@@ -535,24 +536,25 @@ static wp_status define(wp_app_ctx *ctx)
     f[0].kind = PLAT_FORM_TEXT;   f[0].label = "Name";      f[0].text = name; f[0].text_cap = (u32)sizeof(name);
     f[1].kind = PLAT_FORM_TEXT;   f[1].label = "Font";      f[1].text = face; f[1].text_cap = (u32)sizeof(face);
     f[2].kind = PLAT_FORM_TEXT;   f[2].label = "Size (pt)"; f[2].text = size; f[2].text_cap = (u32)sizeof(size);
-    for (i = 0; i < 4; i++) {
-        static const char *const labels[] = { "Bold", "Italic", "Underline", "Strikeout" };
-        static const u16 flags[] = { WP_STYLE_BOLD, WP_STYLE_ITALIC, WP_STYLE_UNDERLINE, WP_STYLE_STRIKE };
+    for (i = 0; i < 5; i++) {
+        static const char *const labels[] = { "Bold", "Italic", "Underline", "Strikeout", "Outline" };
+        static const u16 flags[] = { WP_STYLE_BOLD, WP_STYLE_ITALIC, WP_STYLE_UNDERLINE, WP_STYLE_STRIKE,
+                                     WP_STYLE_OUTLINE };
         f[3 + i].kind = PLAT_FORM_CHOICE;
         f[3 + i].label = labels[i];
         f[3 + i].options = onoff;
         f[3 + i].option_count = 2;
         f[3 + i].index = (m->flags & flags[i]) ? 1u : 0u;
     }
-    f[7].kind = PLAT_FORM_CHOICE;
-    f[7].label = "Position";
-    f[7].options = script;
-    f[7].option_count = 3;
-    f[7].index = (m->flags & WP_STYLE_SUPER) ? 1u : (m->flags & WP_STYLE_SUB) ? 2u : 0u;
+    f[8].kind = PLAT_FORM_CHOICE;
+    f[8].label = "Position";
+    f[8].options = script;
+    f[8].option_count = 3;
+    f[8].index = (m->flags & WP_STYLE_SUPER) ? 1u : (m->flags & WP_STYLE_SUB) ? 2u : 0u;
 
     strcpy(title, "Type Macro ");
     strcat(title, wp_type_macro_key(slot));
-    st = plat_dialog_form(ctx->window, (const u8 *)title, (u32)strlen(title), f, 8, &cancelled);
+    st = plat_dialog_form(ctx->window, (const u8 *)title, (u32)strlen(title), f, 9, &cancelled);
     if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
 
     copy_trimmed(m->name, (u32)sizeof(m->name), (const u8 *)name, (u32)strlen(name));
@@ -563,8 +565,9 @@ static wp_status define(wp_app_ctx *ctx)
     if (f[4].index) m->flags |= WP_STYLE_ITALIC;
     if (f[5].index) m->flags |= WP_STYLE_UNDERLINE;
     if (f[6].index) m->flags |= WP_STYLE_STRIKE;
-    if (f[7].index == 1) m->flags |= WP_STYLE_SUPER;
-    if (f[7].index == 2) m->flags |= WP_STYLE_SUB;
+    if (f[7].index) m->flags |= WP_STYLE_OUTLINE;
+    if (f[8].index == 1) m->flags |= WP_STYLE_SUPER;
+    if (f[8].index == 2) m->flags |= WP_STYLE_SUB;
     if (m->name[0] == '\0') memset(m, 0, sizeof(*m));   /* no name: the slot emptied */
 
     if (wp_type_macros_save(ctx) != WP_OK) {

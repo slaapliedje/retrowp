@@ -106,7 +106,7 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'q', CTRL, WP_MSACTION_QUIT },          /* GEM convention */
         { 'g', CTRL, WP_MSACTION_INSERT_IMAGE },  /* RetroWP's own */
         { 'd', CTRL, WP_MSACTION_DICTATE },
-        { 'e', CTRL, WP_MSACTION_BEEP },          /* Outline: no such style */
+        { 'e', CTRL, WP_MSACTION_FORMAT_OUTLINE }, /* M30 T30.3 */
         { 'k', CTRL, WP_MSACTION_BEEP },          /* Copy Format: not built */
         { 'D', SCTRL, WP_MSACTION_BEEP },         /* the date: no clock yet */
         { 'z', CTRL, WP_MSACTION_BEEP },          /* not Atari Works' (the Undo key is) */

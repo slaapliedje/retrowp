@@ -308,6 +308,7 @@ static u16 rtf_emit_runs(rtf_writer *w, const wp_document *doc, const wp_paragra
     if (cs->flags & WP_STYLE_ITALIC)    rtf_write_str(w, "\\i");
     if (cs->flags & WP_STYLE_UNDERLINE) rtf_write_str(w, "\\ul");
     if (cs->flags & WP_STYLE_STRIKE)    rtf_write_str(w, "\\strike");
+    if (cs->flags & WP_STYLE_OUTLINE)   rtf_write_str(w, "\\outl");
     if (cs->flags & WP_STYLE_SUPER)     rtf_write_str(w, "\\super");
     if (cs->flags & WP_STYLE_SUB)       rtf_write_str(w, "\\sub");
     rtf_write_str(w, "\\fs"); rtf_write_i32(w, cs->size_twips / 10);
@@ -583,6 +584,7 @@ static void rtf_emit_char_props(rtf_writer *w, const wp_char_style *cs, const rt
     if (cs->flags & WP_STYLE_BOLD)      rtf_write_str(w, "\\b");
     if (cs->flags & WP_STYLE_ITALIC)    rtf_write_str(w, "\\i");
     if (cs->flags & WP_STYLE_UNDERLINE) rtf_write_str(w, "\\ul");
+    if (cs->flags & WP_STYLE_OUTLINE)   rtf_write_str(w, "\\outl");
     rtf_write_str(w, "\\fs"); rtf_write_i32(w, cs->size_twips / 10);
     color_idx = rtf_color_lookup(ct, cs->color_r, cs->color_g, cs->color_b);
     if (color_idx != 0) { rtf_write_str(w, "\\cf"); rtf_write_i32(w, (i32)color_idx); }

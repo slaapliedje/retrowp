@@ -244,6 +244,8 @@ class _Docx(object):
                 into['b' if ln == 'b' else 'i' if ln == 'i' else 'strike'] = v
             elif ln == 'dstrike':
                 into['strike'] = _on(c)
+            elif ln == 'outline':
+                into['outl'] = _on(c)
             elif ln == 'u':
                 v = _attr(c, 'val')
                 into['ul'] = v is not None and v != 'none'
@@ -497,7 +499,7 @@ class _Docx(object):
         r = self.new_run()
         for k, v in props.items():
             if not k.startswith('_') and k in r:
-                r[k] = bool(v) if k in ('b', 'i', 'ul', 'strike', 'super', 'sub') else v
+                r[k] = bool(v) if k in ('b', 'i', 'ul', 'strike', 'outl', 'super', 'sub') else v
         if r.get('font'):
             r['family'] = self.family_guess(r['font'])
         r['text'] = text
@@ -656,7 +658,7 @@ class _Docx(object):
     def _tab_run(self, para):
         r = self.new_run()
         r.update({k: v for k, v in para['_base_run'].items() if k in r and not k.startswith('_')})
-        r['b'] = r['i'] = r['ul'] = r['strike'] = r['super'] = r['sub'] = False
+        r['b'] = r['i'] = r['ul'] = r['strike'] = r['outl'] = r['super'] = r['sub'] = False
         if r.get('font'):
             r['family'] = self.family_guess(r['font'])
         r['text'] = '\t'

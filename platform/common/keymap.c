@@ -371,7 +371,7 @@ static wp_keymap_outcome feed_key_wp5(wp_app_ctx *ctx, wp_key_event ev)
 static void set_plain(wp_app_ctx *ctx)
 {
     const u16 all = (u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE |
-                          WP_STYLE_STRIKE | WP_STYLE_SUPER | WP_STYLE_SUB);
+                          WP_STYLE_STRIKE | WP_STYLE_OUTLINE | WP_STYLE_SUPER | WP_STYLE_SUB);
     wp_selection sel;
 
     if (ctx->doc != NULL && ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
@@ -397,6 +397,7 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_FORMAT_BOLD,      WP_ACT_FORMAT_BOLD },
     { WP_MSACTION_FORMAT_ITALIC,    WP_ACT_FORMAT_ITALIC },
     { WP_MSACTION_FORMAT_UNDERLINE, WP_ACT_FORMAT_UNDERLINE },
+    { WP_MSACTION_FORMAT_OUTLINE,   WP_ACT_FORMAT_OUTLINE },
     { WP_MSACTION_PRINT,            WP_ACT_FILE_PRINT },
     { WP_MSACTION_NEW,              WP_ACT_FILE_NEW },
     { WP_MSACTION_SAVE_AS,          WP_ACT_FILE_SAVE_AS },

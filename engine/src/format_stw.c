@@ -200,6 +200,7 @@ static wp_status stw_style(stw_ctx *c, wp_cstyle *out)
     cs.flags = 0;
     if (c->effects & 1u) cs.flags |= WP_STYLE_BOLD;
     if (c->effects & 8u) cs.flags |= WP_STYLE_UNDERLINE;
+    if (c->effects & 16u) cs.flags |= WP_STYLE_OUTLINE;   /* VDI's outlined bit */
     if (c->size >= 4 && c->size <= 144) cs.size_twips = (i32)c->size * 20;
     nm = font_name(c->m, c->font_id, &n);
     if (nm != NULL && n > 0) {

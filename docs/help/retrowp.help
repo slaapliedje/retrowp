@@ -175,7 +175,7 @@ The Atari's keys are Atari Works'. ^ is Control.
   ^X cut        ^C copy       ^V paste    ^A select all
   Undo key      undo          Help key    this manual
   ^F find       ^R replace    ^J spelling Shift^J thesaurus
-  ^B bold       ^I italic     ^U underline
+  ^B bold       ^I italic     ^U underline  ^E outline
   ^L normal (no bold, italic or underline)  ^H font
   ^T swap the two letters before the caret
   ^M merge the selected paragraphs into one
@@ -226,8 +226,10 @@ available choices.
   Ctrl+]   choose a font size
   Ctrl+L   choose left / center / right alignment
 
-The Format menu also lists Bold, Italic, Underline, Size, and
-Alignment directly.
+The Format menu also lists Bold, Italic, Underline, Outline,
+Size, and Alignment directly. Outline draws hollow letters; a
+DOS or Unix text screen shows them plain, but they print and
+save outlined.
 
 The ruler bar across the top of the window does the same with
 the mouse. Its buttons, left to right:

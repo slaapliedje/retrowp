@@ -129,7 +129,8 @@ wp_status wp_dev_draw_text(plat_gc *gc, i32 x, i32 y, i32 height, i32 size_twips
     plat_font_metrics fm;
     i32 asc, desc, a = (i32)(angle % 3600u);
     wp_bool paper;
-    u16 flags = (u16)((style & (PLAT_STYLE_BOLD | PLAT_STYLE_ITALIC | PLAT_STYLE_UNDERLINE)) |
+    u16 flags = (u16)((style & (PLAT_STYLE_BOLD | PLAT_STYLE_ITALIC | PLAT_STYLE_UNDERLINE |
+                                PLAT_STYLE_OUTLINE)) |
                       ((u16)(family & 7u) << PLAT_FAMILY_SHIFT));
 
     if (OURS(gc)) {

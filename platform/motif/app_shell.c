@@ -914,6 +914,8 @@ static const char *menu_hint(wp_action_id id)
         case WP_KEYMAP_FINALWRITER: return "";
         default:                    return "Ctrl+Q";
         }
+    case WP_ACT_FORMAT_OUTLINE:
+        return k == WP_KEYMAP_ATARIWORKS ? "Ctrl+E" : "";
     case WP_ACT_FILE_PRINT:
         if (k == WP_KEYMAP_FINALWRITER) return "";
         return (k == WP_KEYMAP_MSWORD || k == WP_KEYMAP_ATARIWORKS) ? "Ctrl+P" : "Shift+F7";

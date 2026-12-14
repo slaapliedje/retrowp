@@ -19,6 +19,7 @@ void test_platform_style_bits_match_document_model(void)
     ASSERT_EQ_U32(PLAT_STYLE_ITALIC,    (unsigned)WP_STYLE_ITALIC);
     ASSERT_EQ_U32(PLAT_STYLE_UNDERLINE, (unsigned)WP_STYLE_UNDERLINE);
     ASSERT_EQ_U32(PLAT_STYLE_STRIKE,    (unsigned)WP_STYLE_STRIKE);
+    ASSERT_EQ_U32(PLAT_STYLE_OUTLINE,   (unsigned)WP_STYLE_OUTLINE);
 }
 
 /* The seam's four bits must not collide with the two document-only ones.
@@ -27,7 +28,7 @@ void test_platform_style_bits_match_document_model(void)
 void test_platform_style_bits_do_not_collide_with_document_only_bits(void)
 {
     unsigned seam = PLAT_STYLE_BOLD | PLAT_STYLE_ITALIC |
-                    PLAT_STYLE_UNDERLINE | PLAT_STYLE_STRIKE;
+                    PLAT_STYLE_UNDERLINE | PLAT_STYLE_STRIKE | PLAT_STYLE_OUTLINE;
     unsigned doc_only = (unsigned)WP_STYLE_SUPER | (unsigned)WP_STYLE_SUB;
 
     ASSERT_EQ_U32(seam & doc_only, 0u);

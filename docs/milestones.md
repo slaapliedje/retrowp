@@ -4206,12 +4206,27 @@ What the guide does by hand, which RetroWP should do itself:
       open): DOS now reads Help from RETROWP.HLP beside the program, 30 KB
       the EXE no longer carries (docs/dos-platform.md), and M31 plans
       overlays.
-- [ ] T30.3 Outline text.
+- [x] T30.3 Outline text.
       AC: WP_STYLE_OUTLINE; Control+E in the Atari Works keymap, a menu
       item everywhere; drawn on every machine (GDOS's outline effect on the
       ST, QuickDraw's outline style on the Mac, retroplat's own where the
       machine has none), printed (PostScript and PDF stroked text), and kept
       by RTF (\outl), ODT and DOCX.
+      Done 2026-12-13. WP_STYLE_OUTLINE and PLAT_STYLE_OUTLINE are bit 6
+      in both. Drawn by GEM's outlined effect on the ST (screen and
+      GDOS), QuickDraw's outline on the Mac, and, where the machine has
+      none (Amiga, X11), as the letters in the ink a pixel each way with
+      the paper over the middle, a pixel apart (measured that way too).
+      DOS and Unix text screens can't show it: the text looks plain
+      there and keeps the style. Printed as stroked glyph outlines in
+      PostScript (OT) and PDF (text render mode 1); a dot-matrix printer
+      (format_prn) prints it plain. RTF \outl both ways (RetroWP and the
+      gateway), ODT style:text-outline, DOCX w:outline, Atari Works
+      .STW effects bit 16. Style sheets and type macros spell it 'o';
+      the type-macro form gained an Outline field. Format > Outline sits
+      after Underline in every menu (wp_action_menu_order; on the ST the
+      row is linked in there). Four host tests (test_outline.c).
+
 - [ ] T30.4 Title page.
       AC: a section option leaving its first page without header and
       footer (Format > Title Page); RTF \titlepg both ways.

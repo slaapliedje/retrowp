@@ -225,7 +225,8 @@ void test_typemacro_define_writes_the_file(void)
     window_host_form_edit(1, "Dutch 801 Roman", -1);
     window_host_form_edit(2, "12", -1);
     window_host_form_edit(4, NULL, 1);          /* italic */
-    window_host_form_edit(7, NULL, 2);          /* subscript */
+    window_host_form_edit(7, NULL, 1);          /* outline */
+    window_host_form_edit(8, NULL, 2);          /* subscript */
     ASSERT_TRUE(wp_type_macros_dialog(&ctx) == WP_OK);
     ASSERT_EQ_STR("Type Macro F3", window_host_last_title());
 
@@ -233,12 +234,12 @@ void test_typemacro_define_writes_the_file(void)
     ASSERT_TRUE(fp != NULL);
     if (fp != NULL) { n = (u32)fread(text, 1, sizeof(text) - 1, fp); fclose(fp); }
     text[n] = '\0';
-    ASSERT_TRUE(strstr(text, "macro3=Body Text|Dutch 801 Roman|12|i-\n") != NULL);
+    ASSERT_TRUE(strstr(text, "macro3=Body Text|Dutch 801 Roman|12|io-\n") != NULL);
 
     /* Now the list offers it first: choosing it applies it (to typing). */
     window_host_next_choice(0);
     ASSERT_TRUE(wp_type_macros_dialog(&ctx) == WP_OK);
-    ASSERT_EQ_U32(WP_STYLE_ITALIC | WP_STYLE_SUB, ctx.style_flags);
+    ASSERT_EQ_U32(WP_STYLE_ITALIC | WP_STYLE_OUTLINE | WP_STYLE_SUB, ctx.style_flags);
     teardown(&doc, &journal, &ctx);
 }
 

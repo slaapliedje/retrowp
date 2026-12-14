@@ -332,6 +332,14 @@ static wp_status act_format_underline(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+static wp_status act_format_outline(wp_app_ctx *ctx)
+{
+    if (style_selection(ctx, WP_STYLE_OUTLINE)) return WP_OK;
+    ctx->style_flags ^= WP_STYLE_OUTLINE;
+    wp_action_arm_input_style(ctx);
+    return WP_OK;
+}
+
 /* A size or a face over the selection, as one undoable step; WP_FALSE
    when nothing is selected. */
 static wp_bool restyle_selection(wp_app_ctx *ctx, i32 size_twips, wp_bool set_font, wp_font font)
@@ -2880,7 +2888,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_KEYBOARD,     WP_MENU_TOOLS,  "Keyboard...",     0,      0,    act_tools_keyboard, NULL },
     { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL },
     { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
-    { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL }
+    { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL },
+    { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -2917,8 +2926,10 @@ const wp_action *wp_action_menu_order(u32 i)
     if (!built) {
         u32 a, n = 0;
         for (a = 0; a < (u32)WP_ACT_COUNT; a++) {
-            if (a == (u32)WP_ACT_FILE_SAVE_TO_PI || a == (u32)WP_ACT_FILE_OPEN_FROM_PI) continue;
+            if (a == (u32)WP_ACT_FILE_SAVE_TO_PI || a == (u32)WP_ACT_FILE_OPEN_FROM_PI ||
+                a == (u32)WP_ACT_FORMAT_OUTLINE) continue;
             order[n++] = (u8)a;
+            if (a == (u32)WP_ACT_FORMAT_UNDERLINE) order[n++] = (u8)WP_ACT_FORMAT_OUTLINE;
             if (a == (u32)WP_ACT_FILE_OPEN) order[n++] = (u8)WP_ACT_FILE_OPEN_FROM_PI;
             if (a == (u32)WP_ACT_FILE_SAVE_AS) order[n++] = (u8)WP_ACT_FILE_SAVE_TO_PI;
         }

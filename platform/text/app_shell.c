@@ -848,6 +848,8 @@ static const char *tx_menu_hint(wp_action_id id)
 
     switch (id) {
     case WP_ACT_FILE_QUIT:            return quit_key_hint();
+    case WP_ACT_FORMAT_OUTLINE:
+        return (wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_ATARIWORKS ? "Ctrl+E" : "";
     case WP_ACT_FILE_PRINT:
         if ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_FINALWRITER) return "";
         return ((wp_keymap_id)g_ctx.keymap_id == WP_KEYMAP_MSWORD ||

@@ -131,7 +131,7 @@ def _new_run():
     # generic family word without the 'f' ('roman', 'swiss', 'modern',
     # 'script', 'decor'), None for unknown -- what a PDF picks its
     # built-in face by and an ODT declares as the generic family.
-    return {'b': False, 'i': False, 'ul': False, 'strike': False, 'super': False, 'sub': False,
+    return {'b': False, 'i': False, 'ul': False, 'strike': False, 'outl': False, 'super': False, 'sub': False,
             'size_twips': 240, 'color': None, 'font': None, 'family': None, 'text': ''}
 
 
@@ -231,6 +231,8 @@ def odt_bytes_to_paragraphs(odt_bytes):
                     tls = tp.get(_q('style', 'text-line-through-style'))
                     if tls and tls != 'none':
                         d['strike'] = True
+                    if tp.get(_q('style', 'text-outline')) == 'true':
+                        d['outl'] = True
                     pos = tp.get(_q('style', 'text-position'))
                     if pos:
                         if pos.startswith('super'):
@@ -562,6 +564,8 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
                                  'style:text-underline-color="font-color"')
             if r.get('strike'):
                 tp_attrs.append('style:text-line-through-style="solid"')
+            if r.get('outl'):
+                tp_attrs.append('style:text-outline="true"')
             if r.get('super'):
                 tp_attrs.append('style:text-position="super 58%"')
             elif r.get('sub'):
@@ -765,6 +769,8 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
                 parts.append('\\ul')
             if r.get('strike'):
                 parts.append('\\strike')
+            if r.get('outl'):
+                parts.append('\\outl')
             if r.get('super'):
                 parts.append('\\super')
             if r.get('sub'):
@@ -1002,6 +1008,8 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             cur_run['ul'] = False
         elif word == 'strike':
             cur_run['strike'] = True
+        elif word == 'outl':
+            cur_run['outl'] = True
         elif word == 'super':
             cur_run['super'] = True
         elif word == 'sub':
@@ -1857,13 +1865,16 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
                         cur_color = color
                     # The Japanese face has one weight: bold is filled and
                     # stroked.
+                    # Outline text is stroked and not filled (Tr 1).
                     heavy = run.get('cjk') and run.get('b')
-                    if heavy:
-                        cur_ops.append('2 Tr %.2f w %.3f %.3f %.3f RG' % (
-                            size_pt * 0.03, color[0] / 255.0, color[1] / 255.0, color[2] / 255.0))
+                    outl = run.get('outl')
+                    if heavy or outl:
+                        cur_ops.append('%d Tr %.2f w %.3f %.3f %.3f RG' % (
+                            1 if outl else 2, size_pt * (0.04 if outl else 0.03),
+                            color[0] / 255.0, color[1] / 255.0, color[2] / 255.0))
                     cur_ops.append(_pdf_show(_pdf_run_slot(run), text, size_pt,
                                              extra_per_space if is_space else 0.0, used_chars))
-                    if heavy:
+                    if heavy or outl:
                         cur_ops.append('0 Tr')
 
                     w = _pdf_text_width_pt(text, widths, size_pt)

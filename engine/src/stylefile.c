@@ -7,7 +7,8 @@
 
 static const struct { char letter; u16 flag; } g_letters[] = {
     { 'b', WP_STYLE_BOLD }, { 'i', WP_STYLE_ITALIC }, { 'u', WP_STYLE_UNDERLINE },
-    { 's', WP_STYLE_STRIKE }, { '+', WP_STYLE_SUPER }, { '-', WP_STYLE_SUB }
+    { 's', WP_STYLE_STRIKE }, { 'o', WP_STYLE_OUTLINE },
+    { '+', WP_STYLE_SUPER }, { '-', WP_STYLE_SUB }
 };
 #define LETTERS ((u32)(sizeof(g_letters) / sizeof(g_letters[0])))
 

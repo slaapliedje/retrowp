@@ -29,6 +29,10 @@ void test_fake_monospace_metrics(void);
 
 /* platform_style.c */
 void test_platform_style_bits_match_document_model(void);
+void test_outline_rtf_round_trip(void);
+void test_outline_style_sheet_letter(void);
+void test_outline_control_e_in_atari_works(void);
+void test_outline_menu_follows_underline(void);
 void test_platform_style_bits_do_not_collide_with_document_only_bits(void);
 
 /* menucheck.c */
@@ -1024,6 +1028,10 @@ static const test_case g_cases[] = {
     { "fake_monospace_metrics", test_fake_monospace_metrics },
     { "platform_style_bits_match_document_model", test_platform_style_bits_match_document_model },
     { "platform_style_bits_do_not_collide_with_document_only_bits", test_platform_style_bits_do_not_collide_with_document_only_bits },
+    { "outline_rtf_round_trip", test_outline_rtf_round_trip },
+    { "outline_style_sheet_letter", test_outline_style_sheet_letter },
+    { "outline_control_e_in_atari_works", test_outline_control_e_in_atari_works },
+    { "outline_menu_follows_underline", test_outline_menu_follows_underline },
 
     { "menucheck_accel_letter_maps_only_ctrl_letters", test_menucheck_accel_letter_maps_only_ctrl_letters },
     { "menucheck_accel_letter_0x0c_is_ctrl_l", test_menucheck_accel_letter_0x0c_is_ctrl_l },

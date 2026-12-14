@@ -253,7 +253,9 @@
 /* Format > Type Macros... (M30 T30.1), appended last in the Format chain. */
 #define WP_MENU_OBJ_FORMAT_TYPEMACROS       65
 #define WP_MENU_OBJ_FORMAT_STYLESHEET       66
-#define WP_MENU_OBJ_COUNT        67
+/* Format > Outline (M30 T30.3), appended to the array, linked in after Underline. */
+#define WP_MENU_OBJ_FORMAT_OUTLINE          67
+#define WP_MENU_OBJ_COUNT        68
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

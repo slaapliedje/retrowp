@@ -1477,6 +1477,12 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         else st->char_flags = (u16)(st->char_flags & ~WP_STYLE_STRIKE);
         return;
     }
+    if (strcmp(name, "outl") == 0) {
+        rtf_flush_run(p);
+        if (!has_param || param) st->char_flags = (u16)(st->char_flags | WP_STYLE_OUTLINE);
+        else st->char_flags = (u16)(st->char_flags & ~WP_STYLE_OUTLINE);
+        return;
+    }
     if (strcmp(name, "super") == 0) {
         rtf_flush_run(p);
         st->char_flags = (u16)((st->char_flags & ~WP_STYLE_SUB) | WP_STYLE_SUPER);

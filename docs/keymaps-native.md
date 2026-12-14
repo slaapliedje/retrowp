@@ -56,7 +56,8 @@ From the manual:
   3-8). ^C also cancels printing, Find and Replace in progress.
 - **Search:** ^F Find, ^R Replace, ^J Spelling, Shift^J Thesaurus (3-9 to 3-28).
 - **Style:** ^H Fonts, ^L Normal, ^B Bold, ^I Italic, ^U Underline, ^E
-  Outline (3-12, 3-13). Superscript and subscript have no keys.
+  Outline (3-12, 3-13). Superscript and subscript have no keys. RetroWP: ^E
+  is Format > Outline (M30 T30.3), in the Format menu on every keymap.
 - **Format:** ^K Copy Format (3-24). Alignment and line spacing have no keys.
 - **Keyboard only:** ^T swap the two characters before the cursor, ^M merge the
   selected paragraphs, Shift^C capitalise, Shift^U upper case, Shift^L lower case,

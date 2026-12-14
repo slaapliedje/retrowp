@@ -101,6 +101,8 @@ def _run_xml(run, text):
         props.append('<w:i/><w:iCs/>')
     if run.get('strike'):
         props.append('<w:strike/>')
+    if run.get('outl'):
+        props.append('<w:outline/>')
     if run.get('color'):
         props.append('<w:color w:val="%02X%02X%02X"/>' % tuple(run['color']))
     half = int(round(run.get('size_twips', 240) / 10.0))

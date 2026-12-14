@@ -148,6 +148,9 @@ typedef enum {
        macros (typemacro.h): apply one, or define one. */
     WP_ACT_FORMAT_TYPEMACROS,
     WP_ACT_FORMAT_STYLESHEET,
+    /* M30 T30.3: Format > Outline, hollow letters (Atari Works' ^E);
+       shown in the menus right after Underline. */
+    WP_ACT_FORMAT_OUTLINE,
     WP_ACT_COUNT
 } wp_action_id;
 

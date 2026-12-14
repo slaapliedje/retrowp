@@ -107,6 +107,11 @@ static const char *const g_prolog[] = {
     " gsave x y translate 1 -1 scale fn findfont fs scalefont setfont"
     " s stringwidth pop dup 0 gt { w exch div } { pop 1 } ifelse 1 scale"
     " 0 0 moveto s show grestore end } bind def\n",
+    /* The same, OT: hollow letters, the glyphs' outlines stroked */
+    "/OT { 6 dict begin /fn exch def /fs exch def /s exch def /w exch def /y exch def /x exch def"
+    " gsave x y translate 1 -1 scale fn findfont fs scalefont setfont"
+    " s stringwidth pop dup 0 gt { w exch div } { pop 1 } ifelse 1 scale"
+    " 0 0 moveto s false charpath fs 25 div setlinewidth stroke grestore end } bind def\n",
     /* x y angle ha va (s) size /Face DT: a drawing's text, turned
        angle degrees about x y, ha 0/0.5/1 of its width to the left of
        x, its baseline va of its size below y */
@@ -390,7 +395,7 @@ static void ps_text(void *user, const wp_document *doc, const wp_char_style *cs,
         put(o, " ", 1);
         putn(o, size);
         put_face(o, face);
-        puts_(o, "T\n");
+        puts_(o, (cs != NULL && (cs->flags & WP_STYLE_OUTLINE)) ? "OT\n" : "T\n");
     }
     if (cs != NULL && (cs->flags & WP_STYLE_UNDERLINE)) {   /* a rule just under the baseline */
         i32 t = size / 16 > 1 ? size / 16 : 1;

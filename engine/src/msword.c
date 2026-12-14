@@ -656,13 +656,13 @@ static const wp_ml_binding ml_atariworks[] = {
     OP('r', CTRL, WP_MLOP_REPLACE),
     ACT('j', WP_MSACTION_SPELL),
     SACT('j', WP_MSACTION_THESAURUS),
-    /* Style (3-12, 3-13): Fonts, Normal, Bold, Italic, Underline. Outline
-       (^E) has no RetroWP style to turn on. */
+    /* Style (3-12, 3-13): Fonts, Normal, Bold, Italic, Underline, Outline. */
     ACT('h', WP_MSACTION_FONT),
     ACT('l', WP_MSACTION_PLAIN),
     ACT('b', WP_MSACTION_FORMAT_BOLD),
     ACT('i', WP_MSACTION_FORMAT_ITALIC),
     ACT('u', WP_MSACTION_FORMAT_UNDERLINE),
+    ACT('e', WP_MSACTION_FORMAT_OUTLINE),
     /* Keyboard only (3-4, 3-26). */
     OP('t', CTRL, WP_MLOP_TRANSPOSE),
     OP('m', CTRL, WP_MLOP_MERGE_PARAS),

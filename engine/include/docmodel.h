@@ -14,7 +14,7 @@ typedef u16 wp_cstyle; /* index into wp_document.cstyles; 0 = none/invalid */
 typedef u16 wp_pstyle; /* index into wp_document.pstyles; 0 = none/invalid */
 typedef u16 wp_image;  /* index into wp_document.images; 0 = none/invalid */
 
-/* The low four bits are deliberately the SAME VALUES as platform.h's
+/* The low four bits, and OUTLINE, are deliberately the SAME VALUES as platform.h's
    PLAT_STYLE_* , which is what plat_font_open() takes; SUPER and SUB have
    no PLAT_ equivalent because they are a document concern that never
    reaches the font-selection seam. Restated here rather than included from
@@ -26,7 +26,8 @@ typedef enum {
     WP_STYLE_UNDERLINE = 1 << 2,
     WP_STYLE_STRIKE    = 1 << 3,
     WP_STYLE_SUPER     = 1 << 4,
-    WP_STYLE_SUB       = 1 << 5
+    WP_STYLE_SUB       = 1 << 5,
+    WP_STYLE_OUTLINE   = 1 << 6   /* hollow letters: Atari Works' Outline, RTF's \outl */
 } wp_style_flags;
 
 typedef u16 wp_font;   /* index into wp_document.fonts; 0 = the target's own default */

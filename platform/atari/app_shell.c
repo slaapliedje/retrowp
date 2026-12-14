@@ -184,15 +184,15 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_TOOLS_CHAT,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 2, 18, 1 },
     { WP_MENU_OBJ_TOOLS_INSERTFIELD,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 3, 18, 1 },
-    { WP_MENU_OBJ_HELP_BOX,      WP_MENU_OBJ_FORMAT_BOLD, WP_MENU_OBJ_FORMAT_STYLESHEET, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 25, 0, 18, 13 },
+    { WP_MENU_OBJ_HELP_BOX,      WP_MENU_OBJ_FORMAT_BOLD, WP_MENU_OBJ_FORMAT_STYLESHEET, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 25, 0, 18, 14 },
     { WP_MENU_OBJ_FORMAT_ITALIC, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 0, 18, 1 },
     { WP_MENU_OBJ_FORMAT_UNDERLINE, -1,                   -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_SIZE_UP, -1,                     -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 2, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_SIZE_DOWN, -1,                   -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 3, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_ALIGN_LEFT, -1,                  -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 4, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_ALIGN_CENTER, -1,                -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 5, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_ALIGN_RIGHT, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 6, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_STYLE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 7, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_OUTLINE, -1,                     -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 2, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_SIZE_DOWN, -1,                   -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 4, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_ALIGN_LEFT, -1,                  -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 5, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_ALIGN_CENTER, -1,                -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 6, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_ALIGN_RIGHT, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 7, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_STYLE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 8, 18, 1 },
     /* Help's dropdown box and items. The TITLE is NOT here -- it sits up
        with the other titles at array index 8, and it has to: see
        WP_MENU_OBJ_HELP_TITLE's own comment for the index arithmetic the
@@ -235,8 +235,8 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     /* Format > Style... and Format > Define Style... (M19), appended:
        after Align Right in the Format chain (y 8 and 9; the box to ten
        rows, eighteen columns). OF_LASTOB lives on the last. */
-    { WP_MENU_OBJ_FORMAT_DEFINESTYLE, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  8, 18, 1 },
-    { WP_MENU_OBJ_FORMAT_COLUMNS, -1,                     -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  9, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_DEFINESTYLE, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  9, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_COLUMNS, -1,                     -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  10, 18, 1 },
     /* Tools > Insert Footnote (M19), appended: last in the Tools chain,
        after Insert Field (y 5; the box to six rows). OF_LASTOB here. */
     { WP_MENU_OBJ_TOOLS_ENVELOPE, -1,                     -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 18, 1 },
@@ -248,7 +248,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_VIEW_BOX,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 12, 1 },
     /* Format > Columns... (M19), appended: after Define Style (y 10; the
        box to eleven rows). Type Macros... (M30) follows it now. */
-    { WP_MENU_OBJ_FORMAT_TYPEMACROS, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 10, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_TYPEMACROS, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 11, 18, 1 },
     /* Tools > Envelope... (M19), appended: after Insert Footnote (y 6;
        the box to seven rows). OF_LASTOB here. */
     { WP_MENU_OBJ_TOOLS_KEYBOARD,   -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  6, 18, 1 },
@@ -266,10 +266,14 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        in the Tools chain (y 7; the box to eight rows). OF_LASTOB here. */
     { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  7, 18, 1 },
     /* Format > Type Macros... (M30 T30.1), appended: after Columns (y 11). */
-    { WP_MENU_OBJ_FORMAT_STYLESHEET, -1,                  -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 11, 18, 1 },
+    { WP_MENU_OBJ_FORMAT_STYLESHEET, -1,                  -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 12, 18, 1 },
     /* Format > Style Sheet... (M30 T30.2), appended: after Type Macros,
        last in the Format chain (y 12; the box to thirteen rows). OF_LASTOB here. */
-    { WP_MENU_OBJ_FORMAT_BOX,    -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0, 12, 18, 1 }
+    { WP_MENU_OBJ_FORMAT_BOX,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 13, 18, 1 },
+    /* Format > Outline (M30 T30.3), appended to the array but linked in
+       after Underline (y 3; the rows below it down one, the box to
+       fourteen rows). OF_LASTOB here. */
+    { WP_MENU_OBJ_FORMAT_SIZE_UP, -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0, 3, 18, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -319,6 +323,7 @@ static WP_AES_NEAR char g_text_format[] = " Format ";
 static WP_AES_NEAR char g_text_bold[] = "  Bold";
 static WP_AES_NEAR char g_text_italic[] = "  Italic";
 static WP_AES_NEAR char g_text_underline[] = "  Underline";
+static WP_AES_NEAR char g_text_outline[] = "  Outline";
 static WP_AES_NEAR char g_text_size_up[] = "  Size +";
 static WP_AES_NEAR char g_text_size_down[] = "  Size -";
 static WP_AES_NEAR char g_text_align_left[] = "  Align Left";
@@ -516,6 +521,7 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_BOLD],  g_text_bold);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_ITALIC],  g_text_italic);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_UNDERLINE],  g_text_underline);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_OUTLINE],  g_text_outline);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_UP],  g_text_size_up);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_DOWN],  g_text_size_down);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_ALIGN_LEFT],  g_text_align_left);
@@ -677,7 +683,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              7   /* Desk File Edit View Tools Format Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  42   /* About + 10 File + 4 Edit + 3 View + 8 Tools + 13 Format + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  43   /* About + 10 File + 4 Edit + 3 View + 8 Tools + 14 Format + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this
@@ -1025,7 +1031,9 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_BOLD], g_text_bold)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_ITALIC].ob_next != WP_MENU_OBJ_FORMAT_UNDERLINE) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_ITALIC], g_text_italic)) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_UNDERLINE].ob_next != WP_MENU_OBJ_FORMAT_SIZE_UP) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_UNDERLINE].ob_next != WP_MENU_OBJ_FORMAT_OUTLINE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_OUTLINE].ob_next != WP_MENU_OBJ_FORMAT_SIZE_UP) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_OUTLINE], g_text_outline)) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_UNDERLINE], g_text_underline)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_UP].ob_next != WP_MENU_OBJ_FORMAT_SIZE_DOWN) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_UP], g_text_size_up)) TREE_FAIL();
@@ -1098,8 +1106,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Keyboard (then Greek Keyboard) was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Type Macros was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_TYPEMACROS].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Style Sheet was appended */
-    if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_STYLESHEET].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_FORMAT_STYLESHEET != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_STYLESHEET].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Outline was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_OUTLINE].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_FORMAT_OUTLINE != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_OUTLINE].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_STYLESHEET].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_KEYBOARD].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_TYPEMACROS].ob_type != G_STRING) TREE_FAIL();
@@ -5588,6 +5598,10 @@ static void sync_format_check(wp_action_id id)
         menu_icheck(wp_menu_tree, WP_MENU_OBJ_FORMAT_UNDERLINE,
                     (g_ctx.style_flags & WP_STYLE_UNDERLINE) ? CHECK : UNCHECK);
         break;
+    case WP_ACT_FORMAT_OUTLINE:
+        menu_icheck(wp_menu_tree, WP_MENU_OBJ_FORMAT_OUTLINE,
+                    (g_ctx.style_flags & WP_STYLE_OUTLINE) ? CHECK : UNCHECK);
+        break;
     default:
         break;
     }
@@ -5937,6 +5951,7 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_FORMAT_BOLD,        WP_ACT_FORMAT_BOLD },
     { WP_MENU_OBJ_FORMAT_ITALIC,      WP_ACT_FORMAT_ITALIC },
     { WP_MENU_OBJ_FORMAT_UNDERLINE,   WP_ACT_FORMAT_UNDERLINE },
+    { WP_MENU_OBJ_FORMAT_OUTLINE,     WP_ACT_FORMAT_OUTLINE },
     { WP_MENU_OBJ_HELP_CONTENTS,      WP_ACT_HELP_CONTENTS },
     { WP_MENU_OBJ_HELP_KEYS,          WP_ACT_HELP_KEYS },
     { WP_MENU_OBJ_HELP_FORMAT,        WP_ACT_HELP_FORMAT }
