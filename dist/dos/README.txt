@@ -7,7 +7,8 @@ No ROM/BIOS image needed -- runs under any DOS emulator or real DOS.
 Quickest way to try it, with DOSBox (https://www.dosbox.com/ or
 DOSBox Staging):
 
-  1. Put RETROWP.EXE in an empty folder, e.g. ~/dos_disk/
+  1. Put RETROWP.EXE and RETROWP.HLP (the manual) in an empty folder,
+     e.g. ~/dos_disk/
   2. dosbox
   3. At the DOSBox prompt:
        mount C ~/dos_disk

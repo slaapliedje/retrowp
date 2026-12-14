@@ -32,7 +32,9 @@
 #include "statusline.h"
 #include "help_doc.h"
 #include "help_view.h"
+#ifndef TEXT_SYS_HELP_FILE
 #include "help_retrowp.h"
+#endif
 #include "endian.h"
 
 
@@ -1680,13 +1682,67 @@ static wp_bool tx_menu_run(void)
    for the whole session it was ~40 KB of a 640 KB machine's heap, and on
    one with 527 KB free that was the difference between the document
    showing and a blank page (T20.9). */
+#ifdef TEXT_SYS_HELP_FILE
+/* The manual's text, read from TEXT_SYS_HELP_FILE; the parsed document
+   points into it, so it lives as long as that does. */
+static u8 *g_help_src = NULL;
+
+static wp_status help_source(const u8 **src, u32 *len)
+{
+    plat_file *f;
+    u32 size = 0, got = 0;
+    wp_status st;
+
+    if (plat_file_open(TEXT_SYS_HELP_FILE, PLAT_FILE_READ, &f) != WP_OK) return WP_ERR;
+    if (plat_file_size(f, &size) != WP_OK || size == 0 || (g_help_src = (u8 *)mem_alloc(size)) == NULL) {
+        plat_file_close(f);
+        return size == 0 ? WP_ERR : WP_NOMEM;
+    }
+    st = plat_file_read(f, g_help_src, size, &got);
+    plat_file_close(f);
+    if (st != WP_OK) {
+        mem_free(g_help_src);
+        g_help_src = NULL;
+        return WP_ERR;
+    }
+    *src = g_help_src;
+    *len = got;
+    return WP_OK;
+}
+
+static void help_source_free(void)
+{
+    if (g_help_src != NULL) mem_free(g_help_src);
+    g_help_src = NULL;
+}
+#else
+static wp_status help_source(const u8 **src, u32 *len)
+{
+    *src = g_help_source_retrowp;
+    *len = (u32)g_help_source_retrowp_len;
+    return WP_OK;
+}
+
+static void help_source_free(void) {}
+#endif
+
 static wp_bool help_doc_ensure(void)
 {
+    const u8 *src = NULL;
+    u32 len = 0;
+    wp_status st;
+
     if (g_help_doc_loaded) return WP_TRUE;
-    g_help_doc_loaded = (wp_bool)(wp_help_doc_parse(g_help_source_retrowp,
-                                                     (u32)g_help_source_retrowp_len,
-                                                     &g_help_doc) == WP_OK);
-    if (!g_help_doc_loaded) tx_show_message("Not enough memory to open Help.");
+    st = help_source(&src, &len);
+    if (st == WP_OK) st = wp_help_doc_parse(src, len, &g_help_doc);
+    g_help_doc_loaded = (wp_bool)(st == WP_OK);
+    if (!g_help_doc_loaded) {
+        help_source_free();
+#ifdef TEXT_SYS_HELP_FILE
+        if (st == WP_ERR) { tx_show_message("Help is in RETROWP.HLP, which isn't beside RETROWP.EXE."); return WP_FALSE; }
+#endif
+        tx_show_message("Not enough memory to open Help.");
+    }
     return g_help_doc_loaded;
 }
 
@@ -1694,6 +1750,7 @@ static void help_doc_release(void)
 {
     if (!g_help_doc_loaded) return;
     wp_help_doc_free(&g_help_doc);
+    help_source_free();
     g_help_doc_loaded = WP_FALSE;
 }
 
@@ -2622,15 +2679,23 @@ wp_bool wp_dos_help_selfcheck(void)
     static const char sample[] =
         "RetroWP wraps this sentence across more than one real DOS-measured row.";
 
-    if (wp_help_doc_parse(g_help_source_retrowp, (u32)g_help_source_retrowp_len, &doc) != WP_OK) {
-        return WP_FALSE;
+    {
+        const u8 *src = NULL;
+        u32 len = 0;
+        if (help_source(&src, &len) != WP_OK) return WP_FALSE;
+        if (wp_help_doc_parse(src, len, &doc) != WP_OK) {
+            help_source_free();
+            return WP_FALSE;
+        }
     }
     if (doc.node_count == 0 ||
         wp_help_doc_find_node(&doc, (const u8 *)"Main", 4) == WP_HELP_NODE_NONE) {
         wp_help_doc_free(&doc);
+        help_source_free();
         return WP_FALSE;
     }
     wp_help_doc_free(&doc);
+    help_source_free();
 
     if (plat_font_open((const u8 *)"", 0, 240, 0, &font) != WP_OK) return WP_FALSE;
     row_count = wp_help_wrap_line(font, (const u8 *)sample, (u32)strlen(sample),

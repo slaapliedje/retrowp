@@ -19,6 +19,9 @@
 #define TEXT_SYS_PRINTER_CODEPAGE 437
 /* The manual's key under TEXT_SYS_KEYMAP, for the sample document. */
 #define TEXT_SYS_HELP_KEY         "F1"
+/* The manual is read from this file when Help opens, not carried in the
+   program: 30 KB of a 640 KB machine (M30, 2026-12-13; dos-platform.md). */
+#define TEXT_SYS_HELP_FILE        "C:\\RETROWP.HLP"
 #define TEXT_SYS_MAX_COLS         80
 #define TEXT_SYS_SAMPLE_WHERE \
     "real 16-bit DOS under Open Watcom. Word wrap and on-screen " \

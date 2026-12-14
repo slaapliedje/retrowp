@@ -61,6 +61,7 @@ run_dos_smoke_once() {
     done
 
     cp bin/dos/SMOKE.EXE "$_scratch/SMOKE.EXE"
+    cp bin/dos/RETROWP.HLP "$_scratch/RETROWP.HLP"
     rm -f "$_scratch/DOS_CI.OUT"
 
     env DISPLAY="$_xvfb_display" SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy \
@@ -156,6 +157,7 @@ run_dos_app_once() {
     done
 
     cp bin/dos/RETROWP.EXE "$_scratch/RETROWP.EXE"
+    cp bin/dos/RETROWP.HLP "$_scratch/RETROWP.HLP"
     echo "ci" > "$_scratch/RETROWP.CI"
 
     env DISPLAY="$_xvfb_display" SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy \

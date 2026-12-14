@@ -677,6 +677,16 @@ and the largest block DOS must find for an ordinary paragraph is the
 paragraph's own size. That is the shape of the rule on DOS: ask for
 what the data needs, never for the ceiling.
 
+It happened a third time on 2026-12-13, when the style sheets (M30
+T30.2) added about 6 KB. This time the room came from the manual: the
+30 KB of Help text the program carried is now `RETROWP.HLP`, shipped
+beside `RETROWP.EXE` and read only while Help is open
+(`TEXT_SYS_HELP_FILE` in `platform/dos/text_machine.h`; Unix still
+builds it in). Without the file, Help says so. The gates copy it, as
+`tools/package_release.sh` ships it. That buys time, not a cure: M31
+plans overlays, so the code the document rarely needs stops sitting in
+memory.
+
 Not measured: printing, saving, spell checking and the file dialogs.
 They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
 symptom is a crash with no message, as in 2 above.

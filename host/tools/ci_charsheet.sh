@@ -225,7 +225,7 @@ run_mac() {
 run_dos() {
     _dir="$(mktemp -d)"
     mkdir -p "$_dir/c"
-    cp bin/dos/RETROWP.EXE "$_dir/c/"
+    cp bin/dos/RETROWP.EXE bin/dos/RETROWP.HLP "$_dir/c/"
     cp "$SHEET" "$_dir/c/TEST.RTF"
     echo ci > "$_dir/c/RETROWP.CI"
     _d="$(wp_free_display $((300 + ($$ + 13) % 200)))"

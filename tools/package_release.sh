@@ -28,7 +28,7 @@ test -f dist/NOTICE.txt || { echo "no dist/NOTICE.txt -- refusing to package"; e
 TARGETS='atari:bin/atari/RETROWP.PRG
 amiga:bin/amiga/RETROWP
 mac:bin/mac/RETROWP.dsk:bin/mac/RETROWP.macbinary.bin
-dos:bin/dos/RETROWP.EXE
+dos:bin/dos/RETROWP.EXE:bin/dos/RETROWP.HLP
 gem4xe:bin/gem4xe/RETROWP.G4A'
 
 want="${*:-atari amiga mac dos gem4xe}"

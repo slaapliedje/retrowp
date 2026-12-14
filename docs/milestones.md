@@ -4183,11 +4183,29 @@ What the guide does by hand, which RetroWP should do itself:
       world}`. Tests: the file both ways, its path, F1 and Shift+F1 over a
       selection and Undo, typing, an empty key, Define and Cancel; the key
       dispatch and the styles' clearing each broken once and seen to fail.
-- [ ] T30.2 Style sheets as files.
+- [x] T30.2 Style sheets as files.
       AC: File > Save Styles / Load Styles write and read a document's
       named paragraph styles and type macros to their own small file;
       the last loaded is the default for new documents (config). A loaded
       sheet restyles the paragraphs in its styles.
+      Done 2026-12-13. One item, Format > Style Sheet... (Load, Save),
+      beside Type Macros, not two in File. A sheet is the macro file's
+      text with the styles added: engine/src/stylefile.c writes each named
+      style as `style=Name|font=..|size=..|styles=..|align=..|left=..`
+      (every paragraph and character field; missing = 0, unknown keys
+      skipped, so later fields such as T30.5's leaders can be added).
+      RETROWP.STY is the default sheet: Load makes the loaded one the
+      default (its macros, if it has any, replace the writer's, as
+      Atari Works' did; its styles are defined in the document, restyling
+      the paragraphs in them); defining a macro keeps the default's
+      styles; File > New puts them in the new document, unmodified.
+      Tests: every field written and read back, restyling and the lines
+      passed over, Save, Load, a file with neither, the default kept by
+      a macro save and reaching File > New (both broken once and seen to
+      fail). It pushed DOS out of memory (the character sheet would not
+      open): DOS now reads Help from RETROWP.HLP beside the program, 30 KB
+      the EXE no longer carries (docs/dos-platform.md), and M31 plans
+      overlays.
 - [ ] T30.3 Outline text.
       AC: WP_STYLE_OUTLINE; Control+E in the Atari Works keymap, a menu
       item everywhere; drawn on every machine (GDOS's outline effect on the
@@ -4224,6 +4242,34 @@ What the guide does by hand, which RetroWP should do itself:
 Read from the guide still to come: keyboard controls (pp. 10-11), text
 effects (p. 58), graphic formats (p. 43), the newsletter, brochure and
 business card chapters (pp. 77-88); its .STW templates if a disk exists.
+
+---
+
+## M31 — DOS overlays: room for the document again
+
+DOS runs out of conventional memory whenever the program grows: the
+character sheet stopped opening on 2026-12-01 (Cyrillic), 2026-12-12
+(528 bytes of retroplat) and 2026-12-13 (style sheets). RETROWP.EXE is
+~580 KB of a 640 KB machine, 450 KB of it code, all resident although
+most is used rarely. The DOS build stays 8086 real mode (the user's
+choice, 2026-12-13), so the code must share memory.
+
+- [ ] T31.1 Measure. Per module, code size from the link map, and which
+      run only on request (export formats, printing, merge, the keymaps
+      not in use, Page View's drawing, kana conversion).
+      AC: a table in docs/dos-platform.md, and the heap free after
+      opening the character sheet, through the CI marker.
+- [ ] T31.2 Overlays with Open Watcom's dynamic overlay manager (wlink
+      `option dynamic`, `begin autosection ... end`). Function pointers
+      into overlaid code (the action table, keymap engines) go through
+      the manager's vectors; check that before trusting a pointer.
+      AC: the character sheet opens with at least 64 KB more heap than
+      before; every DOS gate (smoke, matrix, character sheet, print)
+      passes on all its machines; a keymap switch and an export each
+      load their overlay and work.
+- [ ] T31.3 The rule written down: what may be resident, what must be
+      overlaid, and a gate that fails when the free heap after opening
+      the character sheet drops below a floor.
 ---
 
 ## Cross-Cutting "Done" Checklist (apply to every task)

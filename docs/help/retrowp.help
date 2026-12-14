@@ -347,6 +347,12 @@ emphasis. With Atari Works' keys they are on F1-F10 and
 Shift+F1-F10. They are yours, not the document's: kept in
 RETROWP.STY beside RETROWP.CFG, for every document.
 
+Style Sheet (Format menu) saves your type macros and the document's
+styles to a file of their own, or loads one: its macros become yours,
+its styles the document's (paragraphs in them change to match), and
+it becomes the default, so File > New starts with its styles. That is
+Atari Works' Save and Load Format/Style.
+
 View > Page View shows the document as its pages, each whole as
 it will print -- margins, header and footer, footnotes at the
 foot, frames and pictures where they go -- and you can type and

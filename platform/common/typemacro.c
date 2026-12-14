@@ -8,10 +8,11 @@
 #include "keymap.h"
 #include "editing.h"
 #include "docmodel.h"
+#include "stylefile.h"
 
 #define ALL_STYLES ((u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE | \
                           WP_STYLE_STRIKE | WP_STYLE_SUPER | WP_STYLE_SUB))
-#define FILE_MAX 4096u
+#define FILE_MAX 16384u   /* a sheet: twenty macros and a few dozen styles */
 
 static const struct { char letter; u16 flag; } g_letters[] = {
     { 'b', WP_STYLE_BOLD }, { 'i', WP_STYLE_ITALIC }, { 'u', WP_STYLE_UNDERLINE },
@@ -139,7 +140,7 @@ static wp_bool put_str(u8 *out, u32 cap, u32 *n, const char *s)
 
 u32 wp_type_macros_format(const wp_type_macro *set, u8 *out, u32 cap)
 {
-    static const char head[] = "# RetroWP type macros: macroN=Name|Face|Points|Styles (b i u s + -)\n";
+    static const char head[] = "# RetroWP style sheet: macroN=Name|Face|Points|Styles (b i u s + -), style=Name|key=value...\n";
     u32 n = 0, s, j;
     char num[16];
 
@@ -194,25 +195,95 @@ wp_status wp_type_macros_path(const char *config_path, char *out, u32 cap)
     return WP_OK;
 }
 
-static void load(wp_app_ctx *ctx)
+/* The whole of the file at `path`, up to FILE_MAX, in a mem_alloc'd
+   buffer (*len its bytes); NULL if there is none or it cannot be read. */
+static u8 *read_file(const char *path, u32 *len)
 {
-    char path[200];
     plat_file *f;
     wp_bool exists = WP_FALSE;
     u32 size = 0, got = 0;
     u8 *buf;
 
-    g_loaded = WP_TRUE;
-    wp_type_macros_clear(g_macros);
-    if (wp_type_macros_path(ctx->config_path, path, (u32)sizeof(path)) != WP_OK) return;
-    if (plat_file_exists(path, &exists) != WP_OK || !exists) return;
-    if (plat_file_open(path, PLAT_FILE_READ, &f) != WP_OK) return;
+    *len = 0;
+    if (plat_file_exists(path, &exists) != WP_OK || !exists) return NULL;
+    if (plat_file_open(path, PLAT_FILE_READ, &f) != WP_OK) return NULL;
     if (plat_file_size(f, &size) != WP_OK) size = 0;
     if (size > FILE_MAX) size = FILE_MAX;
     buf = (u8 *)mem_alloc(size > 0 ? size : 1u);
-    if (buf != NULL && plat_file_read(f, buf, size, &got) == WP_OK) wp_type_macros_parse(buf, got, g_macros);
+    if (buf != NULL && plat_file_read(f, buf, size, &got) != WP_OK) { mem_free(buf); buf = NULL; }
     plat_file_close(f);
-    if (buf != NULL) mem_free(buf);
+    *len = got;
+    return buf;
+}
+
+static wp_bool is_style_line(const u8 *s, u32 len)
+{
+    static const char key[] = "style=";
+    u32 i;
+    while (len > 0 && is_space(s[0])) { s++; len--; }
+    if (len <= 6) return WP_FALSE;
+    for (i = 0; i < 6; i++) if (lower(s[i]) != (u8)key[i]) return WP_FALSE;
+    return WP_TRUE;
+}
+
+/* The style= lines of [in, in+len) appended to out (cap) at *n, each
+   ended "\n"; WP_FALSE if they do not fit. */
+static wp_bool keep_style_lines(const u8 *in, u32 len, u8 *out, u32 cap, u32 *n)
+{
+    u32 i, line = 0;
+    for (i = 0; i <= len; i++) {
+        if (i == len || in[i] == '\n') {
+            u32 l = i - line;
+            if (l > 0 && in[line + l - 1] == '\r') l--;
+            if (is_style_line(in + line, l)) {
+                if (*n + l + 1 > cap) return WP_FALSE;
+                memcpy(out + *n, in + line, l);
+                *n += l;
+                out[(*n)++] = '\n';
+            }
+            line = i + 1;
+        }
+    }
+    return WP_TRUE;
+}
+
+static wp_status write_file(const char *path, const u8 *buf, u32 n)
+{
+    plat_file *f;
+    wp_status st;
+    if (plat_file_open(path, PLAT_FILE_WRITE, &f) != WP_OK) return WP_ERR;
+    st = plat_file_write(f, buf, n);
+    plat_file_close(f);
+    return st;
+}
+
+/* A sheet: `set`'s macros, then the style lines of [styles, +len). */
+static wp_status write_sheet(const char *path, const wp_type_macro *set, const u8 *styles, u32 styles_len)
+{
+    u8 *buf = (u8 *)mem_alloc(FILE_MAX);
+    u32 n;
+    wp_status st = WP_RANGE;
+
+    if (buf == NULL) return WP_NOMEM;
+    n = wp_type_macros_format(set, buf, FILE_MAX);
+    if (n > 0 && keep_style_lines(styles, styles_len, buf, FILE_MAX, &n)) st = write_file(path, buf, n);
+    mem_free(buf);
+    return st;
+}
+
+static void load(wp_app_ctx *ctx)
+{
+    char path[WP_APP_PATH_MAX];
+    u32 got = 0;
+    u8 *buf;
+
+    g_loaded = WP_TRUE;
+    wp_type_macros_clear(g_macros);
+    if (wp_type_macros_path(ctx->config_path, path, (u32)sizeof(path)) != WP_OK) return;
+    buf = read_file(path, &got);
+    if (buf == NULL) return;
+    wp_type_macros_parse(buf, got, g_macros);
+    mem_free(buf);
 }
 
 wp_type_macro *wp_type_macros(wp_app_ctx *ctx)
@@ -223,23 +294,113 @@ wp_type_macro *wp_type_macros(wp_app_ctx *ctx)
 
 wp_status wp_type_macros_save(wp_app_ctx *ctx)
 {
-    char path[200];
-    plat_file *f;
-    u8 *buf;
-    u32 n;
+    char path[WP_APP_PATH_MAX];
+    u32 got = 0;
+    u8 *old;
     wp_status st;
 
     if (wp_type_macros_path(ctx->config_path, path, (u32)sizeof(path)) != WP_OK) return WP_ERR;
-    buf = (u8 *)mem_alloc(FILE_MAX);
-    if (buf == NULL) return WP_NOMEM;
-    n = wp_type_macros_format(wp_type_macros(ctx), buf, FILE_MAX);
-    st = WP_ERR;
-    if (n > 0 && plat_file_open(path, PLAT_FILE_WRITE, &f) == WP_OK) {
-        st = plat_file_write(f, buf, n);
-        plat_file_close(f);
+    old = read_file(path, &got);   /* the default sheet's styles stay */
+    st = write_sheet(path, wp_type_macros(ctx), old != NULL ? old : (const u8 *)"", old != NULL ? got : 0);
+    if (old != NULL) mem_free(old);
+    return st;
+}
+
+void wp_style_sheet_new_document(wp_app_ctx *ctx)
+{
+    char path[WP_APP_PATH_MAX];
+    u32 got = 0, defined = 0;
+    u8 *buf;
+    u8 was = ctx->doc->modified;
+
+    if (wp_type_macros_path(ctx->config_path, path, (u32)sizeof(path)) != WP_OK) return;
+    buf = read_file(path, &got);
+    if (buf == NULL) return;
+    (void)wp_stylefile_read(ctx->doc, buf, got, &defined);
+    ctx->doc->modified = was;   /* a new document is still unchanged */
+    mem_free(buf);
+}
+
+/* Style Sheet > Load: the file's type macros become the writer's (when
+   it has any), its styles the document's, and it the default sheet. */
+static wp_status load_sheet(wp_app_ctx *ctx)
+{
+    char path[WP_APP_PATH_MAX], def[WP_APP_PATH_MAX];
+    static wp_type_macro incoming[WP_TYPE_MACROS];
+    u32 got = 0, i, macros = 0, styles = 0, line = 0, defined = 0;
+    u8 *buf;
+    wp_status st = WP_OK;
+
+    if (ctx->pick_path == NULL || !ctx->pick_path(ctx, WP_FALSE, path, (u32)sizeof(path))) return WP_OK;
+    buf = read_file(path, &got);
+    if (buf == NULL) {
+        wp_action_tell(ctx, "Couldn't read that file");
+        return WP_OK;
+    }
+    wp_type_macros_parse(buf, got, incoming);
+    for (i = 0; i < WP_TYPE_MACROS; i++) if (incoming[i].name[0] != '\0') macros++;
+    for (i = 0; i <= got; i++) {
+        if (i == got || buf[i] == '\n') {
+            if (is_style_line(buf + line, i - line)) styles++;
+            line = i + 1;
+        }
+    }
+    if (macros == 0 && styles == 0) {
+        mem_free(buf);
+        wp_action_tell(ctx, "That file has no styles or type macros");
+        return WP_OK;
+    }
+    if (macros > 0) {
+        (void)wp_type_macros(ctx);
+        memcpy(g_macros, incoming, sizeof(g_macros));
+    }
+    if (ctx->doc_loaded && styles > 0) {
+        st = wp_stylefile_read(ctx->doc, buf, got, &defined);
+        if (defined > 0) wp_document_mark_modified(ctx->doc);
+    }
+    if (wp_type_macros_path(ctx->config_path, def, (u32)sizeof(def)) == WP_OK &&
+        write_sheet(def, wp_type_macros(ctx), buf, got) != WP_OK) {
+        wp_action_tell(ctx, "Loaded, but it could not be made the default");
     }
     mem_free(buf);
-    return st;
+    if (st == WP_NOMEM) wp_action_tell(ctx, "Not enough memory for every style");
+    return WP_OK;
+}
+
+/* Style Sheet > Save: the writer's type macros and the document's
+   styles, to a file of the writer's choosing. */
+static wp_status save_sheet(wp_app_ctx *ctx)
+{
+    char path[WP_APP_PATH_MAX];
+    u8 *styles;
+    u32 n = 0;
+    wp_status st;
+
+    if (ctx->pick_path == NULL || !ctx->pick_path(ctx, WP_TRUE, path, (u32)sizeof(path))) return WP_OK;
+    styles = (u8 *)mem_alloc(FILE_MAX);
+    if (styles == NULL) {
+        wp_action_tell(ctx, "Not enough memory to save the style sheet");
+        return WP_OK;
+    }
+    st = ctx->doc_loaded ? wp_stylefile_format(ctx->doc, styles, FILE_MAX, &n) : WP_OK;
+    if (st == WP_OK) st = write_sheet(path, wp_type_macros(ctx), styles, n);
+    mem_free(styles);
+    if (st != WP_OK) wp_action_tell(ctx, "The style sheet could not be saved");
+    return WP_OK;
+}
+
+wp_status wp_style_sheet_dialog(wp_app_ctx *ctx)
+{
+    static const char *const opts[] = { "Load Style Sheet...", "Save Style Sheet..." };
+    const u8 *labels[2];
+    u32 lens[2], chosen = 0;
+    wp_bool cancelled = WP_TRUE;
+
+    labels[0] = (const u8 *)opts[0]; lens[0] = (u32)strlen(opts[0]);
+    labels[1] = (const u8 *)opts[1]; lens[1] = (u32)strlen(opts[1]);
+    if (plat_dialog_choice(ctx->window, (const u8 *)"Style Sheet", 11, labels, lens, 2, 0,
+                           &cancelled, &chosen) != WP_OK || cancelled) return WP_OK;
+    return chosen == 0 ? load_sheet(ctx) : save_sheet(ctx);
 }
 
 const char *wp_type_macro_key(u32 slot)

@@ -959,7 +959,7 @@ $(DOS_BIN)/SMOKE.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/smoke/dos_smoke.o $(DOS_B
 	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k16384 $^ -fe=$@
 
 .PHONY: dos-smoke
-dos-smoke: $(DOS_BIN)/SMOKE.EXE
+dos-smoke: $(DOS_BIN)/SMOKE.EXE $(DOS_BIN)/RETROWP.HLP
 
 # T14.2 (Phase 2) is the first phase that needs the engine linked in --
 # render_fixture_paragraph/wp_dos_layout_selfcheck call into docmodel/
@@ -999,8 +999,13 @@ $(DOS_BIN)/RETROWP.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/app/main.o $(DOS_ENGINE
 $(DOS_BUILD)/engine $(DOS_BUILD)/transport $(DOS_BUILD)/services $(DOS_BUILD)/common $(DOS_BUILD)/smoke $(DOS_BUILD)/app $(DOS_BIN):
 	mkdir -p $@
 
+# The manual ships beside the program on DOS, read when Help opens
+# (TEXT_SYS_HELP_FILE): 30 KB the 640 KB machine no longer carries.
+$(DOS_BIN)/RETROWP.HLP: docs/help/retrowp.help | $(DOS_BIN)
+	cp $< $@
+
 .PHONY: dos
-dos: $(DOS_BIN)/RETROWP.EXE
+dos: $(DOS_BIN)/RETROWP.EXE $(DOS_BIN)/RETROWP.HLP
 
 # ---------------------------------------------------------------------
 # Seam check -- now delegated, because the seam is its own project.

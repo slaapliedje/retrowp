@@ -630,6 +630,12 @@ void test_typemacro_without_a_selection_sets_the_typing(void);
 void test_typemacro_empty_key_says_so(void);
 void test_typemacro_define_writes_the_file(void);
 void test_typemacro_define_cancel_writes_nothing(void);
+/* test_stylefile.c */
+void test_stylefile_reads_back_what_it_wrote(void);
+void test_stylefile_read_restyles_and_skips_the_rest(void);
+void test_stylesheet_save_writes_macros_and_styles(void);
+void test_stylesheet_load_takes_macros_and_styles(void);
+void test_stylesheet_default_reaches_new_documents(void);
 /* test_settings.c */
 void test_settings_ok_applies_and_writes_the_config(void);
 void test_settings_pi_copy_and_machine_name(void);
@@ -1547,6 +1553,11 @@ static const test_case g_cases[] = {
     { "typemacro_empty_key_says_so", test_typemacro_empty_key_says_so },
     { "typemacro_define_writes_the_file", test_typemacro_define_writes_the_file },
     { "typemacro_define_cancel_writes_nothing", test_typemacro_define_cancel_writes_nothing },
+    { "stylefile_reads_back_what_it_wrote", test_stylefile_reads_back_what_it_wrote },
+    { "stylefile_read_restyles_and_skips_the_rest", test_stylefile_read_restyles_and_skips_the_rest },
+    { "stylesheet_save_writes_macros_and_styles", test_stylesheet_save_writes_macros_and_styles },
+    { "stylesheet_load_takes_macros_and_styles", test_stylesheet_load_takes_macros_and_styles },
+    { "stylesheet_default_reaches_new_documents", test_stylesheet_default_reaches_new_documents },
     { "settings_ok_applies_and_writes_the_config", test_settings_ok_applies_and_writes_the_config },
     { "settings_pi_copy_and_machine_name", test_settings_pi_copy_and_machine_name },
     { "settings_cancel_changes_nothing", test_settings_cancel_changes_nothing },

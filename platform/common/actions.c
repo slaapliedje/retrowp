@@ -172,6 +172,7 @@ static wp_status act_file_new(wp_app_ctx *ctx)
 
     /* Past this point nothing can fail, so the swap is safe to commit. */
     wp_action_replace_document(ctx, &fresh);
+    wp_style_sheet_new_document(ctx);   /* the default sheet's styles (M30 T30.2) */
     return WP_OK;
 }
 
@@ -2878,7 +2879,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL },
     { WP_ACT_TOOLS_KEYBOARD,     WP_MENU_TOOLS,  "Keyboard...",     0,      0,    act_tools_keyboard, NULL },
     { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL },
-    { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL }
+    { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
+    { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

@@ -252,7 +252,8 @@
 #define WP_MENU_OBJ_TOOLS_KEYBOARD          64
 /* Format > Type Macros... (M30 T30.1), appended last in the Format chain. */
 #define WP_MENU_OBJ_FORMAT_TYPEMACROS       65
-#define WP_MENU_OBJ_COUNT        66
+#define WP_MENU_OBJ_FORMAT_STYLESHEET       66
+#define WP_MENU_OBJ_COUNT        67
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

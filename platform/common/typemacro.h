@@ -75,4 +75,18 @@ const char *wp_type_macro_key(u32 slot);
    styles in a form. */
 wp_status wp_type_macros_dialog(struct wp_app_ctx *ctx);
 
+/* Style sheets (M30 T30.2), Atari Works' Save/Load Format/Style. The
+   macro file is a sheet: the same file can hold the named styles too
+   (stylefile.h's style= lines), and RETROWP.STY is the default one.
+   Format > Style Sheet... offers Load and Save. Save writes the
+   writer's macros and the document's styles to a file. Load takes a
+   file's macros (if it has any) as the writer's and defines its styles
+   in the document, restyling the paragraphs in them; it then becomes
+   the default sheet, as the last .FMT loaded did in Atari Works. */
+wp_status wp_style_sheet_dialog(struct wp_app_ctx *ctx);
+
+/* File > New: the default sheet's styles put in the new document, which
+   stays unmodified. Nothing without a sheet. */
+void wp_style_sheet_new_document(struct wp_app_ctx *ctx);
+
 #endif /* WP_TYPEMACRO_H */
