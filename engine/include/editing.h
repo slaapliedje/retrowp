@@ -418,6 +418,9 @@ typedef struct {
     u8  set_font;     /* non-zero: every run takes `font` (0 being the
                           default face, a value, not "leave it") */
     wp_font font;
+    u8  set_xe;       /* non-zero: every run is marked with index entry
+                          `xe` (docindex.h; 0 unmarks) */
+    u16 xe;
 } wp_style_delta;
 
 /* Applies `delta` to every run overlapping [start, end), splitting runs

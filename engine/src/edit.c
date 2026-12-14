@@ -59,10 +59,11 @@ static wp_status unreference(wp_document *doc, wp_cstyle *style)
     const wp_char_style *cs = wp_document_cstyle_get(doc, *style);
     wp_char_style plain;
 
-    if (cs == NULL || cs->note == 0) return WP_OK;
+    if (cs == NULL || (cs->note == 0 && cs->xe == 0)) return WP_OK;
     plain = *cs;
+    if (plain.note != 0) plain.flags = (u16)(plain.flags & ~WP_STYLE_SUPER);
     plain.note = 0;
-    plain.flags = (u16)(plain.flags & ~WP_STYLE_SUPER);
+    plain.xe = 0;   /* nor is it an index mark (docindex.h): marking is deliberate */
     return wp_document_cstyle_find_or_add(doc, &plain, style);
 }
 

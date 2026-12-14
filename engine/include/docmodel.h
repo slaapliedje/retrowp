@@ -47,6 +47,14 @@ typedef struct {
     u8      _pad[3];
 } wp_font_desc;
 
+/* An index entry (M30 T30.7, docindex.h; RTF \\xe): what the index lists
+   for text marked with it. The marked text is where it is, for its page;
+   the entry is what is printed, so one entry can mark many places. */
+typedef struct {
+    wp_span main;      /* UTF-8, in the document's pool */
+    wp_span sub;       /* the sub-entry under it; length 0 none */
+} wp_index_entry;
+
 /* A named paragraph style (M19; styles.h): its name, the paragraph
    format and the character format a paragraph in it takes. */
 typedef struct {
@@ -58,6 +66,8 @@ typedef struct {
 typedef struct {
     wp_font font;      /* 0 = the target's default face */
     u16    note;       /* a footnote reference's note (notes.h): the run's text is its number; 0 none */
+    u16    xe;         /* an index entry this text is marked as (docindex.h): into doc->xes; 0 none */
+    u8     _pad0[2];
     i32    size_twips;
     u16    flags;      /* wp_style_flags bitfield */
     u8     color_r;
@@ -323,6 +333,11 @@ typedef struct {
     u16            font_count;
     u16            font_capacity;
 
+    wp_index_entry *xes;     /* index entries (docindex.h); append-only,
+                                 entry 0 reserved: a run's xe 0 is "not marked" */
+    u16             xe_count;
+    u16             xe_capacity;
+
     wp_named_style *named;   /* the stylesheet (M19, styles.h); append-only,
                                  entry 0 reserved: a paragraph format's style_id
                                  0 is "no named style" */
@@ -521,6 +536,15 @@ wp_status wp_document_font_find_or_add(wp_document *doc, const u8 *name, u32 len
 
 /* The entry for `id`; NULL for 0 or anything past the table. */
 const wp_font_desc *wp_document_font_get(const wp_document *doc, wp_font id);
+
+/* -- Index entries (M30 T30.7) -----------------------------------------
+   Find-or-add by main and sub text, exactly (two marks naming the same
+   entry share it). An empty main is refused: WP_RANGE. */
+wp_status wp_document_xe_find_or_add(wp_document *doc, const u8 *main, u32 main_len,
+                                      const u8 *sub, u32 sub_len, u16 *out);
+
+/* The entry for `id`; NULL for 0 or anything past the table. */
+const wp_index_entry *wp_document_xe_get(const wp_document *doc, u16 id);
 
 /* A guess at a family from a bare name -- for a face picked by name on
    a target that does not say ("Times" is roman, "Courier" modern). */

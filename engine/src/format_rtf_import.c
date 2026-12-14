@@ -9,6 +9,7 @@
 #include "codepage.h"
 #include "jis.h"
 #include "format_wmf.h"
+#include "docindex.h"
 
 /* Classic RTF 1.x import. Full scope, supported control words, and
    documented simplifications are in docs/formats/rtf.md -- read it
@@ -27,7 +28,9 @@ typedef enum {
     RTF_DEST_FONTTBL,    /* \fonttbl: each entry's name becomes a document font */
     RTF_DEST_STYLESHEET, /* \stylesheet: each paragraph style's number and name */
     RTF_DEST_FOOTNOTE,   /* \footnote: a note's text, kept for the paragraph after its reference's */
-    RTF_DEST_GENERATOR   /* \*\generator: which program wrote the file */
+    RTF_DEST_GENERATOR,  /* \*\generator: which program wrote the file */
+    RTF_DEST_XE,         /* \xe: an index entry's text (docindex.h) */
+    RTF_DEST_XEFLD       /* a field's instruction in the body: an index entry if it is XE */
 } rtf_dest;
 
 /* Fonts a \fonttbl can name before the rest are read as the default.
@@ -159,6 +162,11 @@ typedef struct {
     struct { u16 id; u32 off, len; } pend[32];
     u32 pend_count;
     rtf_buf fn_text;
+    /* An index entry being read (\xe, or an XE field): its text, '\:'
+       kept as 0x01; and how many bytes before it RetroWP marked
+       (\*\rwpxelen), -1 when the file does not say. */
+    rtf_buf xe_buf;
+    i32 xe_len;
     i32 ss_num;          /* the entry being read: its \sN, -1 for a character or other style */
     char ss_name[48];
     u32 ss_len;
@@ -635,6 +643,13 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
         return;
     }
 
+    if (st->dest == RTF_DEST_XE || st->dest == RTF_DEST_XEFLD) {
+        for (i = 0; i < n && p->xe_buf.length < 512u; i++) {
+            if (rtf_buf_append_byte(&p->xe_buf, bytes[i]) != WP_OK) { p->error = WP_NOMEM; return; }
+        }
+        return;
+    }
+
     if (st->dest == RTF_DEST_STYLESHEET) {
         for (i = 0; i < n; i++) {
             if (bytes[i] == ';') { rtf_stylesheet_commit(p); continue; }
@@ -899,6 +914,128 @@ static void rtf_place_image(rtf_parser *p, wp_image handle)
     p->after_pict = WP_TRUE;
 }
 
+static u8 xe_fold(u8 c) { return (u8)((c >= 'A' && c <= 'Z') ? c + 32 : c); }
+
+/* Does the paragraph's text (t, n bytes, up to `end`) end with w? */
+static wp_bool xe_ends_with(const u8 *t, u32 end, const u8 *w, u32 wn)
+{
+    u32 i;
+    if (wn == 0 || wn > end) return WP_FALSE;
+    for (i = 0; i < wn; i++) if (xe_fold(t[end - wn + i]) != xe_fold(w[i])) return WP_FALSE;
+    return (wp_bool)(end == wn || t[end - wn - 1] == ' ' || t[end - wn - 1] == '\t' ||
+                     t[end - wn - 1] == '(' || t[end - wn - 1] == '"');
+}
+
+/* The paragraph byte offset `at` as a position: the run it is in. */
+static wp_pos xe_pos(rtf_parser *p, wp_paragraph *para, u32 at, wp_bool is_end)
+{
+    wp_pos pos;
+    u32 acc = 0;
+    u16 ri;
+    pos.section = p->section_idx;
+    pos.paragraph = p->para_idx;
+    pos.run = 0;
+    pos.offset = 0;
+    for (ri = 0; ri < para->run_count; ri++) {
+        u32 len = para->runs[ri].text.length;
+        if (at < acc + len || (is_end && at == acc + len)) {
+            pos.run = ri;
+            pos.offset = at - acc;
+            return pos;
+        }
+        acc += len;
+    }
+    if (para->run_count > 0) {
+        pos.run = (u32)para->run_count - 1u;
+        pos.offset = para->runs[pos.run].text.length;
+    }
+    return pos;
+}
+
+/* An index entry read (\xe, or a field XE "main:sub"): the text just
+   before it is marked with it -- as much as RetroWP said it marked, else
+   the entry's own words where the text ends with them, else the last
+   word. The marking is not an edit: the document stays unmodified. */
+static void rtf_xe_commit(rtf_parser *p, wp_bool field)
+{
+    const u8 *b = p->xe_buf.bytes;
+    u32 n = p->xe_buf.length, i = 0, ms, me, ss = 0, se = 0, total = 0, end, len, k;
+    u8 sep = field ? (u8)':' : (u8)0x01;
+    wp_section *sec;
+    wp_paragraph *para;
+    u8 *text;
+    u16 ri;
+
+    if (p->error != WP_OK || n == 0 || p->para_pending) return;
+    if (field) {
+        while (i < n && b[i] == ' ') i++;
+        if (i + 2 > n || xe_fold(b[i]) != 'x' || xe_fold(b[i + 1]) != 'e' ||
+            (i + 2 < n && b[i + 2] != ' ' && b[i + 2] != '"')) return;
+        i += 2;
+        while (i < n && b[i] == ' ') i++;
+        if (i < n && b[i] == '"') {
+            u32 q = ++i;
+            while (q < n && b[q] != '"') q++;
+            n = q;
+        } else {
+            u32 q = i;
+            while (q < n && b[q] != ' ' && b[q] != '\\') q++;
+            n = q;
+        }
+    }
+    ms = i;
+    me = ms;
+    while (me < n && b[me] != sep) me++;
+    if (me < n) { ss = me + 1u; se = n; }
+    while (ms < me && b[ms] == ' ') ms++;
+    while (me > ms && b[me - 1] == ' ') me--;
+    while (ss < se && b[ss] == ' ') ss++;
+    while (se > ss && b[se - 1] == ' ') se--;
+    if (me == ms) return;
+
+    sec = wp_document_section_get(p->doc, p->section_idx);
+    if (sec == NULL || p->para_idx >= sec->para_count) return;
+    para = wp_section_paragraph_get(sec, p->para_idx);
+    for (ri = 0; ri < para->run_count; ri++) total += para->runs[ri].text.length;
+    if (total == 0) return;
+    text = (u8 *)mem_alloc(total);
+    if (text == NULL) { p->error = WP_NOMEM; return; }
+    k = 0;
+    for (ri = 0; ri < para->run_count; ri++) {
+        memcpy(text + k, wp_strpool_get(&p->doc->strings, para->runs[ri].text), para->runs[ri].text.length);
+        k += para->runs[ri].text.length;
+    }
+
+    end = total;
+    if (p->xe_len > 0) {
+        len = (u32)p->xe_len > end ? end : (u32)p->xe_len;
+    } else {
+        while (end > 0 && (text[end - 1] == ' ' || text[end - 1] == '\t')) end--;
+        if (se > ss && xe_ends_with(text, end, b + ss, se - ss)) len = se - ss;
+        else if (xe_ends_with(text, end, b + ms, me - ms)) len = me - ms;
+        else {
+            len = 0;
+            while (len < end && text[end - len - 1] != ' ' && text[end - len - 1] != '\t') len++;
+        }
+    }
+    mem_free(text);
+    if (len == 0) return;
+
+    {
+        wp_undo_journal j;
+        u8 was_modified = p->doc->modified;
+        u32 was_edits = p->doc->edits;
+        wp_status st;
+        wp_undo_journal_init(&j);
+        st = wp_index_mark(p->doc, &j, xe_pos(p, para, end - len, WP_FALSE), xe_pos(p, para, end, WP_TRUE),
+                           b + ms, me - ms, b + ss, se - ss);
+        wp_undo_journal_free(&j);
+        p->doc->modified = was_modified;
+        p->doc->edits = was_edits;
+        if (st == WP_NOMEM) p->error = WP_NOMEM;
+    }
+}
+
 static void rtf_pop(rtf_parser *p)
 {
     if (p->error != WP_OK) return;
@@ -948,6 +1085,11 @@ static void rtf_pop(rtf_parser *p)
     if (p->stack[p->depth].dest == RTF_DEST_FOOTNOTE && p->depth > 0 &&
         p->stack[p->depth - 1].dest != RTF_DEST_FOOTNOTE && p->pend_count > 0) {
         p->pend[p->pend_count - 1].len = p->fn_text.length - p->pend[p->pend_count - 1].off;
+    }
+    /* An index entry's group ends: the text before it is marked. */
+    if ((p->stack[p->depth].dest == RTF_DEST_XE || p->stack[p->depth].dest == RTF_DEST_XEFLD) &&
+        p->depth > 0 && p->stack[p->depth - 1].dest != p->stack[p->depth].dest) {
+        rtf_xe_commit(p, (wp_bool)(p->stack[p->depth].dest == RTF_DEST_XEFLD));
     }
     /* So may a \stylesheet entry. */
     if (p->stack[p->depth].dest == RTF_DEST_STYLESHEET && p->ss_len > 0) rtf_stylesheet_commit(p);
@@ -1012,6 +1154,20 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             p->gen_len = 0;
             return;
         }
+        /* A field in the body: its instruction is read for XE. */
+        if (!in_margin && strcmp(name, "fldinst") == 0 && p->depth > 0 &&
+            p->stack[p->depth - 1].dest == RTF_DEST_NORMAL) {
+            rtf_flush_run(p);
+            st->dest = RTF_DEST_XEFLD;
+            p->xe_buf.length = 0;
+            p->xe_len = -1;
+            return;
+        }
+        /* RetroWP's own: how much text its \xe marks. */
+        if (strcmp(name, "rwpxelen") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_XE) {
+            if (has_param && param > 0) p->xe_len = param;
+            return;
+        }
     }
     if (strcmp(name, "deff") == 0) { if (has_param) p->deff = param; return; }
 
@@ -1058,6 +1214,26 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
     if (st->dest == RTF_DEST_GENERATOR) return;
 
     if (st->dest == RTF_DEST_SKIP) return;
+
+    if (st->dest == RTF_DEST_XE || st->dest == RTF_DEST_XEFLD) {
+        if (strcmp(name, "u") == 0 && has_param) {
+            u8 enc[4];
+            u32 k, en = utf8_encode((u32)((param < 0) ? param + 65536 : param), enc);
+            for (k = 0; k < en; k++) (void)rtf_buf_append_byte(&p->xe_buf, enc[k]);
+            p->skip = st->uc;
+            return;
+        }
+        if (strcmp(name, "uc") == 0) { st->uc = (u8)((has_param && param >= 0 && param < 256) ? param : 1); return; }
+        return;   /* \v, \b, \pard ...: nothing an entry's words need */
+    }
+    if (strcmp(name, "xe") == 0 && st->dest == RTF_DEST_NORMAL) {
+        rtf_flush_run(p);
+        st->dest = RTF_DEST_XE;
+        st->hidden = 0;
+        p->xe_buf.length = 0;
+        p->xe_len = -1;
+        return;
+    }
 
     /* Inside a captured header or footer only a few words mean anything:
        a tab is a part break ('|'), \chpgn or a PAGE field the page
@@ -1574,6 +1750,9 @@ static void rtf_dispatch_control_symbol(rtf_parser *p, u8 sym)
     case '~': rtf_emit_char(p, ' '); return;  /* non-breaking space -> space (documented approximation) */
     case '-': return;                          /* optional hyphen -- dropped */
     case '_': rtf_emit_char(p, '-'); return;   /* non-breaking hyphen -> hyphen */
+    case ':':                                  /* an index entry's sub-entry follows */
+        if (p->stack[p->depth].dest == RTF_DEST_XE) (void)rtf_buf_append_byte(&p->xe_buf, 0x01);
+        return;
     case '*':
         /* Inside a header or footer, \*\fldinst is read (to tell a page
            number field); everywhere else a starred group is skipped. */
@@ -1779,6 +1958,7 @@ wp_status format_rtf_import_images(const u8 *bytes, u32 len, wp_document *doc,
     if (p->error == WP_OK) rtf_finish(p);
 
     rtf_buf_free(&p->run_buf);
+    rtf_buf_free(&p->xe_buf);
     rtf_buf_free(&p->margin_buf);
     rtf_buf_free(&p->fld_buf);
     rtf_buf_free(&p->ft_name);

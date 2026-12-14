@@ -4302,10 +4302,29 @@ What the guide does by hand, which RetroWP should do itself:
       broken (page number, the up-to-date check, the caret's move).
       Not done: a contents per section, levels past 3, and hyperlinks
       from an entry to its heading.
-- [ ] T30.7 An index made from marked entries.
+- [x] T30.7 An index made from marked entries.
       AC: mark a word or phrase as an index entry (RTF \xe), with an
       optional sub-entry; Insert > Index builds it sorted, grouped by first
       letter, page numbers merged ("1-6, 3-4"), in two columns; Update.
+      **Met (2026-12-14).** Tools > Index Entry... marks the selection
+      (a form: the entry, offered as the selected words, and a
+      sub-entry); Tools > Build Index builds or updates. A mark is a
+      character format naming an entry (wp_char_style.xe, doc->xes), so
+      undo and copy need nothing new; typing beside a mark doesn't
+      extend it. engine/src/docindex.c: letters in Index Heading, entries
+      in Index 1, sub-entries in Index 2, case ignored, consecutive pages
+      as ranges ("Apple, 1-2"), in its own two-column section; one Undo
+      takes the index and its section breaks back. RTF: Word's \xe both
+      ways plus RetroWP's \*\rwpxelen for the marked length; Word's XE
+      fields read too. The Pi's RTF reader skips \xe (it would have shown
+      the entry as text). ST menu: Tools gains two rows (eleven).
+      Tests: docindex_build_and_undo, _update_in_place, _no_marks,
+      _typing_beside_a_mark, _rtf_round_trip, _rtf_from_word; each
+      broken part (ranges, case merging, the length hint, typing) fails
+      its test. Not done: ODT/DOCX index marks through the Pi (the text
+      and built index survive, the marks don't), "see also" entries,
+      page ranges from one mark spanning pages, and a way to list or
+      remove marks other than selecting the text and Undo.
 - [ ] T30.8 Marginalia.
       AC: a note anchored to a place in the text, shown as a mark in the
       margin, opened to read or edit, deleted; kept by RTF (\annotation),
@@ -4414,6 +4433,15 @@ The fix is in retroplat's backends/amiga.
       use the outline CGTimes for Times. AC: "a-b" at 9, 10 and 12 point
       shows its hyphen; the character-sheet gate's Amiga screenshot is
       compared before and after and the change described.
+
+
+## M35 — Helios (future)
+
+A target to come: Perihelion's Helios, the distributed Unix-like OS of
+the Transputer (Atari's ATW800 among others), which also ran on the ST
+and the Amiga. Nothing planned yet: first find a way to build for it and
+something to run it on (an emulator or real hardware), then decide
+whether it is a text shell like DOS and Unix or a window one.
 
 ---
 

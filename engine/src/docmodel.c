@@ -102,6 +102,7 @@ wp_status wp_document_cstyle_find_or_add(wp_document *doc, const wp_char_style *
         const wp_char_style *existing = &doc->cstyles[i];
         if (existing->font == style->font &&
             existing->note == style->note &&
+            existing->xe == style->xe &&
             existing->size_twips == style->size_twips &&
             existing->flags == style->flags &&
             existing->color_r == style->color_r &&
@@ -325,6 +326,63 @@ const wp_font_desc *wp_document_font_get(const wp_document *doc, wp_font id)
     return &doc->fonts[id];
 }
 
+static wp_bool span_is(const wp_document *doc, wp_span span, const u8 *text, u32 len)
+{
+    if (span.length != len) return WP_FALSE;
+    return len == 0 || memcmp(wp_strpool_get(&doc->strings, span), text, len) == 0;
+}
+
+wp_status wp_document_xe_find_or_add(wp_document *doc, const u8 *main, u32 main_len,
+                                      const u8 *sub, u32 sub_len, u16 *out)
+{
+    u16 i;
+    wp_index_entry e;
+    wp_status st;
+
+    *out = 0;
+    if (main == NULL || main_len == 0) return WP_RANGE;
+    if (sub == NULL) sub_len = 0;
+
+    for (i = 1; i < doc->xe_count; i++) {
+        if (span_is(doc, doc->xes[i].main, main, main_len) &&
+            span_is(doc, doc->xes[i].sub, sub, sub_len)) {
+            *out = i;
+            return WP_OK;
+        }
+    }
+
+    if (doc->xe_count == 0xFFFFu) return WP_RANGE;
+    if ((u32)doc->xe_count + 2 > doc->xe_capacity) {
+        u32 new_cap = wp_grow_capacity(doc->xe_capacity, (u32)doc->xe_count + 2, 4);
+        void *mem;
+        if (new_cap > 0xFFFFu) new_cap = 0xFFFFu;
+        mem = mem_realloc(doc->xes, (u32)doc->xe_capacity * (u32)sizeof(wp_index_entry),
+                          new_cap * (u32)sizeof(wp_index_entry));
+        if (mem == NULL) return WP_NOMEM;
+        doc->xes = (wp_index_entry *)mem;
+        doc->xe_capacity = (u16)new_cap;
+    }
+    if (doc->xe_count == 0) {
+        memset(&doc->xes[0], 0, sizeof(wp_index_entry));
+        doc->xe_count = 1;
+    }
+
+    memset(&e, 0, sizeof(e));
+    st = wp_strpool_append(&doc->strings, main, main_len, &e.main);
+    if (st == WP_OK && sub_len > 0) st = wp_strpool_append(&doc->strings, sub, sub_len, &e.sub);
+    if (st != WP_OK) return st;
+    doc->xes[doc->xe_count] = e;
+    *out = doc->xe_count;
+    doc->xe_count++;
+    return WP_OK;
+}
+
+const wp_index_entry *wp_document_xe_get(const wp_document *doc, u16 id)
+{
+    if (id == 0 || id >= doc->xe_count) return NULL;
+    return &doc->xes[id];
+}
+
 /* Does `name` contain `word`, case ignored? */
 static wp_bool name_has(const u8 *name, u32 len, const char *word)
 {
@@ -390,6 +448,9 @@ wp_status wp_document_init(wp_document *doc)
     doc->frame_count = 0;
     doc->frame_capacity = 0;
     doc->fonts = NULL;
+    doc->xes = NULL;
+    doc->xe_count = 0;
+    doc->xe_capacity = 0;
     doc->named = NULL;
     doc->named_count = 0;
     doc->named_capacity = 0;
@@ -482,6 +543,7 @@ void wp_document_free(wp_document *doc)
     mem_free(doc->trows);
     mem_free(doc->frames);
     mem_free(doc->fonts);
+    mem_free(doc->xes);
     mem_free(doc->named);
     wp_strpool_free(&doc->strings);
 }

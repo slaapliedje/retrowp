@@ -164,6 +164,11 @@ typedef enum {
        Heading 1-3 at the caret, or the one the document has brought up
        to date (toc.h). */
     WP_ACT_TOOLS_CONTENTS,
+    /* M30 T30.7: Tools > Index Entry... marks the selection as an index
+       entry (a main and an optional sub-entry); Tools > Build Index makes
+       the index from the marks, or brings it up to date (docindex.h). */
+    WP_ACT_TOOLS_INDEX_MARK,
+    WP_ACT_TOOLS_INDEX,
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -431,6 +436,9 @@ wp_status wp_action_toggle_tab(struct wp_app_ctx *ctx, i32 x_twips);
    (negatives are 0). Every selected paragraph takes all three, else the
    caret's -- as dragging them over a selection does in every word
    processor since Word 1.0. */
+/* Index Entry's work without its form (M30 T30.7): the selection
+   marked with entry `main_text` (and `sub_text`, "" for none). */
+wp_status wp_action_index_mark(struct wp_app_ctx *ctx, const char *main_text, const char *sub_text);
 wp_status wp_action_set_indents(struct wp_app_ctx *ctx, i32 left, i32 first_abs, i32 right);
 
 /* A tab stop dragged from `from` to `to` (both snapped by the caller),

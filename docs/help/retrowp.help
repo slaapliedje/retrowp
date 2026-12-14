@@ -465,6 +465,15 @@ headings, new names, new page numbers. Undo takes either back.
 The lines are ordinary text in the styles Contents 1-3, so
 restyle those to change how the contents look.
 
+Tools > Index Entry... marks the selected words for the index. The
+entry is offered as the words themselves; change it if the index
+should say something else, and give a sub-entry to file it under a
+heading (Fruit, then banana). Marked words look no different.
+Tools > Build Index then makes the index at the caret: a letter
+over each group, the entries in order with their pages ("Apple,
+3, 7-9"), in two columns on pages of their own. Choose it again
+after editing to bring it up to date. Undo takes either back.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

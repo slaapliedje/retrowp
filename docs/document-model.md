@@ -543,6 +543,38 @@ laid out as paper (`wp_pageview_relayout(doc, 0)`); since the contents
 move the pages after them, the action lays out and refreshes again
 until nothing changes (at most four passes).
 
+## Index (M30 T30.7)
+
+An index mark is a character format: `wp_char_style.xe` names an entry
+in `doc->xes` (`wp_index_entry`: a main and an optional sub-entry, in the
+pool; append-only, entry 0 "unmarked"), so a mark is a stretch of text
+with no glyph of its own and undo, copy and split treat it as any other
+format. Text typed or pasted beside a mark does not take it
+(`unreference` in edit.c, as with a footnote's reference): marking is
+deliberate. Several marks can name one entry, and the entry's words need
+not be the marked text's.
+
+Tools > Build Index (engine/src/docindex.c) gathers every marked run
+outside the index -- notes, frames and tables included -- with the page
+the run starts on, sorts them (ASCII case ignored, so "Apple" and
+"apple" are one line), and writes ordinary paragraphs: Index Heading (the
+letter), Index 1 ("main, 1, 3-5") and Index 2 (a sub-entry under its
+main, the main alone above it when it has no pages of its own). Pages
+that follow on are merged into ranges. As with the contents, the first
+unbroken run of those styles is the index, a refresh writes the new
+lines before removing the old, and the action lays out and refreshes
+until the numbers hold. `wp_index_columns` then gives the index a section
+of its own set in two columns -- and so pages of its own, since every
+section starts a page.
+
+RTF: a mark goes out as Word's hidden `{\xe\v main\:sub}` after the
+marked text, with `{\*\rwpxelen N}` saying how many bytes it marks
+(Word ignores it). Coming in, our own files mark exactly that; Word's,
+which mark a point, mark the sub-entry's or main's words where the text
+before ends with them, else the word before. Word's `XE "main:sub"`
+fields are read the same way. The Pi's converters drop the entries for
+now (ODT, DOCX and PDF keep the text and the built index, not the marks).
+
 ## Page view (M19)
 
 The screen's usual view is the text as one scroll, page breaks ruled

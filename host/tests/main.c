@@ -44,6 +44,12 @@ void test_tableader_stop_past_the_line_end(void);
 void test_toc_build_and_undo(void);
 void test_toc_update_in_place(void);
 void test_toc_no_headings(void);
+void test_docindex_build_and_undo(void);
+void test_docindex_update_in_place(void);
+void test_docindex_no_marks(void);
+void test_docindex_typing_beside_a_mark(void);
+void test_docindex_rtf_round_trip(void);
+void test_docindex_rtf_from_word(void);
 void test_titlepage_action_and_undo(void);
 void test_format_prn_title_page(void);
 void test_pageprint_title_page(void);
@@ -1057,6 +1063,12 @@ static const test_case g_cases[] = {
     { "toc_build_and_undo", test_toc_build_and_undo },
     { "toc_update_in_place", test_toc_update_in_place },
     { "toc_no_headings", test_toc_no_headings },
+    { "docindex_build_and_undo", test_docindex_build_and_undo },
+    { "docindex_update_in_place", test_docindex_update_in_place },
+    { "docindex_no_marks", test_docindex_no_marks },
+    { "docindex_typing_beside_a_mark", test_docindex_typing_beside_a_mark },
+    { "docindex_rtf_round_trip", test_docindex_rtf_round_trip },
+    { "docindex_rtf_from_word", test_docindex_rtf_from_word },
     { "titlepage_action_and_undo", test_titlepage_action_and_undo },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },

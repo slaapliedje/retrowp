@@ -439,6 +439,7 @@ wp_status wp_type_macro_apply(wp_app_ctx *ctx, u32 slot)
     }
 
     if (ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
+        memset(&delta, 0, sizeof(delta));
         delta.flags_set = m->flags;
         delta.flags_clear = (u16)(ALL_STYLES & ~m->flags);
         delta.size_twips = m->size_twips;

@@ -972,7 +972,7 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
         # body text (rtf_margin_texts reads the header and footer).
         if word in ('header', 'headerr', 'headerl', 'headerf', 'footer', 'footerr', 'footerl',
                     'footerf', 'info', 'stylesheet', 'pict', 'object', 'footnote', 'pntext',
-                    'listtext', 'pn', 'filetbl', 'revtbl'):
+                    'listtext', 'pn', 'filetbl', 'revtbl', 'xe'):
             dest_stack[-1] = 'skip'
             continue
         if word == 'colortbl':

@@ -7,6 +7,7 @@
 #include "typemacro.h"
 #include "notes.h"
 #include "toc.h"
+#include "docindex.h"
 #include "pageview.h"
 #include "paper.h"
 #include "labels.h"
@@ -67,9 +68,7 @@ static wp_bool style_selection(wp_app_ctx *ctx, u16 flag)
     if (ctx->doc == NULL || ctx->journal == NULL) return WP_FALSE;
     if (!wp_keymap_selection(ctx, &sel)) return WP_FALSE;
 
-    delta.size_twips = 0;
-    delta.set_font = 0;
-    delta.font = 0;
+    memset(&delta, 0, sizeof(delta));
     if (wp_document_range_has_flags(ctx->doc, sel.anchor, sel.caret, flag)) {
         delta.flags_set = 0;
         delta.flags_clear = flag;
@@ -351,8 +350,7 @@ static wp_bool restyle_selection(wp_app_ctx *ctx, i32 size_twips, wp_bool set_fo
 
     if (ctx->doc == NULL || ctx->journal == NULL) return WP_FALSE;
     if (!wp_keymap_selection(ctx, &sel)) return WP_FALSE;
-    delta.flags_set = 0;
-    delta.flags_clear = 0;
+    memset(&delta, 0, sizeof(delta));
     delta.size_twips = size_twips;
     delta.set_font = (u8)(set_font ? 1 : 0);
     delta.font = font;
@@ -1433,6 +1431,142 @@ static wp_status act_tools_contents(wp_app_ctx *ctx)
         memcpy(msg + n, " headings", 10);
         wp_action_tell(ctx, msg);
     }
+    return WP_OK;
+}
+
+/* "<what>: N <noun>s" (or one) into msg. */
+static void tell_count(wp_app_ctx *ctx, const char *what, u32 count, const char *noun)
+{
+    char msg[72], num[12];
+    u32 n = (u32)strlen(what), k = 0, v = count;
+    if (n > 40u) n = 40u;
+    memcpy(msg, what, n);
+    msg[n++] = ':';
+    msg[n++] = ' ';
+    do { num[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 10);
+    while (k > 0) msg[n++] = num[--k];
+    msg[n++] = ' ';
+    k = (u32)strlen(noun);
+    if (k > 20u) k = 20u;
+    memcpy(msg + n, noun, k);
+    n += k;
+    if (count != 1) msg[n++] = 's';
+    msg[n] = '\0';
+    wp_action_tell(ctx, msg);
+}
+
+/* Tools > Index Entry... (M30 T30.7; docindex.h): the selection is
+   marked as an index entry, offered as the entry's text; a sub-entry
+   files it under that main heading. One Undo step. */
+static wp_status act_tools_index_mark(wp_app_ctx *ctx)
+{
+    static char main_text[81];
+    static char sub_text[81];
+    plat_form_field f[2];
+    wp_selection sel;
+    wp_bool cancelled = WP_FALSE;
+    u32 len = 0, i, n, start;
+    wp_status st;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    if (!wp_keymap_selection(ctx, &sel) || wp_pos_compare(sel.anchor, sel.caret) == 0) {
+        wp_action_tell(ctx, "Select the words to mark first");
+        return WP_OK;
+    }
+    /* Offered: the selection's first line, its spaces tidied. */
+    main_text[0] = '\0';
+    if (wp_document_extract_text(ctx->doc, sel, (u8 *)main_text, (u32)sizeof(main_text) - 1u, &len) == WP_OK) {
+        main_text[len] = '\0';
+    } else {
+        len = 0;
+        main_text[0] = '\0';
+    }
+    for (i = 0; i < len; i++) if (main_text[i] == '\n' || main_text[i] == '\t') { main_text[i] = '\0'; break; }
+    n = (u32)strlen(main_text);
+    while (n > 0 && main_text[n - 1] == ' ') main_text[--n] = '\0';
+    for (start = 0; main_text[start] == ' '; start++) { }
+    if (start > 0) memmove(main_text, main_text + start, n - start + 1u);
+    sub_text[0] = '\0';
+
+    memset(f, 0, sizeof(f));
+    f[0].kind = PLAT_FORM_TEXT; f[0].label = "Entry";     f[0].text = main_text; f[0].text_cap = (u32)sizeof(main_text);
+    f[1].kind = PLAT_FORM_TEXT; f[1].label = "Sub-entry"; f[1].text = sub_text;  f[1].text_cap = (u32)sizeof(sub_text);
+    st = plat_dialog_form(ctx->window, (const u8 *)"Index Entry", 11, f, 2, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+    return wp_action_index_mark(ctx, main_text, sub_text);
+}
+
+wp_status wp_action_index_mark(wp_app_ctx *ctx, const char *main_text, const char *sub_text)
+{
+    wp_selection sel;
+    u32 m, s;
+    wp_status st;
+
+    if (!ctx->doc_loaded || !wp_keymap_selection(ctx, &sel)) return WP_OK;
+    while (*main_text == ' ') main_text++;
+    while (*sub_text == ' ') sub_text++;
+    m = (u32)strlen(main_text);
+    s = (u32)strlen(sub_text);
+    while (m > 0 && main_text[m - 1] == ' ') m--;
+    while (s > 0 && sub_text[s - 1] == ' ') s--;
+    if (m == 0) {
+        wp_action_tell(ctx, "An index entry needs its words");
+        return WP_OK;
+    }
+    st = wp_index_mark(ctx->doc, ctx->journal, sel.anchor, sel.caret,
+                       (const u8 *)main_text, m, (const u8 *)sub_text, s);
+    if (st == WP_RANGE) { wp_action_tell(ctx, "Select the words to mark first"); return WP_OK; }
+    if (st == WP_OK) wp_action_tell(ctx, "Marked for the index");
+    return st;
+}
+
+/* Tools > Build Index (M30 T30.7; docindex.h): the index built at the caret
+   from the marked entries, in a section of its own in two columns, or
+   the document's own brought up to date where it is. Laid out as paper
+   and rebuilt until the page numbers hold, as Contents is. One Undo. */
+static wp_status act_tools_index(wp_app_ctx *ctx)
+{
+    wp_pos *cur;
+    wp_paragraph *para;
+    u32 at_si, at_pi, si = 0, pi = 0, old_count = 0, new_count = 0, lines = 0, pass;
+    wp_bool had, changed = WP_TRUE;
+    wp_status st = WP_OK;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    cur = wp_keymap_cursor(ctx);
+    if (cur->section >= ctx->doc->section_count) return WP_OK;
+    if (wp_index_mark_count(ctx->doc) == 0) {
+        wp_action_tell(ctx, "Nothing marked: use Tools > Index Entry first");
+        return WP_OK;
+    }
+    had = wp_index_find(ctx->doc, &si, &pi, &old_count);
+    at_si = cur->section;
+    at_pi = cur->paragraph;
+    if (!had) {
+        para = wp_section_paragraph_get(wp_document_section_get(ctx->doc, at_si), at_pi);
+        if (para->note != 0 || para->frame != 0 || para->trow != 0) {
+            wp_action_tell(ctx, "Put the caret in the text itself, not a note, frame or table");
+            return WP_OK;
+        }
+        if (cur->run != 0 || cur->offset != 0) at_pi++;
+    }
+
+    wp_undo_group_begin(ctx->journal);
+    for (pass = 0; pass < 4u && changed && st == WP_OK; pass++) {
+        contents_all_dirty(ctx->doc);
+        (void)wp_pageview_relayout(ctx->doc, 0);
+        st = wp_index_refresh(ctx->doc, ctx->journal, at_si, at_pi, &lines, &changed);
+        if (lines == 0) break;
+        if (st == WP_OK) st = wp_index_columns(ctx->doc, ctx->journal);
+    }
+    wp_undo_group_end(ctx->journal);
+    if (st != WP_OK) return st;
+
+    if (wp_index_find(ctx->doc, &si, &pi, &new_count)) {
+        cur->section = si; cur->paragraph = pi; cur->run = 0; cur->offset = 0;
+    }
+    contents_all_dirty(ctx->doc);
+    tell_count(ctx, had ? "Index brought up to date" : "Index", wp_index_mark_count(ctx->doc), "mark");
     return WP_OK;
 }
 
@@ -3094,7 +3228,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL },
     { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL },
     { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL },
-    { WP_ACT_TOOLS_CONTENTS,    WP_MENU_TOOLS,  "Contents",       0,       0,    act_tools_contents, NULL }
+    { WP_ACT_TOOLS_CONTENTS,    WP_MENU_TOOLS,  "Contents",       0,       0,    act_tools_contents, NULL },
+    { WP_ACT_TOOLS_INDEX_MARK,  WP_MENU_TOOLS,  "Index Entry...", 0,       0,    act_tools_index_mark, NULL },
+    { WP_ACT_TOOLS_INDEX,       WP_MENU_TOOLS,  "Build Index",    0,       0,    act_tools_index, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

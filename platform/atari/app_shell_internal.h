@@ -261,7 +261,11 @@
 #define WP_MENU_OBJ_FORMAT_TABMARKS         69
 /* Tools > Contents (M30 T30.6), appended last in the Tools chain. */
 #define WP_MENU_OBJ_TOOLS_CONTENTS          70
-#define WP_MENU_OBJ_COUNT        71
+/* Tools > Index Entry... and Build Index (M30 T30.7), appended last in
+   the Tools chain. */
+#define WP_MENU_OBJ_TOOLS_INDEXENTRY        71
+#define WP_MENU_OBJ_TOOLS_BUILDINDEX        72
+#define WP_MENU_OBJ_COUNT        73
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

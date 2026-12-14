@@ -331,6 +331,21 @@ static u16 rtf_emit_runs(rtf_writer *w, const wp_document *doc, const wp_paragra
     return ri;
 }
 
+static void rtf_emit_xe(rtf_writer *w, const wp_document *doc, u16 xe, u32 len)
+{
+    const wp_index_entry *e = wp_document_xe_get(doc, xe);
+    if (e == NULL || e->main.length == 0) return;
+    rtf_write_str(w, "{\\xe\\v ");
+    rtf_write_text(w, wp_strpool_get(&doc->strings, e->main), e->main.length);
+    if (e->sub.length > 0) {
+        rtf_write_str(w, "\\:");
+        rtf_write_text(w, wp_strpool_get(&doc->strings, e->sub), e->sub.length);
+    }
+    rtf_write_str(w, "{\\*\\rwpxelen");
+    rtf_write_i32(w, (i32)len);
+    rtf_write_str(w, "}}");
+}
+
 static void rtf_emit_run_text(rtf_writer *w, const wp_document *doc, const wp_run *run)
 {
     {
@@ -651,8 +666,11 @@ static void rtf_emit_paragraph(rtf_writer *w, const wp_document *doc, const wp_p
            emit an empty paragraph and the picture would be gone. */
         rtf_emit_image(w, doc, para, src);
     } else {
+        u16 xe_cur = 0;
+        u32 xe_len = 0;
         for (ri = 0; ri < para->run_count; ) {
             const wp_char_style *rcs = wp_document_cstyle_get(doc, para->runs[ri].style);
+            u16 first = (u16)ri, k, xe = rcs != NULL ? rcs->xe : 0, next_xe = 0;
             if (rcs != NULL && rcs->note != 0) {
                 /* A footnote reference (notes.h): Word's own form, the
                    note's paragraphs following in their \footnote group;
@@ -663,6 +681,19 @@ static void rtf_emit_paragraph(rtf_writer *w, const wp_document *doc, const wp_p
                 continue;
             }
             ri = rtf_emit_runs(w, doc, para, (u16)ri, ct);
+            /* An index mark (docindex.h): Word's \xe after the marked
+               text, hidden, and how much text it marks for RetroWP. */
+            if (xe != xe_cur) { xe_cur = xe; xe_len = 0; }
+            for (k = first; k < ri; k++) xe_len += para->runs[k].text.length;
+            if (ri < para->run_count) {
+                const wp_char_style *ncs = wp_document_cstyle_get(doc, para->runs[ri].style);
+                next_xe = ncs != NULL ? ncs->xe : 0;
+            }
+            if (xe_cur != 0 && next_xe != xe_cur) {
+                rtf_emit_xe(w, doc, xe_cur, xe_len);
+                xe_cur = 0;
+                xe_len = 0;
+            }
         }
     }
 
