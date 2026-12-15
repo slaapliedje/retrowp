@@ -780,6 +780,26 @@ Help. A new module goes in `DOS_OVERLAID` unless it is one of the first
 kind. The character-sheet gate holds the line: DOS fails when fewer than
 `DOS_HEAP_FLOOR` bytes (120,000) are free with the sheet open.
 
+**Printing across the overlays.** Printing crosses the boundary:
+`format_prn` is overlaid and calls back into `pageprint` and `psdev`,
+which stay resident. `make dos-print-ci` (`host/tools/ci_dos_print.sh`)
+covers it. It runs DOSBox-X, whose parallel port can write to a file,
+which plain DOSBox's cannot. It opens the character sheet, prints it
+with Shift+F7 in each language and checks what reached LPT1:
+- **Plain text:** the title and code-page 437 box lines, with no escape
+  codes.
+- **Epson:** starts with ESC @, and the title is emphasised.
+- **HP PCL:** starts with ESC E, and the title is bold.
+- **PostScript:** a DSC header, and Ghostscript renders exactly one page,
+  drawings included.
+
+The gate then runs once more with LPT1 disabled. INT 17h says the
+printer isn't ready, so nothing is sent and DOS's "Abort, Retry, Fail?"
+never appears; the screen is kept in `build/dosprint/noprn.png`. Every
+check was shown to fail when fed another language's output. It takes
+about four minutes. By hand, WordStar's ^KP printed the same bytes as
+Shift+F7.
+
 ## Japanese: the second font (M27 T27.5, 2026-12-03)
 
 retroplat `backends/dos/draw_dos.c` has the whole story. An EGA or VGA shows

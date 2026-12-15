@@ -996,6 +996,12 @@ $(DOS_BIN)/SMOKE.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/smoke/dos_smoke.o $(DOS_B
 .PHONY: dos-smoke
 dos-smoke: $(DOS_BIN)/SMOKE.EXE $(DOS_BIN)/RETROWP.HLP
 
+# Prints the character sheet from RETROWP.EXE in each printer language,
+# LPT1 captured by DOSBox-X, and checks the bytes (host/tools/ci_dos_print.sh).
+.PHONY: dos-print-ci
+dos-print-ci: $(DOS_BIN)/RETROWP.EXE $(DOS_BIN)/RETROWP.HLP
+	host/tools/ci_dos_print.sh
+
 # T14.2 (Phase 2) is the first phase that needs the engine linked in --
 # render_fixture_paragraph/wp_dos_layout_selfcheck call into docmodel/
 # layout/format_txt -- and since every backend links its ENGINE_OBJ as
