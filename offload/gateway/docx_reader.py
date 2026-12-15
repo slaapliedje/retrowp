@@ -162,6 +162,28 @@ class _Docx(object):
         self.styles, self.default_pstyle, self.default_cstyle, self.defaults = self._styles()
         self.numbering = self._numbering()
         self.counters = {}
+        self.comments = self._comments()
+        self.cur_note = None    # the comment whose range the text is in, (id, text)
+
+    def _comments(self):
+        """Word's comments (margin notes, the engine's annot.h): id ->
+        (number, its paragraphs' words, one space between)."""
+        out = {}
+        part = next((t for t in self.rels.values() if t.rsplit('/', 1)[-1] == 'comments.xml'), None)
+        root = self._xml(part) if part else None
+        if root is None:
+            return out
+        for c in root:
+            if _local(c.tag) != 'comment':
+                continue
+            paras = []
+            for p in c.iter():
+                if _local(p.tag) == 'p':
+                    paras.append(''.join(t.text or '' for t in p.iter() if _local(t.tag) == 't').strip())
+            words = ' '.join(x for x in paras if x)
+            if words:
+                out[_attr(c, 'id')] = (len(out) + 1, words)
+        return out
 
     # -- parts ---------------------------------------------------------
 
@@ -501,7 +523,7 @@ class _Docx(object):
             props = dict(props)
             props['font'] = None    # the characters are Unicode now; Symbol would misdraw them
         runs = para['runs']
-        key = tuple(sorted((k, v) for k, v in props.items() if not k.startswith('_')))
+        key = tuple(sorted((k, v) for k, v in props.items() if not k.startswith('_'))) + (('cmt', self.cur_note),)
         if runs and runs[-1].get('_key') == key:
             runs[-1]['text'] += text
             return
@@ -513,6 +535,8 @@ class _Docx(object):
             r['family'] = self.family_guess(r['font'])
         r['text'] = text
         r['_key'] = key
+        if self.cur_note:
+            r['cmt'] = self.cur_note
         runs.append(r)
 
     def _walk_runs(self, el, para, out, field):
@@ -572,6 +596,11 @@ class _Docx(object):
                             self._add_text(para, chr(ch), props)
                     elif xl == 'ptab':
                         self._add_text(para, '\t', props)
+            elif ln == 'commentRangeStart':
+                self.cur_note = self.comments.get(_attr(c, 'id'))
+            elif ln == 'commentRangeEnd':
+                if self.cur_note is not None and self.comments.get(_attr(c, 'id')) == self.cur_note:
+                    self.cur_note = None
             elif ln in ('hyperlink', 'ins', 'smartTag', 'customXml', 'fldSimple', 'dir', 'bdo',
                         'moveTo'):
                 if ln == 'fldSimple' and field_is_page(_attr(c, 'instr')):

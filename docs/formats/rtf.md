@@ -42,7 +42,10 @@ text**: `\info` (and everything inside it, including
 Word's `\headerl`/`\headerr`/`\headerf` and `\footerl`/`\footerr`/`\footerf`,
 list-number text (`\pntext`, `\listtext`, `\pn` -- the number is generated,
 not document text), `\filetbl`, `\revtbl`, `\fldinst`, and any `\*`-marked
-group. Hidden text (`\v`) is not imported either, and `\binN`'s N raw
+group -- except a comment (`\*\annotation`, with its `\*\atrfstart`,
+`\*\atrfend` and `\*\atnref` ids), which becomes a margin note on
+the words it went round (M30 T30.8; docs/document-model.md, "Margin
+notes"). Hidden text (`\v`) is not imported either, and `\binN`'s N raw
 bytes are stepped over in any destination.
 
 **Character format reset** -- `\plain` returns to the default character

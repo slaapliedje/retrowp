@@ -32,6 +32,7 @@ _REL_SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relations
 _REL_HEADER = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/header'
 _REL_FOOTER = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer'
 _CT_MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.'
+_REL_COMMENTS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments'
 
 DEFAULT_FACE = 'Arial'
 _FACE_FOR = {'helvetica': 'Arial', 'times': 'Times New Roman', 'times roman': 'Times New Roman',
@@ -236,14 +237,38 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
                                    # A title page: Word's first-page header, which there is none of.
                                    '<w:titlePg/>' if titles[si] else ''))
 
+    # Margin notes (the engine's annot.h): Word's comments, a range round
+    # the words and the comment itself in comments.xml. A run's 'cmt' is
+    # (id, text), the same on every run of one note.
+    flat = [(k, r) for k, p in enumerate(paragraphs) for r in p.get('runs', []) if r.get('text')]
+    comments = []
     body = []
     secs = [min(max(0, p.get('section', 0)), len(sections) - 1) for p in paragraphs]
+    at = 0
     for k, p in enumerate(paragraphs):
         # A section's properties ride on its last paragraph; the last
         # section's are the body's own, after everything.
         ends_section = k + 1 < len(paragraphs) and secs[k + 1] != secs[k]
-        runs = ''.join(_run_xml(r, _clean(r.get('text', ''))) for r in p.get('runs', []) if r.get('text'))
-        body.append('<w:p>%s%s</w:p>' % (_ppr_xml(p, sect_pr(secs[k]) if ends_section else ''), runs))
+        runs = []
+        for r in p.get('runs', []):
+            if not r.get('text'):
+                continue
+            c = r.get('cmt')
+            before = flat[at - 1][1].get('cmt') if at > 0 else None
+            after = flat[at + 1][1].get('cmt') if at + 1 < len(flat) else None
+            at += 1
+            if c and (not before or before[0] != c[0]):
+                comments.append(c)
+                runs.append('<w:commentRangeStart w:id="%d"/>' % c[0])
+            runs.append(_run_xml(r, _clean(r.get('text', ''))))
+            if c and (not after or after[0] != c[0]):
+                runs.append('<w:commentRangeEnd w:id="%d"/><w:r><w:commentReference w:id="%d"/></w:r>' % (c[0], c[0]))
+        body.append('<w:p>%s%s</w:p>' % (_ppr_xml(p, sect_pr(secs[k]) if ends_section else ''), ''.join(runs)))
+    if comments:
+        rels.append(('rIdComments', _REL_COMMENTS, 'comments.xml'))
+        extra_parts.append(('comments.xml', 'comments', _part('comments', ''.join(
+            '<w:comment w:id="%d" w:author="RetroWP" w:initials="RW"><w:p><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p></w:comment>'
+            % (c[0], _esc(_clean(c[1]))) for c in comments))))
     body.append(sect_pr(secs[-1] if secs else 0))
     document = _part('document', '<w:body>%s</w:body>' % ''.join(body))
 

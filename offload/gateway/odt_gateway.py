@@ -111,6 +111,7 @@ _ODF_NS = {
     'style': 'urn:oasis:names:tc:opendocument:xmlns:style:1.0',
     'fo': 'urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0',
     'svg': 'urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0',
+    'dc': 'http://purl.org/dc/elements/1.1/',
 }
 
 
@@ -133,6 +134,58 @@ def _new_run():
     # built-in face by and an ODT declares as the generic family.
     return {'b': False, 'i': False, 'ul': False, 'strike': False, 'outl': False, 'super': False, 'sub': False,
             'size_twips': 240, 'color': None, 'font': None, 'family': None, 'text': ''}
+
+
+# Margin notes (M30 T30.8; the engine's annot.h): a run under a note
+# carries 'cmt', (id, text) -- the same tuple on every run of one note,
+# which may run on across paragraphs. Every format writes a note where
+# its first run starts and its last run ends.
+def note_edges(paragraphs):
+    """(starts, ends): dicts of (paragraph, run) -> the note that starts
+    before that run / ends after it."""
+    flat = [(pi, ri, r) for pi, p in enumerate(paragraphs) for ri, r in enumerate(p.get('runs') or [])]
+    starts, ends = {}, {}
+    for k, (pi, ri, r) in enumerate(flat):
+        c = r.get('cmt')
+        if not c:
+            continue
+        before = flat[k - 1][2].get('cmt') if k > 0 else None
+        after = flat[k + 1][2].get('cmt') if k + 1 < len(flat) else None
+        if not before or before[0] != c[0]:
+            starts[(pi, ri)] = c
+        if not after or after[0] != c[0]:
+            ends[(pi, ri)] = c
+    return starts, ends
+
+
+def _mark_note(paragraphs, start, end, note):
+    """Runs from (paragraph, run) start up to end, exclusive, given note.
+    paragraphs may include the one still being read, last."""
+    (p0, r0), (p1, r1) = start, end
+    for pi in range(p0, min(p1, len(paragraphs) - 1) + 1):
+        runs = paragraphs[pi].get('runs') or []
+        lo = r0 if pi == p0 else 0
+        hi = r1 if pi == p1 else len(runs)
+        for ri in range(lo, min(hi, len(runs))):
+            runs[ri]['cmt'] = note
+
+
+def _mark_last_word(runs, note):
+    """A note with no range: on the word before it, split off its run."""
+    while runs and not runs[-1].get('text', '').strip():
+        if len(runs) == 1:
+            return
+        runs = runs[:-1]
+    if not runs:
+        return
+    last = runs[-1]
+    t = last['text'].rstrip()
+    cut = max(t.rfind(' '), t.rfind('\t')) + 1
+    if cut > 0:
+        head = dict(last, text=last['text'][:cut])
+        last['text'] = last['text'][cut:]
+        runs.insert(len(runs) - 1, head)
+    last['cmt'] = note
 
 
 _FAMILY_WORDS = (
@@ -264,6 +317,8 @@ def odt_bytes_to_paragraphs(odt_bytes):
     body_text = root.find('.//' + _q('office', 'text'))
     if body_text is None:
         return paragraphs
+    open_notes = {}    # office:name -> ((paragraph, run), note) of a ranged comment
+    note_count = [0]
 
     for p_el in body_text.findall(_q('text', 'p')):
         style_name = p_el.get(_q('text', 'style-name'))
@@ -291,6 +346,22 @@ def odt_bytes_to_paragraphs(odt_bytes):
                     add_run(rstyle, ' ' * int(child.get(_q('text', 'c'), '1')))
                 elif tag == _q('text', 'tab'):
                     add_run(rstyle, '\t')
+                elif tag == _q('office', 'annotation'):
+                    # A comment: its paragraphs' words, one space between.
+                    words = ' '.join(''.join(tp.itertext()).strip()
+                                     for tp in child.iter(_q('text', 'p'))).strip()
+                    if words:
+                        note_count[0] += 1
+                        note = (note_count[0], words)
+                        name = child.get(_q('office', 'name'))
+                        if name:
+                            open_notes[name] = ((len(paragraphs), len(para['runs'])), note)
+                        else:
+                            _mark_last_word(para['runs'], note)
+                elif tag == _q('office', 'annotation-end'):
+                    got = open_notes.pop(child.get(_q('office', 'name')), None)
+                    if got is not None:
+                        _mark_note(paragraphs + [para], got[0], (len(paragraphs), len(para['runs'])), got[1])
                 add_run(rstyle, child.tail)
 
         walk(p_el, None)
@@ -518,6 +589,7 @@ _ODT_CONTENT_HEADER = (
     'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
     'xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" '
     'xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" '
+    'xmlns:dc="http://purl.org/dc/elements/1.1/" '
     'office:version="1.2">\n'
 )
 
@@ -552,6 +624,7 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
         sections = [(page, header, footer)]
     sections = [Section(s[0] or default_page, s[1] or '', s[2] or '', title_page_of(s)) for s in sections]
     last_sec = -1   # the first paragraph of each section names its master page
+    note_starts, note_ends = note_edges(paragraphs)
 
     for pi, p in enumerate(paragraphs):
         pstyle_name = 'P%d' % (pi + 1)
@@ -606,6 +679,10 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
         run_xml = []
         runs = p['runs'] or [_new_run()]
         for ri, r in enumerate(runs):
+            note = note_starts.get((pi, ri))
+            if note:
+                run_xml.append('<office:annotation office:name="__Annotation__%d"><dc:creator>RetroWP</dc:creator>'
+                               '<text:p>%s</text:p></office:annotation>' % (note[0], _odt_text(note[1])))
             tp_attrs = []
             if r.get('b'):
                 tp_attrs.append('fo:font-weight="bold"')
@@ -638,6 +715,9 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
                                 (tstyle_name, _odt_text(r.get('text', ''))))
             else:
                 run_xml.append(_odt_text(r.get('text', '')))
+            note = note_ends.get((pi, ri))
+            if note:
+                run_xml.append('<office:annotation-end office:name="__Annotation__%d"/>' % note[0])
 
         body.append('<text:p text:style-name="%s">%s</text:p>' % (pstyle_name, ''.join(run_xml)))
 
@@ -767,7 +847,8 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
     font_num = {name: i + 1 for i, (name, _) in enumerate(fonts)}
 
     cur_sec = 0
-    for p in paragraphs:
+    note_starts, note_ends = note_edges(paragraphs)
+    for pi, p in enumerate(paragraphs):
         psec = p.get('section', 0) if sections else 0
         if 0 < psec < len(sections) and psec != cur_sec:
             # The engine's own shape: \\sect\\sectd, the section's page,
@@ -815,7 +896,10 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
                          {'right': '\\tqr', 'center': '\\tqc', 'decimal': '\\tqdec'}.get(kind, '') +
                          '\\tx%d' % pos)
 
-        for r in (p['runs'] or [_new_run()]):
+        for ri, r in enumerate(p['runs'] or [_new_run()]):
+            note = note_starts.get((pi, ri))
+            if note:
+                parts.append('{\\*\\atrfstart %d}' % note[0])
             parts.append('{')
             if r.get('font') in font_num:
                 parts.append('\\f%d' % font_num[r['font']])
@@ -840,6 +924,11 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
             parts.append(' ')
             parts.append(_rtf_escape_text(r.get('text', '')))
             parts.append('}')
+            note = note_ends.get((pi, ri))
+            if note:
+                parts.append('{\\*\\atrfend %d}{\\*\\atnid RW}{\\*\\atnauthor RetroWP}\\chatn '
+                             '{\\*\\annotation{\\*\\atnref %d}\\pard\\plain %s}' %
+                             (note[0], note[0], _rtf_escape_text(note[1])))
         parts.append('\\par\r\n')
 
     parts.append('}')
@@ -863,6 +952,12 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
     deff = 0
     ours = False    # \\*\\generator RetroWP: its \\f0 is the default face
     generator = ''
+    # Comments (margin notes): where each \\atrfstart/\\atrfend stood, by
+    # id, as (paragraph, run); the id or comment being read.
+    note_at, note_end = {}, {}
+    atr_id = ''
+    ann_text, ann_ref = '', ''
+    note_count = 0
 
     def font_commit():
         nonlocal ft_num, ft_family, ft_name
@@ -899,6 +994,28 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             font_commit()      # an entry in its own group may omit its ';'
         if brace == '}' and dest == 'generator':
             ours = generator.strip().rstrip(';').startswith('RetroWP')
+        if brace == '}' and dest in ('atrfstart', 'atrfend', 'atnref', 'annotation') and len(dest_stack) > 1 \
+                and dest_stack[-2] != dest:
+            here = (len(paragraphs), len(cur_para['runs']) + (1 if cur_run['text'] else 0))
+            if dest == 'atrfstart':
+                note_at[atr_id.strip()] = here
+            elif dest == 'atrfend':
+                note_end[atr_id.strip()] = here
+            elif dest == 'atnref':
+                ann_ref = atr_id.strip()
+            else:
+                words = ' '.join(ann_text.split())
+                if words:
+                    note_count += 1
+                    note = (note_count, words)
+                    if cur_run['text']:
+                        cur_para['runs'].append(cur_run)
+                        cur_run = _new_run()
+                    if ann_ref in note_at:
+                        _mark_note(paragraphs + [cur_para], note_at.pop(ann_ref),
+                                   note_end.pop(ann_ref, (len(paragraphs), len(cur_para['runs']))), note)
+                    else:
+                        _mark_last_word(cur_para['runs'], note)
         if brace == '{' or brace == '}':
             # format_rtf_export's character runs are SIBLING brace groups
             # at paragraph level, {run1}{run2}..., never nested inside
@@ -917,6 +1034,13 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             continue
 
         if hexval is not None:
+            if dest == 'annotation' and skip > 0:
+                skip -= 1
+                continue
+            if dest == 'annotation':
+                b = int(hexval, 16)
+                ann_text += chr(b) if b < 0x80 or 0xA0 <= b <= 0xFF else chr(_CP1252_TO_UNICODE.get(b, ord('?')))
+                continue
             if dest != 'body':
                 continue
             if skip > 0:
@@ -940,6 +1064,15 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
             if dest == 'generator':
                 generator += text.decode('cp1252')
                 continue
+            if dest == 'annotation':
+                t = text.decode('cp1252')
+                if skip > 0:
+                    t, skip = t[skip:], max(0, skip - len(t))
+                ann_text += t
+                continue
+            if dest in ('atrfstart', 'atrfend', 'atnref'):
+                atr_id += text.decode('cp1252')
+                continue
             if dest == 'body':
                 t = text.decode('cp1252')
                 if skip > 0:
@@ -952,7 +1085,31 @@ def rtf_bytes_to_paragraphs(rtf_bytes):
         n = int(num) if num else None
 
         if dest == 'star':
-            dest_stack[-1] = 'generator' if word == 'generator' else 'skip'
+            parent = dest_stack[-2] if len(dest_stack) > 1 else 'body'
+            if word == 'generator':
+                dest_stack[-1] = 'generator'
+            elif word in ('atrfstart', 'atrfend') and parent == 'body':
+                dest_stack[-1] = word
+                atr_id = ''
+            elif word == 'annotation' and parent == 'body':
+                dest_stack[-1] = 'annotation'
+                ann_text, ann_ref = '', ''
+            elif word == 'atnref' and parent == 'annotation':
+                dest_stack[-1] = 'atnref'
+                atr_id = ''
+            else:
+                dest_stack[-1] = 'skip'
+            continue
+        if dest == 'annotation':
+            if word == 'u' and n is not None:
+                ann_text += chr(n + 65536 if n < 0 else n)
+                skip = uc
+            elif word == 'uc':
+                uc = n if n is not None else 1
+            elif word in ('par', 'line', 'tab'):
+                ann_text += ' '
+            continue
+        if dest in ('atrfstart', 'atrfend', 'atnref'):
             continue
         if word == 'deff':
             deff = n or 0

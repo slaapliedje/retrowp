@@ -67,7 +67,7 @@ typedef struct {
     wp_font font;      /* 0 = the target's default face */
     u16    note;       /* a footnote reference's note (notes.h): the run's text is its number; 0 none */
     u16    xe;         /* an index entry this text is marked as (docindex.h): into doc->xes; 0 none */
-    u8     _pad0[2];
+    u16    cmt;        /* a margin note on this text (annot.h): into doc->cmts; 0 none */
     i32    size_twips;
     u16    flags;      /* wp_style_flags bitfield */
     u8     color_r;
@@ -338,6 +338,12 @@ typedef struct {
     u16             xe_count;
     u16             xe_capacity;
 
+    wp_span        *cmts;    /* margin notes' texts (M30 T30.8, annot.h);
+                                 append-only, entry 0 reserved: a run's cmt
+                                 0 is "no note". Never shared: each note its own */
+    u16             cmt_count;
+    u16             cmt_capacity;
+
     wp_named_style *named;   /* the stylesheet (M19, styles.h); append-only,
                                  entry 0 reserved: a paragraph format's style_id
                                  0 is "no named style" */
@@ -545,6 +551,15 @@ wp_status wp_document_xe_find_or_add(wp_document *doc, const u8 *main, u32 main_
 
 /* The entry for `id`; NULL for 0 or anything past the table. */
 const wp_index_entry *wp_document_xe_get(const wp_document *doc, u16 id);
+
+/* -- Margin notes (M30 T30.8) ------------------------------------------
+   A new note's text (UTF-8; empty allowed), always a new entry: two
+   notes saying the same thing are still two notes. WP_RANGE when the
+   table is full. */
+wp_status wp_document_cmt_add(wp_document *doc, const u8 *text, u32 len, u16 *out);
+
+/* The note `id`'s text; NULL for 0 or anything past the table. */
+const wp_span *wp_document_cmt_get(const wp_document *doc, u16 id);
 
 /* A guess at a family from a bare name -- for a face picked by name on
    a target that does not say ("Times" is roman, "Courier" modern). */

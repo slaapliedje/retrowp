@@ -4325,11 +4325,25 @@ What the guide does by hand, which RetroWP should do itself:
       and built index survive, the marks don't), "see also" entries,
       page ranges from one mark spanning pages, and a way to list or
       remove marks other than selecting the text and Undo.
-- [ ] T30.8 Marginalia.
+- [x] T30.8 Marginalia.
       AC: a note anchored to a place in the text, shown as a mark in the
       margin, opened to read or edit, deleted; kept by RTF (\annotation),
       ODT (office:annotation) and DOCX comments. Audio notes not in this
       milestone.
+      Met (2026-12-14): Tools > Margin Note... puts a note on the selected
+      words, or opens the note the caret is in (four 40-character lines;
+      emptied, the note goes); Edit > Next Note selects the next one and
+      shows it on the status line. A note is a character format
+      (wp_char_style.cmt, engine/src/annot.c), so Undo, copy and typing
+      need nothing of their own. Page view draws a small note in the left
+      margin beside the line a note starts on; it never prints. RTF
+      writes Word's \atrfstart/\atrfend/\annotation and reads Word's
+      and LibreOffice's (a range-less comment takes the word before); the
+      Pi carries notes to and from ODT and DOCX, checked in LibreOffice
+      both ways. Not done: a mark in the normal (non-page) view, which
+      on the ST has no margin to draw in; a note longer than the form
+      (from Word) can be read and deleted, not edited; comment authors
+      and dates are not kept.
 - [ ] T30.9 Stacked pictures.
       AC: overlapping pictures and drawings draw in the order placed, the
       first behind; Bring to Front and Send to Back; a picture in front of

@@ -169,6 +169,8 @@ typedef enum {
        the index from the marks, or brings it up to date (docindex.h). */
     WP_ACT_TOOLS_INDEX_MARK,
     WP_ACT_TOOLS_INDEX,
+    WP_ACT_TOOLS_NOTE,
+    WP_ACT_TOOLS_NOTE_NEXT,
     WP_ACT_COUNT
 } wp_action_id;
 

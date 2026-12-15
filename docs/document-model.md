@@ -575,6 +575,41 @@ before ends with them, else the word before. Word's `XE "main:sub"`
 fields are read the same way. The Pi's converters drop the entries for
 now (ODT, DOCX and PDF keep the text and the built index, not the marks).
 
+## Margin notes (M30 T30.8)
+
+Atari Works' marginalia, Word's comments. A note is a character format
+too: `wp_char_style.cmt` names an entry in `doc->cmts`, the note's text
+in the pool (append-only, entry 0 "no note"). Unlike an index entry a
+note is never shared: each note made, and each change to one, is a new
+entry, so two notes saying the same thing stay two notes. A note's
+extent is the unbroken stretch of runs carrying its id (engine/src/
+annot.c), which may run across paragraphs; paragraphs with no runs are
+passed over. Text typed beside or inside a note is not under it
+(`unreference` in edit.c). Making, changing and removing a note are one
+`wp_edit_style_range` each, so one Undo.
+
+Tools > Margin Note... (actions.c) edits the note in a form of four
+40-character lines (`PLAT_FORM_TEXT_MAX`), wrapped at spaces by
+`wp_annot_wrap` and joined with a space when it comes back; a note
+longer than that (one Word wrote) can only be read on the status line
+and deleted. Edit > Next Note selects the next note's words, round to
+the first. Page view (pagecanvas.c) draws a small sheet with a turned
+corner in the left margin beside each line a note starts on, after the
+page itself, so the printer never draws it.
+
+RTF: Word's comment, `{\*\atrfstart N}` before the first run and
+`{\*\atrfend N}{\*\atnid RW}{\*\atnauthor RetroWP}\chatn
+{\*\annotation{\*\atnref N}\pard\plain text}` after the last (the
+writer opens and closes notes as runs change, so a note open across a
+`\par` closes in the next paragraph; around a footnote it is kept open).
+Coming in, `\atrfstart`/`\atrfend` are matched to `\atnref` by id,
+in the shapes Word and LibreOffice write; a comment with no range
+takes the word before it. The comment's paragraphs become one line,
+a space between. The Pi carries notes to and from ODT
+(`office:annotation` ... `office:annotation-end`) and DOCX
+(`w:commentRangeStart`/`End`, word/comments.xml); a PDF leaves them
+out, as a printer does.
+
 ## Page view (M19)
 
 The screen's usual view is the text as one scroll, page breaks ruled

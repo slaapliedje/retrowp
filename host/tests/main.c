@@ -50,6 +50,14 @@ void test_docindex_no_marks(void);
 void test_docindex_typing_beside_a_mark(void);
 void test_docindex_rtf_round_trip(void);
 void test_docindex_rtf_from_word(void);
+void test_annot_set_find_change_remove(void);
+void test_annot_typing_beside_a_note(void);
+void test_annot_next_goes_round(void);
+void test_annot_rtf_round_trip(void);
+void test_annot_rtf_from_word(void);
+void test_annot_rtf_from_libreoffice(void);
+void test_annot_wrap_for_the_form(void);
+void test_annot_page_view_mark(void);
 void test_titlepage_action_and_undo(void);
 void test_format_prn_title_page(void);
 void test_pageprint_title_page(void);
@@ -598,6 +606,7 @@ void test_convert_print_disc_to_its_tray(void);
 void test_convert_docx_greek_import_via_gateway(void);
 void test_convert_docx_id_takes_an_odt_and_refuses_other_zips(void);
 void test_convert_docx_export_reads_back(void);
+void test_convert_margin_notes_through_odt_and_docx(void);
 void test_convert_cyrillic_docx_and_pdf(void);
 void test_convert_japanese(void);
 void test_pagecanvas_disc_guides(void);
@@ -1069,6 +1078,14 @@ static const test_case g_cases[] = {
     { "docindex_typing_beside_a_mark", test_docindex_typing_beside_a_mark },
     { "docindex_rtf_round_trip", test_docindex_rtf_round_trip },
     { "docindex_rtf_from_word", test_docindex_rtf_from_word },
+    { "annot_set_find_change_remove", test_annot_set_find_change_remove },
+    { "annot_typing_beside_a_note", test_annot_typing_beside_a_note },
+    { "annot_next_goes_round", test_annot_next_goes_round },
+    { "annot_rtf_round_trip", test_annot_rtf_round_trip },
+    { "annot_rtf_from_word", test_annot_rtf_from_word },
+    { "annot_rtf_from_libreoffice", test_annot_rtf_from_libreoffice },
+    { "annot_wrap_for_the_form", test_annot_wrap_for_the_form },
+    { "annot_page_view_mark", test_annot_page_view_mark },
     { "titlepage_action_and_undo", test_titlepage_action_and_undo },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
@@ -1557,6 +1574,7 @@ static const test_case g_cases[] = {
     { "convert_docx_greek_import_via_gateway", test_convert_docx_greek_import_via_gateway },
     { "convert_docx_id_takes_an_odt_and_refuses_other_zips", test_convert_docx_id_takes_an_odt_and_refuses_other_zips },
     { "convert_docx_export_reads_back", test_convert_docx_export_reads_back },
+    { "convert_margin_notes_through_odt_and_docx", test_convert_margin_notes_through_odt_and_docx },
     { "convert_cyrillic_docx_and_pdf", test_convert_cyrillic_docx_and_pdf },
     { "convert_japanese", test_convert_japanese },
     { "pagecanvas_disc_guides", test_pagecanvas_disc_guides },

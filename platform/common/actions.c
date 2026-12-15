@@ -8,6 +8,8 @@
 #include "notes.h"
 #include "toc.h"
 #include "docindex.h"
+#include "annot.h"
+#include "utf8.h"
 #include "pageview.h"
 #include "paper.h"
 #include "labels.h"
@@ -1524,6 +1526,143 @@ wp_status wp_action_index_mark(wp_app_ctx *ctx, const char *main_text, const cha
    from the marked entries, in a section of its own in two columns, or
    the document's own brought up to date where it is. Laid out as paper
    and rebuilt until the page numbers hold, as Contents is. One Undo. */
+/* "Note: <its first words>" on the status line. */
+static void tell_note(wp_app_ctx *ctx, u16 id)
+{
+    const wp_span *t = wp_document_cmt_get(ctx->doc, id);
+    char msg[64];
+    u32 n = 0, len = 0, k;
+    const u8 *b = NULL;
+
+    memcpy(msg, "Note: ", 6);
+    n = 6;
+    if (t != NULL) { b = wp_strpool_get(&ctx->doc->strings, *t); len = t->length; }
+    for (k = 0; b != NULL && k < len && n < sizeof(msg) - 4u; ) {
+        u32 step = utf8_next(b, len, k) - k;
+        if (step == 0 || n + step > sizeof(msg) - 4u) break;
+        memcpy(msg + n, b + k, step);
+        n += step;
+        k += step;
+    }
+    if (b != NULL && k < len) { memcpy(msg + n, "...", 3); n += 3; }
+    msg[n] = '\0';
+    wp_action_tell(ctx, msg);
+}
+
+/* Tools > Margin Note... (M30 T30.8; annot.h): a note on the selection,
+   or the note the caret or selection is in, to read and change. Four
+   lines of the form hold it; emptied, the note goes. A note too long for
+   them (one Word wrote) can be read on the status line and deleted. */
+#define NOTE_FORM_LINES 4
+static wp_status act_tools_note(wp_app_ctx *ctx)
+{
+    static char lines[NOTE_FORM_LINES][81];
+    static const char *const labels[NOTE_FORM_LINES] = { "Line 1", "Line 2", "Line 3", "Line 4" };
+    char joined[NOTE_FORM_LINES * 81 + NOTE_FORM_LINES];
+    plat_form_field f[NOTE_FORM_LINES];
+    u32 starts[NOTE_FORM_LINES], lens[NOTE_FORM_LINES], need = 0, k, n = 0;
+    wp_selection sel;
+    wp_bool have_sel, cancelled = WP_FALSE;
+    wp_pos from, to, start, end;
+    u16 id;
+    wp_status st;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    have_sel = (wp_bool)(wp_keymap_selection(ctx, &sel) && wp_pos_compare(sel.anchor, sel.caret) != 0);
+    if (have_sel) {
+        if (wp_pos_compare(sel.anchor, sel.caret) < 0) { from = sel.anchor; to = sel.caret; }
+        else { from = sel.caret; to = sel.anchor; }
+    } else {
+        from = to = *wp_keymap_cursor(ctx);
+    }
+    id = wp_annot_at(ctx->doc, from, &start, &end);
+    /* A selection is the note's own only when it lies inside it. */
+    if (have_sel && id != 0 && (wp_pos_compare(from, start) < 0 || wp_pos_compare(to, end) > 0)) id = 0;
+    if (id == 0) {
+        if (!have_sel) {
+            wp_action_tell(ctx, "Select the words the note is about first");
+            return WP_OK;
+        }
+        start = from;
+        end = to;
+    }
+
+    for (k = 0; k < NOTE_FORM_LINES; k++) lines[k][0] = '\0';
+    if (id != 0) {
+        const wp_span *t = wp_document_cmt_get(ctx->doc, id);
+        const u8 *b = t != NULL ? wp_strpool_get(&ctx->doc->strings, *t) : NULL;
+        u32 len = t != NULL ? t->length : 0;
+        need = wp_annot_wrap(b, len, PLAT_FORM_TEXT_MAX, starts, lens, NOTE_FORM_LINES);
+        if (need > NOTE_FORM_LINES) {
+            static const u8 *const opts[2] = { (const u8 *)"Delete Note", (const u8 *)"Cancel" };
+            static const u32 opt_lens[2] = { 11, 6 };
+            u32 pick = 1;
+            tell_note(ctx, id);
+            if (plat_dialog_choice(ctx->window, (const u8 *)"This note is too long to edit here", 34,
+                                   opts, opt_lens, 2, 1, &cancelled, &pick) != WP_OK ||
+                cancelled || pick != 0) return WP_OK;
+            st = wp_annot_set(ctx->doc, ctx->journal, start, end, NULL, 0, NULL);
+            if (st == WP_OK) wp_action_tell(ctx, "Note removed");
+            return st;
+        }
+        for (k = 0; k < need; k++) {
+            u32 m = lens[k] < 80u ? lens[k] : 80u;
+            memcpy(lines[k], b + starts[k], m);
+            lines[k][m] = '\0';
+        }
+    }
+
+    memset(f, 0, sizeof(f));
+    for (k = 0; k < NOTE_FORM_LINES; k++) {
+        f[k].kind = PLAT_FORM_TEXT;
+        f[k].label = labels[k];
+        f[k].text = lines[k];
+        f[k].text_cap = (u32)sizeof(lines[k]);
+    }
+    st = plat_dialog_form(ctx->window, (const u8 *)"Margin Note", 11, f, NOTE_FORM_LINES, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+
+    /* The lines as one, a space between. */
+    for (k = 0; k < NOTE_FORM_LINES; k++) {
+        const char *l = lines[k];
+        u32 m;
+        while (*l == ' ') l++;
+        m = (u32)strlen(l);
+        while (m > 0 && l[m - 1] == ' ') m--;
+        if (m == 0) continue;
+        if (n > 0) joined[n++] = ' ';
+        memcpy(joined + n, l, m);
+        n += m;
+    }
+    if (n == 0) {
+        if (id == 0) return WP_OK;
+        st = wp_annot_set(ctx->doc, ctx->journal, start, end, NULL, 0, NULL);
+        if (st == WP_OK) wp_action_tell(ctx, "Note removed");
+        return st;
+    }
+    st = wp_annot_set(ctx->doc, ctx->journal, start, end, (const u8 *)joined, n, NULL);
+    if (st == WP_OK) wp_action_tell(ctx, id != 0 ? "Note changed" : "Note added");
+    return st;
+}
+
+/* Tools > Next Note: the next note's words selected, and what it says
+   on the status line; round to the first after the last. */
+static wp_status act_tools_note_next(wp_app_ctx *ctx)
+{
+    wp_pos start, end;
+    u16 id;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    if (!wp_annot_next(ctx->doc, *wp_keymap_cursor(ctx), &start)) {
+        wp_action_tell(ctx, "No margin notes in this document");
+        return WP_OK;
+    }
+    id = wp_annot_at(ctx->doc, start, &start, &end);
+    wp_keymap_set_selection(ctx, start, end);
+    tell_note(ctx, id);
+    return WP_OK;
+}
+
 static wp_status act_tools_index(wp_app_ctx *ctx)
 {
     wp_pos *cur;
@@ -3230,7 +3369,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL },
     { WP_ACT_TOOLS_CONTENTS,    WP_MENU_TOOLS,  "Contents",       0,       0,    act_tools_contents, NULL },
     { WP_ACT_TOOLS_INDEX_MARK,  WP_MENU_TOOLS,  "Index Entry...", 0,       0,    act_tools_index_mark, NULL },
-    { WP_ACT_TOOLS_INDEX,       WP_MENU_TOOLS,  "Build Index",    0,       0,    act_tools_index, NULL }
+    { WP_ACT_TOOLS_INDEX,       WP_MENU_TOOLS,  "Build Index",    0,       0,    act_tools_index, NULL },
+    { WP_ACT_TOOLS_NOTE,        WP_MENU_TOOLS,  "Margin Note...", 0,       0,    act_tools_note, NULL },
+    { WP_ACT_TOOLS_NOTE_NEXT,   WP_MENU_EDIT,   "Next Note",      0,       0,    act_tools_note_next, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

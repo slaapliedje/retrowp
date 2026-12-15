@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "pagecanvas.h"
+#include "annot.h"
 #include "pageprint.h"
 #include "pageview.h"
 #include "layout.h"
@@ -309,6 +310,36 @@ void wp_pagecanvas_paint(const wp_pagecanvas *c, wp_document *doc, plat_gc *gc,
         }
         /* The page itself, as it prints. */
         (void)wp_pageprint_page(doc, &dev, p, px, py, c->zoom, clip_y, clip_y + clip_h);
+        /* A margin note (annot.h): a small note in the left margin beside
+           the line it starts on -- the screen's only; it does not print. */
+        {
+            page_iter it;
+            const wp_line *line;
+            u32 si, pi, li;
+            i32 top;
+            iter_start(&it, c, doc, p);
+            while (iter_next(&it, &line, &si, &pi, &li, &top)) {
+                i32 ny, nh, nw, nx;
+                if (!wp_annot_line_has_start(doc, si, pi, line)) continue;
+                nh = wp_pagecanvas_zy(c, line->height_twips) * 2 / 3;
+                if (nh < 5) nh = 5;
+                nw = nh * 3 / 4 + 1;
+                nx = px + wp_pagecanvas_zx(c, sec->margin_left) / 2 - nw / 2;
+                if (nx < px + 1) nx = px + 1;
+                ny = py + wp_pagecanvas_zy(c, top) + (wp_pagecanvas_zy(c, line->height_twips) - nh) / 2;
+                /* A sheet with its corner turned down. */
+                fill(gc, nx, ny, nw, 1, clip_x, clip_y, clip_w, clip_h, 0);
+                fill(gc, nx, ny, 1, nh, clip_x, clip_y, clip_w, clip_h, 0);
+                fill(gc, nx, ny + nh - 1, nw, 1, clip_x, clip_y, clip_w, clip_h, 0);
+                fill(gc, nx + nw - 1, ny + nh / 3, 1, nh - nh / 3, clip_x, clip_y, clip_w, clip_h, 0);
+                fill(gc, nx + nw - 1 - nh / 3, ny, 1, nh / 3 + 1, clip_x, clip_y, clip_w, clip_h, 0);
+                fill(gc, nx + nw - 1 - nh / 3, ny + nh / 3, nh / 3 + 1, 1, clip_x, clip_y, clip_w, clip_h, 0);
+                if (nh >= 10) {   /* two lines of writing, where there is room */
+                    fill(gc, nx + 2, ny + nh / 3 + 2, nw - 4, 1, clip_x, clip_y, clip_w, clip_h, 0);
+                    fill(gc, nx + 2, ny + nh / 3 + 4, nw - 4, 1, clip_x, clip_y, clip_w, clip_h, 0);
+                }
+            }
+        }
     }
 }
 

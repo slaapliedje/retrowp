@@ -10,6 +10,7 @@
 #include "jis.h"
 #include "format_wmf.h"
 #include "docindex.h"
+#include "annot.h"
 
 /* Classic RTF 1.x import. Full scope, supported control words, and
    documented simplifications are in docs/formats/rtf.md -- read it
@@ -30,8 +31,14 @@ typedef enum {
     RTF_DEST_FOOTNOTE,   /* \footnote: a note's text, kept for the paragraph after its reference's */
     RTF_DEST_GENERATOR,  /* \*\generator: which program wrote the file */
     RTF_DEST_XE,         /* \xe: an index entry's text (docindex.h) */
-    RTF_DEST_XEFLD       /* a field's instruction in the body: an index entry if it is XE */
+    RTF_DEST_XEFLD,      /* a field's instruction in the body: an index entry if it is XE */
+    RTF_DEST_ANN,        /* \annotation: a comment's text, a margin note (annot.h) */
+    RTF_DEST_ATRF        /* \atrfstart, \atrfend, \atnref: a comment's id */
 } rtf_dest;
+
+#define RTF_MAX_ANN_RANGES 16
+#define RTF_ANN_ID_MAX     16
+#define RTF_ANN_TEXT_MAX   2000u
 
 /* Fonts a \fonttbl can name before the rest are read as the default.
    Word writes a dozen or two; one per script it ever saw. */
@@ -167,6 +174,21 @@ typedef struct {
        (\*\rwpxelen), -1 when the file does not say. */
     rtf_buf xe_buf;
     i32 xe_len;
+    /* Comments (margin notes, annot.h): where each \atrfstart/\atrfend
+       stood, by id; the id being read (atr_kind 1 start, 2 end, 3 the
+       \atnref inside an \annotation); and the annotation's text. */
+    struct {
+        char id[RTF_ANN_ID_MAX];
+        u32 si, pi, off;
+        u8 has_end;
+        u32 esi, epi, eoff;
+    } ann_rng[RTF_MAX_ANN_RANGES];
+    u32 ann_rng_count;
+    char atr_id[RTF_ANN_ID_MAX];
+    u32 atr_len;
+    u8 atr_kind;
+    char ann_ref[RTF_ANN_ID_MAX];
+    rtf_buf ann_buf;
     i32 ss_num;          /* the entry being read: its \sN, -1 for a character or other style */
     char ss_name[48];
     u32 ss_len;
@@ -643,6 +665,22 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
         return;
     }
 
+    if (st->dest == RTF_DEST_ANN) {
+        for (i = 0; i < n && p->ann_buf.length < RTF_ANN_TEXT_MAX; i++) {
+            u8 c = (bytes[i] == '\t' || bytes[i] == '\r' || bytes[i] == '\n') ? (u8)' ' : bytes[i];
+            if (c == ' ' && (p->ann_buf.length == 0 || p->ann_buf.bytes[p->ann_buf.length - 1] == ' ')) continue;
+            if (rtf_buf_append_byte(&p->ann_buf, c) != WP_OK) { p->error = WP_NOMEM; return; }
+        }
+        return;
+    }
+    if (st->dest == RTF_DEST_ATRF) {
+        for (i = 0; i < n; i++) {
+            if (bytes[i] == ' ') continue;
+            if (p->atr_len + 1u < RTF_ANN_ID_MAX) p->atr_id[p->atr_len++] = (char)bytes[i];
+        }
+        return;
+    }
+
     if (st->dest == RTF_DEST_XE || st->dest == RTF_DEST_XEFLD) {
         for (i = 0; i < n && p->xe_buf.length < 512u; i++) {
             if (rtf_buf_append_byte(&p->xe_buf, bytes[i]) != WP_OK) { p->error = WP_NOMEM; return; }
@@ -1036,6 +1074,143 @@ static void rtf_xe_commit(rtf_parser *p, wp_bool field)
     }
 }
 
+/* Where the text has got to, as (section, paragraph, byte): the end of
+   what is written, or for a start with a paragraph still to open, that
+   paragraph's beginning. */
+static void ann_here(rtf_parser *p, wp_bool for_start, u32 *si, u32 *pi, u32 *off)
+{
+    wp_section *sec;
+    u32 total = 0;
+    u16 ri;
+
+    rtf_flush_run(p);
+    *si = p->section_idx;
+    sec = wp_document_section_get(p->doc, p->section_idx);
+    if (sec == NULL) { *pi = 0; *off = 0; return; }
+    if (p->para_pending && for_start) { *pi = sec->para_count; *off = 0; return; }
+    *pi = p->para_idx;
+    if (p->para_idx < sec->para_count) {
+        wp_paragraph *para = wp_section_paragraph_get(sec, p->para_idx);
+        for (ri = 0; ri < para->run_count; ri++) total += para->runs[ri].text.length;
+    }
+    *off = total;
+}
+
+/* (section, paragraph, byte) as a position: the run the byte is in. */
+static wp_bool ann_pos(rtf_parser *p, u32 si, u32 pi, u32 at, wp_bool is_end, wp_pos *out)
+{
+    wp_section *sec = wp_document_section_get(p->doc, si);
+    wp_paragraph *para;
+    u32 acc = 0;
+    u16 ri;
+
+    if (sec == NULL || pi >= sec->para_count) return WP_FALSE;
+    para = wp_section_paragraph_get(sec, pi);
+    if (para->run_count == 0) return WP_FALSE;
+    out->section = si;
+    out->paragraph = pi;
+    for (ri = 0; ri < para->run_count; ri++) {
+        u32 len = para->runs[ri].text.length;
+        if (at < acc + len || (is_end && at == acc + len)) {
+            out->run = ri;
+            out->offset = at - acc;
+            return WP_TRUE;
+        }
+        acc += len;
+    }
+    out->run = (u32)para->run_count - 1u;
+    out->offset = para->runs[out->run].text.length;
+    return WP_TRUE;
+}
+
+/* An \atrfstart or \atrfend read: where it stood, under its id. */
+static void rtf_atrf_commit(rtf_parser *p)
+{
+    u32 k, si, pi, off;
+
+    if (p->error != WP_OK) return;
+    p->atr_id[p->atr_len] = '\0';
+    if (p->atr_kind == 3) { memcpy(p->ann_ref, p->atr_id, p->atr_len + 1u); return; }
+    for (k = 0; k < p->ann_rng_count; k++) if (strcmp(p->ann_rng[k].id, p->atr_id) == 0) break;
+    if (p->atr_kind == 1) {
+        if (k == p->ann_rng_count) {
+            if (p->ann_rng_count == RTF_MAX_ANN_RANGES) {   /* the oldest goes */
+                memmove(&p->ann_rng[0], &p->ann_rng[1], sizeof(p->ann_rng[0]) * (RTF_MAX_ANN_RANGES - 1u));
+                p->ann_rng_count--;
+            }
+            k = p->ann_rng_count++;
+        }
+        memset(&p->ann_rng[k], 0, sizeof(p->ann_rng[k]));
+        memcpy(p->ann_rng[k].id, p->atr_id, p->atr_len + 1u);
+        ann_here(p, WP_TRUE, &si, &pi, &off);
+        p->ann_rng[k].si = si; p->ann_rng[k].pi = pi; p->ann_rng[k].off = off;
+    } else if (p->atr_kind == 2 && k < p->ann_rng_count) {
+        ann_here(p, WP_FALSE, &si, &pi, &off);
+        p->ann_rng[k].has_end = 1;
+        p->ann_rng[k].esi = si; p->ann_rng[k].epi = pi; p->ann_rng[k].eoff = off;
+    }
+}
+
+/* An \annotation read: its text is a margin note on the text its id's
+   \atrfstart and \atrfend went round -- or, with none, on the word
+   before it. Not an edit: the document stays unmodified. */
+static void rtf_ann_commit(rtf_parser *p)
+{
+    u32 n = p->ann_buf.length, k, si, pi, off;
+    wp_pos start, end;
+    wp_bool ok = WP_FALSE;
+
+    while (n > 0 && p->ann_buf.bytes[n - 1] == ' ') n--;
+    if (p->error != WP_OK || n == 0) return;
+    ann_here(p, WP_FALSE, &si, &pi, &off);
+    for (k = 0; k < p->ann_rng_count; k++) {
+        if (strcmp(p->ann_rng[k].id, p->ann_ref) != 0) continue;
+        if (p->ann_rng[k].has_end) { si = p->ann_rng[k].esi; pi = p->ann_rng[k].epi; off = p->ann_rng[k].eoff; }
+        ok = (wp_bool)(ann_pos(p, p->ann_rng[k].si, p->ann_rng[k].pi, p->ann_rng[k].off, WP_FALSE, &start) &&
+                       ann_pos(p, si, pi, off, WP_TRUE, &end));
+        break;
+    }
+    if (!ok) {
+        /* The word before: back over spaces, then to the next space. */
+        wp_section *sec = wp_document_section_get(p->doc, si);
+        wp_paragraph *para;
+        u8 *text;
+        u32 total = 0, e, b;
+        u16 ri;
+        if (sec == NULL || pi >= sec->para_count) return;
+        para = wp_section_paragraph_get(sec, pi);
+        for (ri = 0; ri < para->run_count; ri++) total += para->runs[ri].text.length;
+        if (total == 0) return;
+        text = (u8 *)mem_alloc(total);
+        if (text == NULL) { p->error = WP_NOMEM; return; }
+        e = 0;
+        for (ri = 0; ri < para->run_count; ri++) {
+            memcpy(text + e, wp_strpool_get(&p->doc->strings, para->runs[ri].text), para->runs[ri].text.length);
+            e += para->runs[ri].text.length;
+        }
+        e = total;
+        while (e > 0 && (text[e - 1] == ' ' || text[e - 1] == '\t')) e--;
+        b = e;
+        while (b > 0 && text[b - 1] != ' ' && text[b - 1] != '\t') b--;
+        mem_free(text);
+        if (b == e) return;
+        ok = (wp_bool)(ann_pos(p, si, pi, b, WP_FALSE, &start) && ann_pos(p, si, pi, e, WP_TRUE, &end));
+    }
+    if (!ok || wp_pos_compare(start, end) >= 0) return;
+    {
+        wp_undo_journal j;
+        u8 was_modified = p->doc->modified;
+        u32 was_edits = p->doc->edits;
+        wp_status st;
+        wp_undo_journal_init(&j);
+        st = wp_annot_set(p->doc, &j, start, end, p->ann_buf.bytes, n, NULL);
+        wp_undo_journal_free(&j);
+        p->doc->modified = was_modified;
+        p->doc->edits = was_edits;
+        if (st == WP_NOMEM) p->error = WP_NOMEM;
+    }
+}
+
 static void rtf_pop(rtf_parser *p)
 {
     if (p->error != WP_OK) return;
@@ -1086,6 +1261,11 @@ static void rtf_pop(rtf_parser *p)
         p->stack[p->depth - 1].dest != RTF_DEST_FOOTNOTE && p->pend_count > 0) {
         p->pend[p->pend_count - 1].len = p->fn_text.length - p->pend[p->pend_count - 1].off;
     }
+    /* A comment's id, or the comment itself, ends. */
+    if (p->stack[p->depth].dest == RTF_DEST_ATRF && p->depth > 0 &&
+        p->stack[p->depth - 1].dest != RTF_DEST_ATRF) rtf_atrf_commit(p);
+    if (p->stack[p->depth].dest == RTF_DEST_ANN && p->depth > 0 &&
+        p->stack[p->depth - 1].dest != RTF_DEST_ANN) rtf_ann_commit(p);
     /* An index entry's group ends: the text before it is marked. */
     if ((p->stack[p->depth].dest == RTF_DEST_XE || p->stack[p->depth].dest == RTF_DEST_XEFLD) &&
         p->depth > 0 && p->stack[p->depth - 1].dest != p->stack[p->depth].dest) {
@@ -1163,6 +1343,27 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             p->xe_len = -1;
             return;
         }
+        /* A comment (a margin note): its text, and the ids round what it is on. */
+        if (strcmp(name, "annotation") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_NORMAL) {
+            rtf_flush_run(p);
+            st->dest = RTF_DEST_ANN;
+            p->ann_buf.length = 0;
+            p->ann_ref[0] = '\0';
+            return;
+        }
+        if ((strcmp(name, "atrfstart") == 0 || strcmp(name, "atrfend") == 0) && p->depth > 0 &&
+            p->stack[p->depth - 1].dest == RTF_DEST_NORMAL) {
+            st->dest = RTF_DEST_ATRF;
+            p->atr_kind = (u8)(strcmp(name, "atrfstart") == 0 ? 1 : 2);
+            p->atr_len = 0;
+            return;
+        }
+        if (strcmp(name, "atnref") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_ANN) {
+            st->dest = RTF_DEST_ATRF;
+            p->atr_kind = 3;
+            p->atr_len = 0;
+            return;
+        }
         /* RetroWP's own: how much text its \xe marks. */
         if (strcmp(name, "rwpxelen") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_XE) {
             if (has_param && param > 0) p->xe_len = param;
@@ -1214,6 +1415,22 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
     if (st->dest == RTF_DEST_GENERATOR) return;
 
     if (st->dest == RTF_DEST_SKIP) return;
+
+    if (st->dest == RTF_DEST_ATRF) return;
+    if (st->dest == RTF_DEST_ANN) {
+        if (strcmp(name, "u") == 0 && has_param) {
+            u8 enc[4];
+            u32 k, en = utf8_encode((u32)((param < 0) ? param + 65536 : param), enc);
+            for (k = 0; k < en && p->ann_buf.length < RTF_ANN_TEXT_MAX; k++) (void)rtf_buf_append_byte(&p->ann_buf, enc[k]);
+            p->skip = st->uc;
+            return;
+        }
+        if (strcmp(name, "uc") == 0) { st->uc = (u8)((has_param && param >= 0 && param < 256) ? param : 1); return; }
+        if ((strcmp(name, "par") == 0 || strcmp(name, "line") == 0 || strcmp(name, "tab") == 0) &&
+            p->ann_buf.length > 0 && p->ann_buf.bytes[p->ann_buf.length - 1] != ' ')
+            (void)rtf_buf_append_byte(&p->ann_buf, ' ');
+        return;   /* its formatting, \chatn, fields: nothing a note's words need */
+    }
 
     if (st->dest == RTF_DEST_XE || st->dest == RTF_DEST_XEFLD) {
         if (strcmp(name, "u") == 0 && has_param) {
@@ -1959,6 +2176,7 @@ wp_status format_rtf_import_images(const u8 *bytes, u32 len, wp_document *doc,
 
     rtf_buf_free(&p->run_buf);
     rtf_buf_free(&p->xe_buf);
+    rtf_buf_free(&p->ann_buf);
     rtf_buf_free(&p->margin_buf);
     rtf_buf_free(&p->fld_buf);
     rtf_buf_free(&p->ft_name);

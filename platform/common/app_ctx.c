@@ -62,7 +62,15 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->ime = NULL;
     ctx->page_view_able = WP_FALSE;
     ctx->page_view = WP_FALSE;
+#ifdef WP_NO_PAGE_CANVAS
+    /* DOS draws no pages (its screen is text cells), and its 640 KB
+       cannot carry the canvas's code unused: the build leaves
+       pagecanvas.c out (Makefile, DOS_COMMON_OBJ). page_view_able stays
+       false, so nothing reads the canvas. */
+    memset(&ctx->canvas, 0, sizeof(ctx->canvas));
+#else
     wp_pagecanvas_init(&ctx->canvas, NULL, NULL, NULL, NULL);
+#endif
 
     ctx->doc_loaded = WP_FALSE;
     ctx->quit_requested = WP_FALSE;

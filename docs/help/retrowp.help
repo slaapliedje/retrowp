@@ -474,6 +474,15 @@ over each group, the entries in order with their pages ("Apple,
 3, 7-9"), in two columns on pages of their own. Choose it again
 after editing to bring it up to date. Undo takes either back.
 
+Tools > Margin Note... puts a note on the selected words: four
+lines to write it in. With the caret in noted words, it opens
+that note to read or change; empty all four lines to remove it.
+In Page View a small note shows in the left margin beside the
+line a note starts on; notes never print. Edit > Next Note
+selects the next noted words and shows the note on the status
+line. Notes go into RTF, Word and ODT files as comments, and
+comments from Word and LibreOffice come in as notes.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

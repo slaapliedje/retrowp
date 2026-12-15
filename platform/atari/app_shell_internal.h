@@ -265,7 +265,12 @@
    the Tools chain. */
 #define WP_MENU_OBJ_TOOLS_INDEXENTRY        71
 #define WP_MENU_OBJ_TOOLS_BUILDINDEX        72
-#define WP_MENU_OBJ_COUNT        73
+/* Tools > Margin Note... (M30 T30.8), appended last in the Tools chain;
+   Edit > Next Note, appended last in the Edit chain (the box to twelve
+   columns for it). */
+#define WP_MENU_OBJ_TOOLS_MARGINNOTE        73
+#define WP_MENU_OBJ_EDIT_NEXTNOTE           74
+#define WP_MENU_OBJ_COUNT        75
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

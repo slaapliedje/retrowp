@@ -27,6 +27,7 @@ typedef struct {
     u8 *out;    /* NULL in measure-only mode */
     u32 cap;
     u32 pos;    /* total bytes the document needs, regardless of mode */
+    u16 cmt_open;   /* the margin note (annot.h) whose text is being written: 0 none */
 } rtf_writer;
 
 static void rtf_write_bytes(rtf_writer *w, const u8 *bytes, u32 n)
@@ -346,6 +347,31 @@ static void rtf_emit_xe(rtf_writer *w, const wp_document *doc, u16 xe, u32 len)
     rtf_write_str(w, "}}");
 }
 
+/* A margin note (annot.h) as Word writes a comment: its text between
+   \atrfstart and \atrfend, then the annotation itself. A note is opened
+   by the first run that carries it and closed by the first that does
+   not, so one may run across paragraphs. */
+static void rtf_note_to(rtf_writer *w, const wp_document *doc, u16 cmt)
+{
+    if (cmt == w->cmt_open) return;
+    if (w->cmt_open != 0) {
+        const wp_span *t = wp_document_cmt_get(doc, w->cmt_open);
+        rtf_write_str(w, "{\\*\\atrfend ");
+        rtf_write_i32(w, (i32)w->cmt_open);
+        rtf_write_str(w, "}{\\*\\atnid RW}{\\*\\atnauthor RetroWP}\\chatn {\\*\\annotation{\\*\\atnref ");
+        rtf_write_i32(w, (i32)w->cmt_open);
+        rtf_write_str(w, "}\\pard\\plain ");
+        if (t != NULL && t->length > 0) rtf_write_text(w, wp_strpool_get(&doc->strings, *t), t->length);
+        rtf_write_str(w, "}");
+    }
+    w->cmt_open = cmt;
+    if (cmt != 0) {
+        rtf_write_str(w, "{\\*\\atrfstart ");
+        rtf_write_i32(w, (i32)cmt);
+        rtf_write_str(w, "}");
+    }
+}
+
 static void rtf_emit_run_text(rtf_writer *w, const wp_document *doc, const wp_run *run)
 {
     {
@@ -625,6 +651,8 @@ static void rtf_emit_footnote(rtf_writer *w, const wp_document *doc, u16 id,
                               const rtf_color_table *ct, const wp_image_source *src)
 {
     u32 si, pi;
+    u16 saved = w->cmt_open;   /* a margin note round the reference stays open over the note */
+    w->cmt_open = 0;
     rtf_write_str(w, "{\\footnote");
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
@@ -632,6 +660,8 @@ static void rtf_emit_footnote(rtf_writer *w, const wp_document *doc, u16 id,
             if (sec->paras[pi].note == id) rtf_emit_paragraph(w, doc, &sec->paras[pi], ct, src);
         }
     }
+    rtf_note_to(w, doc, 0);
+    w->cmt_open = saved;
     rtf_write_str(w, "}");
 }
 
@@ -680,6 +710,7 @@ static void rtf_emit_paragraph(rtf_writer *w, const wp_document *doc, const wp_p
                 ri++;
                 continue;
             }
+            rtf_note_to(w, doc, rcs != NULL ? rcs->cmt : 0);
             ri = rtf_emit_runs(w, doc, para, (u16)ri, ct);
             /* An index mark (docindex.h): Word's \xe after the marked
                text, hidden, and how much text it marks for RetroWP. */
@@ -806,6 +837,7 @@ static void rtf_emit_document(rtf_writer *w, const wp_document *doc, const rtf_c
         }
     }
 
+    rtf_note_to(w, doc, 0);   /* a note still open ends with the text */
     rtf_write_str(w, "}");
 }
 
@@ -820,6 +852,7 @@ wp_status format_rtf_export_images(const wp_document *doc, u8 *out, u32 out_cap,
     w.out = NULL;
     w.cap = 0;
     w.pos = 0;
+    w.cmt_open = 0;
     rtf_emit_document(&w, doc, &ct, src);
 
     if (out_len) *out_len = w.pos;
@@ -828,6 +861,7 @@ wp_status format_rtf_export_images(const wp_document *doc, u8 *out, u32 out_cap,
     w.out = out;
     w.cap = out_cap;
     w.pos = 0;
+    w.cmt_open = 0;
     rtf_emit_document(&w, doc, &ct, src);
 
     return WP_OK;

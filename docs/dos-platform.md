@@ -687,6 +687,17 @@ builds it in). Without the file, Help says so. The gates copy it, as
 plans overlays, so the code the document rarely needs stops sitting in
 memory.
 
+A fourth time on 2026-12-14, for margin notes (M30 T30.8, 11.5 KB): the
+sheet opened but the heap was too full even to `fopen` the gate's flag
+file. DOS draws no pages, so the build now leaves `pagecanvas.c` out
+(`DOS_COMMON_OBJ` in the Makefile; `WP_NO_PAGE_CANVAS` skips app_ctx.c's
+one call), 11 KB of code and data it never ran. RETROWP.EXE went to
+601,874 bytes, below where it was before notes. Still broken, and since
+T30.7 at least: with the character sheet open, Help says "Not enough
+memory to open Help" (its 33 KB of text must fit in one free block), and
+the smoke's Help self-check fails on every machine for the same reason.
+That is M31's to cure.
+
 Not measured: printing, saving, spell checking and the file dialogs.
 They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
 symptom is a crash with no message, as in 2 above.

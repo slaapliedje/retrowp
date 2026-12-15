@@ -106,8 +106,11 @@ Opening it in Word itself is the user's to do.
 ## Not carried
 
 Deletions (`w:del`), field instructions, pictures and text boxes
-(`w:drawing`, `w:pict`), footnotes, endnotes and comments, first-page and
-even-page headers, columns, cell shading and borders.
+(`w:drawing`, `w:pict`), footnotes, endnotes, first-page and
+even-page headers, columns, cell shading and borders. Comments are
+carried (M30 T30.8): each `w:commentRangeStart`/`w:commentRangeEnd`
+range becomes a margin note with its comment's words (author and date
+are not kept); overlapping comments keep the inner one.
 
 ## Tested
 

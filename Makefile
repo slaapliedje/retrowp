@@ -863,8 +863,8 @@ endef
 # conventional memory, and every byte of code is a byte the document
 # cannot have: the character sheet ran out of room for its layout when
 # Final Writer's motions added 8 KB (2026-11-30); -os gives back 10.
-DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx -os
-DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os
+DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx -os -dWP_NO_PAGE_CANVAS
+DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os -dWP_NO_PAGE_CANVAS
 # Project headers first, Watcom's h/ LAST, deliberately: Watcom ships a
 # same-named endian.h (OS/2-oriented) that shadowed the real one when
 # searched first, producing bizarre parse errors deep inside Watcom's
@@ -883,7 +883,10 @@ DOS_TRANSPORT_OBJ = $(patsubst offload/transport/%.c,$(DOS_BUILD)/transport/%.o,
 DOS_SERVICES_OBJ  = $(patsubst services/spell/%.c,$(DOS_BUILD)/services/%.o,$(patsubst services/grammar/%.c,$(DOS_BUILD)/services/%.o,$(SERVICES_SRC)))
 # platform/common/ (T14.5): the action registry/keymap dispatch/status
 # line/help pager shared by every backend -- mirrors ATARI_COMMON_OBJ.
-DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(PLATFORM_COMMON_SRC))
+# Less pagecanvas.c: DOS has no page view, and the 11 KB it would carry
+# unused was the difference between the character sheet opening and not
+# (M30 T30.8). app_ctx.c skips its one call under WP_NO_PAGE_CANVAS.
+DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(filter-out platform/common/pagecanvas.c,$(PLATFORM_COMMON_SRC)))
 
 # platform/dos's own sources, excluding main.c (its own main() vs.
 # dos_smoke.c's) -- mirrors ATARI_PLATFORM_SRC's identical filter-out.

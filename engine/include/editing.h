@@ -421,6 +421,9 @@ typedef struct {
     u8  set_xe;       /* non-zero: every run is marked with index entry
                           `xe` (docindex.h; 0 unmarks) */
     u16 xe;
+    u8  set_cmt;      /* non-zero: every run carries margin note `cmt`
+                          (annot.h; 0 removes it) */
+    u16 cmt;
 } wp_style_delta;
 
 /* Applies `delta` to every run overlapping [start, end), splitting runs

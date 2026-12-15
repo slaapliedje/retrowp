@@ -103,6 +103,7 @@ wp_status wp_document_cstyle_find_or_add(wp_document *doc, const wp_char_style *
         if (existing->font == style->font &&
             existing->note == style->note &&
             existing->xe == style->xe &&
+            existing->cmt == style->cmt &&
             existing->size_twips == style->size_twips &&
             existing->flags == style->flags &&
             existing->color_r == style->color_r &&
@@ -383,6 +384,45 @@ const wp_index_entry *wp_document_xe_get(const wp_document *doc, u16 id)
     return &doc->xes[id];
 }
 
+wp_status wp_document_cmt_add(wp_document *doc, const u8 *text, u32 len, u16 *out)
+{
+    wp_span s;
+    wp_status st;
+
+    *out = 0;
+    if (text == NULL) len = 0;
+    if (doc->cmt_count == 0xFFFFu) return WP_RANGE;
+    if ((u32)doc->cmt_count + 2 > doc->cmt_capacity) {
+        u32 new_cap = wp_grow_capacity(doc->cmt_capacity, (u32)doc->cmt_count + 2, 4);
+        void *mem;
+        if (new_cap > 0xFFFFu) new_cap = 0xFFFFu;
+        mem = mem_realloc(doc->cmts, (u32)doc->cmt_capacity * (u32)sizeof(wp_span),
+                          new_cap * (u32)sizeof(wp_span));
+        if (mem == NULL) return WP_NOMEM;
+        doc->cmts = (wp_span *)mem;
+        doc->cmt_capacity = (u16)new_cap;
+    }
+    if (doc->cmt_count == 0) {
+        memset(&doc->cmts[0], 0, sizeof(wp_span));
+        doc->cmt_count = 1;
+    }
+    memset(&s, 0, sizeof(s));
+    if (len > 0) {
+        st = wp_strpool_append(&doc->strings, text, len, &s);
+        if (st != WP_OK) return st;
+    }
+    doc->cmts[doc->cmt_count] = s;
+    *out = doc->cmt_count;
+    doc->cmt_count++;
+    return WP_OK;
+}
+
+const wp_span *wp_document_cmt_get(const wp_document *doc, u16 id)
+{
+    if (id == 0 || id >= doc->cmt_count) return NULL;
+    return &doc->cmts[id];
+}
+
 /* Does `name` contain `word`, case ignored? */
 static wp_bool name_has(const u8 *name, u32 len, const char *word)
 {
@@ -451,6 +491,9 @@ wp_status wp_document_init(wp_document *doc)
     doc->xes = NULL;
     doc->xe_count = 0;
     doc->xe_capacity = 0;
+    doc->cmts = NULL;
+    doc->cmt_count = 0;
+    doc->cmt_capacity = 0;
     doc->named = NULL;
     doc->named_count = 0;
     doc->named_capacity = 0;
@@ -544,6 +587,7 @@ void wp_document_free(wp_document *doc)
     mem_free(doc->frames);
     mem_free(doc->fonts);
     mem_free(doc->xes);
+    mem_free(doc->cmts);
     mem_free(doc->named);
     wp_strpool_free(&doc->strings);
 }

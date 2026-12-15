@@ -8,6 +8,8 @@
 #include "format_txt.h"
 #include "platform.h"
 #include "gateway_harness.h"
+#include "annot.h"
+#include "editing.h"
 
 /* Drives offload/gateway/odt_gateway.py (M7 T7.2) through the exact same
    offload_client.c API test_offload.c already proves against
@@ -1454,4 +1456,72 @@ void test_convert_japanese(void)
     gateway_convert(OFFLOAD_CONVERT_EXPORT, OFFLOAD_FORMAT_PDF, (const u8 *)rtf, (u32)strlen(rtf), &out, &out_len);
     ASSERT_TRUE(out_len > 5 && memcmp(out, "%PDF-", 5) == 0);
     mem_free(out);
+}
+
+/* Margin notes (M30 T30.8, annot.h) out through the gateway as ODT and
+   as Word, and in again: each note's words and what it says, one of
+   them across two paragraphs. */
+static void note_check(wp_document *doc, u32 pi, u32 off, const char *want, u32 from, u32 to)
+{
+    wp_pos at, s, e;
+    const wp_span *t;
+    u16 id;
+    wp_paragraph *para;
+    u32 n = 0, ri;
+
+    at.section = 0; at.paragraph = pi; at.run = 0; at.offset = off;
+    id = wp_annot_at(doc, at, &s, &e);
+    ASSERT_TRUE(id != 0);
+    if (id == 0) return;
+    t = wp_document_cmt_get(doc, id);
+    ASSERT_TRUE(t != NULL && t->length == strlen(want));
+    if (t != NULL && t->length == strlen(want))
+        ASSERT_MEM_EQ(wp_strpool_get(&doc->strings, *t), want, t->length);
+    para = wp_section_paragraph_get(wp_document_section_get(doc, 0), s.paragraph);
+    for (ri = 0; ri < s.run; ri++) n += para->runs[ri].text.length;
+    ASSERT_EQ_U32(s.paragraph * 1000u + n + s.offset, from);
+    para = wp_section_paragraph_get(wp_document_section_get(doc, 0), e.paragraph);
+    n = 0;
+    for (ri = 0; ri < e.run; ri++) n += para->runs[ri].text.length;
+    ASSERT_EQ_U32(e.paragraph * 1000u + n + e.offset, to);
+}
+
+void test_convert_margin_notes_through_odt_and_docx(void)
+{
+    static const char txt[] = "Alpha beta gamma\ndelta epsilon\n";
+    static u8 rtf[4096];
+    static const u8 formats[2] = { OFFLOAD_FORMAT_ODT, OFFLOAD_FORMAT_DOCX };
+    wp_document doc;
+    wp_undo_journal j;
+    wp_pos a, b;
+    u32 rtf_len = 0, k;
+
+    ASSERT_TRUE(format_txt_import((const u8 *)txt, (u32)strlen(txt), &doc) == WP_OK);
+    wp_undo_journal_init(&j);
+    a.section = 0; a.paragraph = 0; a.run = 0; a.offset = 6;
+    b = a; b.offset = 10;
+    ASSERT_TRUE(wp_annot_set(&doc, &j, a, b, (const u8 *)"Second letter", 13, NULL) == WP_OK);
+    a = wp_annot_at(&doc, a, NULL, &b) != 0 ? b : a;    /* just past "beta" */
+    a.offset += 1;                                       /* "gamma" */
+    b.paragraph = 1; b.run = 0; b.offset = 5;           /* to the end of "delta" */
+    ASSERT_TRUE(wp_annot_set(&doc, &j, a, b, (const u8 *)"Spans \xce\xb3 to \xce\xb4", 14, NULL) == WP_OK);
+    ASSERT_TRUE(format_rtf_export(&doc, rtf, sizeof(rtf), &rtf_len) == WP_OK);
+    wp_undo_journal_free(&j);
+    wp_document_free(&doc);
+
+    for (k = 0; k < 2; k++) {
+        u8 *out, *back;
+        u32 out_len, back_len;
+        wp_document d2;
+        gateway_convert(OFFLOAD_CONVERT_EXPORT, formats[k], rtf, rtf_len, &out, &out_len);
+        ASSERT_TRUE(has_bytes(out, out_len, "PK"));
+        gateway_convert(OFFLOAD_CONVERT_IMPORT, formats[k], out, out_len, &back, &back_len);
+        mem_free(out);
+        ASSERT_TRUE(format_rtf_import(back, back_len, &d2) == WP_OK);
+        mem_free(back);
+        note_check(&d2, 0, 7, "Second letter", 6, 10);
+        note_check(&d2, 0, 12, "Spans \xce\xb3 to \xce\xb4", 11, 1005);
+        ASSERT_EQ_U32(wp_annot_count(&d2), 2u);
+        wp_document_free(&d2);
+    }
 }
