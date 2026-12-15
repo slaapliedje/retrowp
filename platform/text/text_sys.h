@@ -30,6 +30,12 @@
    mode and takes Ctrl+Break and the critical-error handler; Unix starts
    curses and ends it. */
 void text_sys_open(void);
+#ifdef TEXT_SYS_HEAP_REPORT
+/* What a machine whose memory is tight has left for the document: free
+   bytes in all, and the largest one block (the most one mem_alloc can
+   be given). For the CI marker; DOS only (M31). */
+void text_sys_heap(u32 *free_bytes, u32 *largest);
+#endif
 void text_sys_close(void);
 
 /* The sentence for a device error the machine kept while an action ran

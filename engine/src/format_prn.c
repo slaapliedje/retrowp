@@ -191,7 +191,11 @@ static void put_tenths(prn_state *s, long t)
 }
 
 /* ps_script.h's writer: its font into the document. */
-static void put_cb(void *user, const char *str, u32 n)
+/* Not static: its address is handed on, and on DOS this module is an
+   overlay the overlay manager may move; a global function is reached
+   through the linker's vector, a static one would not be (M31). */
+void format_prn_put_cb(void *user, const char *str, u32 n);
+void format_prn_put_cb(void *user, const char *str, u32 n)
 {
     put((prn_state *)user, (const u8 *)str, n);
 }
@@ -341,7 +345,7 @@ static void drv_begin_doc(prn_state *s)
         if (wp_ps_script_in(s->doc->strings.bytes, s->doc->strings.length)) {
             long cs = size * 78L / 100L;
             put_str(s, k_ps_ro);
-            wp_ps_script_font(put_cb, s);
+            wp_ps_script_font(format_prn_put_cb, s);
             /* /WPCyrG: the same font with every code 128 higher, so no
                Cyrillic byte in the grid is a space, a tab or a bracket. */
             put_str(s, "/WPCyr findfont dup length dict begin { 1 index /FID ne { def } { pop pop } ifelse } forall"
@@ -354,7 +358,7 @@ static void drv_begin_doc(prn_state *s)
         /* Japanese (ps_wide.h): the document's characters. /F size JF. */
         if (wp_ps_wide_in(s->doc->strings.bytes, s->doc->strings.length)) {
             if (!wp_ps_script_in(s->doc->strings.bytes, s->doc->strings.length)) put_str(s, k_ps_ro);
-            wp_ps_wide_need(&s->wide, s->doc->strings.bytes, s->doc->strings.length, put_cb, s);
+            wp_ps_wide_need(&s->wide, s->doc->strings.bytes, s->doc->strings.length, format_prn_put_cb, s);
             put_str(s, "/JF { exch findfont exch scalefont setfont } bind def\n");
         }
         put_str(s, "/M { moveto } bind def /S { show } bind def\n"

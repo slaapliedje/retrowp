@@ -4367,11 +4367,15 @@ character sheet stopped opening on 2026-12-01 (Cyrillic), 2026-12-12
 most is used rarely. The DOS build stays 8086 real mode (the user's
 choice, 2026-12-13), so the code must share memory.
 
-- [ ] T31.1 Measure. Per module, code size from the link map, and which
+- [x] T31.1 Measure. Per module, code size from the link map, and which
       run only on request (export formats, printing, merge, the keymaps
       not in use, Page View's drawing, kana conversion).
       AC: a table in docs/dos-platform.md, and the heap free after
       opening the character sheet, through the CI marker.
+      Met (2026-12-15): the marker's "heap free=N largest=N" line
+      (text_sys_heap, found by taking what malloc gives); the map written
+      every build; the table in docs/dos-platform.md, "Overlays". Before:
+      2,732 bytes free with the character sheet open.
 - [ ] T31.2 Overlays with Open Watcom's dynamic overlay manager (wlink
       `option dynamic`, `begin autosection ... end`). Function pointers
       into overlaid code (the action table, keymap engines) go through
@@ -4380,9 +4384,21 @@ choice, 2026-12-13), so the code must share memory.
       before; every DOS gate (smoke, matrix, character sheet, print)
       passes on all its machines; a keymap switch and an export each
       load their overlay and work.
-- [ ] T31.3 The rule written down: what may be resident, what must be
+      Met (2026-12-15): 37 modules, 218,619 bytes of code, overlaid in a
+      48 KB area; the program asks DOS for 440,530 bytes, from 606,864;
+      158,325 free with the sheet open. DOS smoke 9/9 (Help again),
+      matrix 3/3, character sheet 4/4. Under keymap=emacs, C-x C-s wrote
+      the typed text through the overlaid RTF writer; under keymap=vim,
+      :w wrote a Markdown file through the overlaid Markdown writer.
+      Help opens over the character sheet. No separate print gate runs
+      DOS; printing's modules (pageprint, psdev) stay resident, as they
+      hand on static functions.
+- [x] T31.3 The rule written down: what may be resident, what must be
       overlaid, and a gate that fails when the free heap after opening
       the character sheet drops below a floor.
+      Met (2026-12-15): the rule is in docs/dos-platform.md, "Overlays";
+      ci_charsheet.sh fails DOS below DOS_HEAP_FLOOR (120,000 bytes),
+      shown failing at a floor of 200,000.
 ---
 
 ## M32 — Translate a document on the Pi

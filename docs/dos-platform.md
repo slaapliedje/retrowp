@@ -693,14 +693,92 @@ file. DOS draws no pages, so the build now leaves `pagecanvas.c` out
 (`DOS_COMMON_OBJ` in the Makefile; `WP_NO_PAGE_CANVAS` skips app_ctx.c's
 one call), 11 KB of code and data it never ran. RETROWP.EXE went to
 601,874 bytes, below where it was before notes. Still broken, and since
-T30.7 at least: with the character sheet open, Help says "Not enough
+T30.7 at least: with the character sheet open, Help said "Not enough
 memory to open Help" (its 33 KB of text must fit in one free block), and
-the smoke's Help self-check fails on every machine for the same reason.
-That is M31's to cure.
+the smoke's Help self-check failed on every machine for the same reason.
+Overlays (below) cured both the next day.
 
 Not measured: printing, saving, spell checking and the file dialogs.
 They run on the Amiga's 4 KB too, but if a DOS path ever needs more, the
 symptom is a crash with no message, as in 2 above.
+
+## Overlays (M31, 2026-12-15)
+
+The four memory incidents above had one cause: every byte of code was
+resident, and code was 450 KB of a 640 KB machine. With the character
+sheet open, DOS had 2,732 bytes free (the largest block 2,159), so Help,
+which needs one 33 KB block for its text, could not open, and the smoke's
+Help self-check failed on every machine.
+
+**Measured** (T31.1). The DOS program writes a third line into its CI
+marker, `heap free=N largest=N` (`text_sys_heap`, platform/dos/sys_dos.c,
+under `TEXT_SYS_HEAP_REPORT`). It is found the way a document would find
+it: the largest block `malloc` gives, taken, and again, until nothing is
+left, then all given back. (`_fheapwalk` answers `_HEAPBADBEGIN` on its
+first step under this build, so the heap is not walked.) The link map is
+now written on every build, beside the program (`bin/dos/RETROWP.map`).
+
+Code per module, from that map. Resident, the 25 largest (bytes):
+
+| module | code | module | code | module | code |
+|---|---|---|---|---|---|
+| actions | 46,990 | app_shell | 18,080 | undo | 12,492 |
+| rulerbar | 11,157 | pageprint | 10,370 | linebreak | 9,101 |
+| typemacro | 8,056 | keymap | 7,477 | drawing | 7,290 |
+| edit | 7,129 | psdev | 6,779 | glyphrun | 6,586 |
+| docmodel | 5,889 | paginate | 5,801 | table | 5,554 |
+| motion | 5,244 | draw_dos | 4,960 | pistore | 4,822 |
+| viewport | 3,934 | menubar | 3,636 | devout | 3,635 |
+| vline | 3,319 | notes | 2,943 | offload_client | 2,930 |
+| pageview | 2,655 | | | | |
+
+Overlaid, all 37: format_rtf_import 26,552; format_prn 20,443; vimode
+12,986; bitmapfile 10,979; format_rtf_export 10,218; drawfile 8,730;
+msword 8,083; format_md 7,599; format_stw 7,326; emacs 7,269; wordstar
+7,247; format_wmf 7,114; merge 6,978; docindex 6,747; settings 6,315;
+config 5,698; stylefile 5,059; wordperfect 5,008; dialog_tcell 4,370;
+tools 4,333; toc 3,812; help_view 3,529; chatlog 3,367; annot 3,183;
+editcase 3,161; recovery 2,616; spell 2,595; help_doc 2,461; search
+2,308; jis 2,143; grammar 1,933; format_txt 1,890; kanadict 1,775; romaji
+1,496; format_ws_import 1,452; kanaconv 1,434; labels 410. In all 218,619
+bytes overlaid, 252,507 resident (71 modules), and the C library's
+14,125.
+
+**Overlaid** (T31.2) with Open Watcom's dynamic overlay manager. Every
+DOS object is compiled `-of` (the manager's frames); the program is
+linked by `wlink` from a directive file the Makefile writes
+(`dos_overlay_link`; `build/dos/retrowp.lnk`), the modules named in
+`DOS_OVERLAID` under one `autosection`, each its own overlay, loaded on
+first call into a 48 KB area (`DOS_OVERLAY_AREA`) and kept there while
+there is room. Only code is overlaid: an overlaid module's data, near and
+far, stays resident (the map puts it after the area), so a keymap's state
+survives its code being dropped. SMOKE.EXE is linked the same way, so the
+matrix tests what ships.
+
+The rule (wlink guide 4.3.3): a module may be overlaid only if it never
+hands on the address of one of its STATIC functions. The manager moves
+modules; a call through a global function's address goes by the linker's
+vector and finds it, a static one's would not. Thirteen modules take such
+addresses (actions, app_shell, pageprint, psdev, imgcache, drawpaint,
+offload_client and others) and stay resident. format_prn's and
+format_rtf_export's one each was made global
+(`format_prn_put_cb`, `format_rtf_put_wmf_hex`) so they could go.
+
+Result: the program asks DOS for 440,530 bytes, from 606,864 (the EXE on
+disk is larger, 638,592, as the overlays travel in it). With the
+character sheet open 158,325 bytes are free, the largest block 65,504
+(the most one block can be); with a one-line file, 205,001. Help opens
+over the character sheet.
+
+**What may be resident** (T31.3): code on the path of every keystroke
+and every repaint (the document model, editing, undo, layout, the line
+breaker, drawing, the menus, the shell), the machine's own backend
+(interrupt handlers above all), and any module that hands on a static
+function's address. **What should be overlaid**: everything a document
+reaches only on request -- a file format, a keymap, a dialog, a tool,
+Help. A new module goes in `DOS_OVERLAID` unless it is one of the first
+kind. The character-sheet gate holds the line: DOS fails when fewer than
+`DOS_HEAP_FLOOR` bytes (120,000) are free with the sheet open.
 
 ## Japanese: the second font (M27 T27.5, 2026-12-03)
 

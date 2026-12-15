@@ -23,6 +23,9 @@
    program: 30 KB of a 640 KB machine (M30, 2026-12-13; dos-platform.md). */
 #define TEXT_SYS_HELP_FILE        "C:\\RETROWP.HLP"
 #define TEXT_SYS_MAX_COLS         80
+/* The CI marker carries the free memory (text_sys_heap, sys_dos.c), the
+   number M31 watches. */
+#define TEXT_SYS_HEAP_REPORT
 #define TEXT_SYS_SAMPLE_WHERE \
     "real 16-bit DOS under Open Watcom. Word wrap and on-screen " \
     "rendering are driven entirely through the platform.h metrics seam " \

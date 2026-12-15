@@ -222,6 +222,9 @@ run_mac() {
 }
 
 # ---- DOS (DOSBox, S3 SVGA) ---------------------------------------------
+# Free memory DOS must have left with the character sheet open (M31
+# T31.3). 158,325 when overlays came in (2026-12-15).
+DOS_HEAP_FLOOR="${DOS_HEAP_FLOOR:-120000}"
 run_dos() {
     _dir="$(mktemp -d)"
     mkdir -p "$_dir/c"
@@ -240,9 +243,16 @@ run_dos() {
         sleep 3
         _got="$(settled_summary "$_dir/c/RETROWP.ALV" 20)"
         DISPLAY="$_d" import -window root "$OUTDIR/dos.png" 2>/dev/null
+        # M31 T31.3: the room left for the document, from the marker's
+        # "heap free=" line (text_sys_heap, platform/dos/sys_dos.c). Below
+        # the floor, something has grown that should be an overlay
+        # (docs/dos-platform.md, "Overlays").
+        _heap="$(sed -n 's/^heap free=\([0-9]*\).*/\1/p' "$_dir/c/RETROWP.ALV" | tail -1)"
         if [ "$_got" != "$EXPECT" ]; then bad dos "opened \"$_got\""
         elif ! not_flat "$OUTDIR/dos.png"; then bad dos "the screen is blank"
-        else ok dos; fi
+        elif [ -z "$_heap" ]; then bad dos "it did not say how much memory is free"
+        elif [ "$_heap" -lt "$DOS_HEAP_FLOOR" ]; then bad dos "$_heap bytes free with the sheet open, below $DOS_HEAP_FLOOR"
+        else echo "dos: $_heap bytes free with the sheet open"; ok dos; fi
     fi
     kill -9 $_dp 2>/dev/null; wait $_dp 2>/dev/null
     kill $XVFB_PID 2>/dev/null; wait $XVFB_PID 2>/dev/null

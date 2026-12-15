@@ -2115,6 +2115,19 @@ static void tx_ci_write_alive(void)
         u32 n = wp_ci_doc_summary(&g_doc, sum, (u32)sizeof(sum));
         plat_file_write(f, (const u8 *)sum, n);
     }
+#ifdef TEXT_SYS_HEAP_REPORT
+    {   /* "heap free=N largest=N": M31's measure (text_sys.h) */
+        u32 fr, lg;
+        text_sys_heap(&fr, &lg);
+        plat_file_write(f, (const u8 *)"heap free=", 10);
+        len = tx_ci_decimal(buf, (u32)sizeof(buf), fr);
+        plat_file_write(f, (const u8 *)buf, len);
+        plat_file_write(f, (const u8 *)" largest=", 9);
+        len = tx_ci_decimal(buf, (u32)sizeof(buf), lg);
+        plat_file_write(f, (const u8 *)buf, len);
+        plat_file_write(f, (const u8 *)"\n", 1);
+    }
+#endif
     plat_file_close(f);
 }
 

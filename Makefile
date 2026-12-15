@@ -820,6 +820,7 @@ $(MAC_BUILD)/engine $(MAC_BUILD)/transport $(MAC_BUILD)/services:
 DOS_TOOLROOT ?= $(HOME)/opt/watcom
 DOSCC        ?= $(DOS_TOOLROOT)/binl64/wcc
 DOSLINK      ?= $(DOS_TOOLROOT)/binl64/wcl
+DOSWLINK     ?= $(DOS_TOOLROOT)/binl64/wlink
 DOS_ENV       = WATCOM=$(DOS_TOOLROOT) PATH=$(DOS_TOOLROOT)/binl64:$$PATH
 
 # Watcom's own make-dependency generation. Not $(DEPFLAGS): wcc names the
@@ -863,8 +864,8 @@ endef
 # conventional memory, and every byte of code is a byte the document
 # cannot have: the character sheet ran out of room for its layout when
 # Final Writer's motions added 8 KB (2026-11-30); -os gives back 10.
-DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx -os -dWP_NO_PAGE_CANVAS
-DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os -dWP_NO_PAGE_CANVAS
+DOS_STRICT_CFLAGS  = -0 -ml -bt=dos -zt256 -za -zastd=c89 -we -wx -os -of -dWP_NO_PAGE_CANVAS
+DOS_RELAXED_CFLAGS = -0 -ml -bt=dos -zt256 -wx -os -of -dWP_NO_PAGE_CANVAS
 # Project headers first, Watcom's h/ LAST, deliberately: Watcom ships a
 # same-named endian.h (OS/2-oriented) that shadowed the real one when
 # searched first, producing bizarre parse errors deep inside Watcom's
@@ -887,6 +888,37 @@ DOS_SERVICES_OBJ  = $(patsubst services/spell/%.c,$(DOS_BUILD)/services/%.o,$(pa
 # unused was the difference between the character sheet opening and not
 # (M30 T30.8). app_ctx.c skips its one call under WP_NO_PAGE_CANVAS.
 DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(filter-out platform/common/pagecanvas.c,$(PLATFORM_COMMON_SRC)))
+
+# Overlays (M31; docs/dos-platform.md, "Overlays"). The code a document
+# needs only on request is linked as overlays under Open Watcom's dynamic
+# overlay manager: each module its own, loaded into one shared area when
+# first called and kept while there is room. Everything else is resident.
+# A module may be overlaid only if it never hands on the address of one
+# of its STATIC functions -- the manager moves modules, and only a global
+# function is reached through the linker's vector (wlink guide 4.3.3).
+# Every DOS object is compiled -of for the manager's frames.
+DOS_OVERLAID = format_rtf_import format_rtf_export format_prn format_md \
+               format_stw format_wmf format_txt format_ws_import \
+               bitmapfile drawfile merge stylefile \
+               vimode emacs wordstar msword wordperfect \
+               tools chatlog editcase recovery spell grammar search \
+               help_doc help_view jis kanadict romaji kanaconv \
+               toc docindex annot labels dialog_tcell config settings
+# The area the overlays share: what the working set needs (the RTF
+# reader, the keymap in use, a dialog) without loading again.
+DOS_OVERLAY_AREA = 48
+# $(1) the program, $(2) its objects, $(3) the directive file to write.
+define dos_overlay_link
+	$(file >$(3),system dos)
+	$(file >>$(3),name $(1))
+	$(file >>$(3),option quiet, map=$(1:.EXE=.map), stack=16384, dynamic, area=$(DOS_OVERLAY_AREA)k)
+	$(foreach o,$(filter-out $(addprefix %/,$(addsuffix .o,$(DOS_OVERLAID))),$(2)),$(file >>$(3),file $(o)))
+	$(file >>$(3),begin)
+	$(file >>$(3),autosection)
+	$(foreach o,$(filter $(addprefix %/,$(addsuffix .o,$(DOS_OVERLAID))),$(2)),$(file >>$(3),file $(o)))
+	$(file >>$(3),end)
+	env $(DOS_ENV) $(DOSWLINK) @$(3)
+endef
 
 # platform/dos's own sources, excluding main.c (its own main() vs.
 # dos_smoke.c's) -- mirrors ATARI_PLATFORM_SRC's identical filter-out.
@@ -959,7 +991,7 @@ $(DOS_BUILD)/smoke/conformance.o: $(RETROPLAT)/tests/conformance.c | $(DOS_BUILD
 	env $(DOS_ENV) $(DOSCC) $(DOS_RELAXED_CFLAGS) $(DOS_INCLUDES) -i=$(RETROPLAT)/tests -fo=$@ $<
 
 $(DOS_BIN)/SMOKE.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/smoke/dos_smoke.o $(DOS_BUILD)/smoke/conformance.o $(DOS_ENGINE_OBJ) $(DOS_COMMON_OBJ) $(DOS_TRANSPORT_OBJ) $(DOS_SERVICES_OBJ) | $(DOS_BIN)
-	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k16384 $^ -fe=$@
+	$(call dos_overlay_link,$@,$^,$(DOS_BUILD)/smoke.lnk)
 
 .PHONY: dos-smoke
 dos-smoke: $(DOS_BIN)/SMOKE.EXE $(DOS_BIN)/RETROWP.HLP
@@ -997,7 +1029,7 @@ $(DOS_BUILD)/app/%.o: $(RETROPLAT)/backends/textcell/%.c | $(DOS_BUILD)/app
 	@$(call dos_depfix,$(@:.o=.d))
 
 $(DOS_BIN)/RETROWP.EXE: $(DOS_PLATFORM_OBJ) $(DOS_BUILD)/app/main.o $(DOS_ENGINE_OBJ) $(DOS_COMMON_OBJ) $(DOS_TRANSPORT_OBJ) $(DOS_SERVICES_OBJ) | $(DOS_BIN)
-	env $(DOS_ENV) $(DOSLINK) -0 -ml -bt=dos -k16384 $^ -fe=$@
+	$(call dos_overlay_link,$@,$^,$(DOS_BUILD)/retrowp.lnk)
 
 $(DOS_BUILD)/engine $(DOS_BUILD)/transport $(DOS_BUILD)/services $(DOS_BUILD)/common $(DOS_BUILD)/smoke $(DOS_BUILD)/app $(DOS_BIN):
 	mkdir -p $@

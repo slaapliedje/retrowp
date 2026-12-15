@@ -175,3 +175,47 @@ void text_sys_image_cache_path(char *out, u32 n)
     out[10] = (char)('0' + n % 10u);
     memcpy(out + 11, ".TMP", 5); /* includes NUL */
 }
+
+/* The free memory a document could still have (M31), found the way a
+   document would find it: the largest block malloc will give, taken,
+   and again, until nothing of 16 bytes is left; then all given back. The
+   heap's own free entries and what DOS has not yet given it are both
+   counted, as only malloc knows how they combine. (_fheapwalk answers
+   _HEAPBADBEGIN at once under this build, so the heap is not walked.) */
+static u32 largest_malloc(void)
+{
+    u32 lo = 0, hi = 65520uL;   /* mem_dos.c's DOS_ALLOC_MAX */
+    void *p;
+
+    while (hi - lo > 16) {
+        u32 mid = lo + (hi - lo) / 2;
+        p = malloc((size_t)mid);
+        if (p != NULL) { free(p); lo = mid; } else hi = mid;
+    }
+    return lo;
+}
+
+void text_sys_heap(u32 *free_bytes, u32 *largest)
+{
+    void *head = NULL;
+    u32 total = 0, first = 0, n;
+
+    for (;;) {
+        void *p;
+        n = largest_malloc();
+        if (n < sizeof(void *) + 16) break;
+        p = malloc((size_t)n);
+        if (p == NULL) break;
+        if (first == 0) first = n;
+        total += n;
+        *(void **)p = head;
+        head = p;
+    }
+    while (head != NULL) {
+        void *next = *(void **)head;
+        free(head);
+        head = next;
+    }
+    *free_bytes = total;
+    *largest = first;
+}

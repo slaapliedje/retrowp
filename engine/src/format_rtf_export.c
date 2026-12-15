@@ -466,7 +466,11 @@ static void rtf_emit_image_placeholder(rtf_writer *w, const wp_document *doc,
     rtf_write_str(w, "]}");
 }
 
-static void put_wmf_hex(void *user, const u8 *bytes, u32 n)
+/* Not static: its address is handed on, and on DOS this module is an
+   overlay the overlay manager may move; a global function is reached
+   through the linker's vector, a static one would not be (M31). */
+void format_rtf_put_wmf_hex(void *user, const u8 *bytes, u32 n);
+void format_rtf_put_wmf_hex(void *user, const u8 *bytes, u32 n)
 {
     rtf_write_hex((rtf_writer *)user, bytes, n);
 }
@@ -490,7 +494,7 @@ static void rtf_emit_drawing(rtf_writer *w, const wp_document *doc, const wp_ima
     rtf_write_str(w, "\\pichgoal"); rtf_write_i32(w, desc->display_height_twips);
     rtf_write_str(w, "\r\n");
     (void)drawing_to_wmf(ops, desc->drawing.length, desc->width_px, desc->height_px,
-                         put_wmf_hex, w, NULL);
+                         format_rtf_put_wmf_hex, w, NULL);
     rtf_write_str(w, "}");
 }
 
