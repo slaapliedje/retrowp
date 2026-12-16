@@ -4482,9 +4482,28 @@ format Settings names as preferred. The original is never touched.
       it). retroplat's transport_atari.c now gives AUX an 8 KB buffer
       while the link is open, and ci_atari_convert_serial.sh runs under
       TOS 1.04 as well as EmuTOS (which had hidden it).
-- [ ] T32.3 Long documents: chapter-sized chunks, resumable after a
+- [x] T32.3 Long documents: chapter-sized chunks, resumable after a
       dropped link, and a per-chunk review so a writer can retranslate one
       passage. AC: a 300-page sample translates end to end over serial.
+      Done 2026-12-15: `wp_translate_job` (docs/document-model.md, "Long
+      documents"). A chunk ends before a Heading 1, or every 20 KB of
+      text. Tools > Translate... has "Check chapters": after each chapter
+      it is shown with Go on / Translate it again / Stop here. Esc, a
+      stop or a dropped link leaves the job, and Tools > Translate...
+      offers Go on (or the last chapter again) until another document is
+      opened. The string pool is compacted between chunks. On the ST: a
+      304-page, 106,719-word sample (fake model) went over serial at
+      19200 on a TT (TOS 3.06, 10 MB ST-RAM), 2,370/2,370 paragraphs,
+      saved as RTF with no English left; and again with the gateway
+      killed at paragraph 1,232 and a new one started: "The Pi stopped
+      answering: 1232 of 2370 done", Tools > Translate... > Go on,
+      2,370/2,370. That run found two bugs, both fixed and tested: a link
+      lost across a chapter end counted its first refusals as the text's
+      (left untranslated), and Enter typed while stopped marked half a
+      done paragraph as not done. **Not on a 4 MB ST:** the pool's first
+      growth needs ~1.2 MB in one block and fails in chapter 1, before
+      any compaction; Help says a novel wants a TT or Falcon. A segmented
+      pool would fix it; not done.
 
 ---
 

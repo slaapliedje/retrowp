@@ -68,6 +68,74 @@ wp_status wp_translate_document(wp_document *doc, const char *lang, wp_translate
 wp_status wp_translate_paragraph(wp_document *doc, wp_paragraph *para, const char *lang,
                                  wp_translate_fn fn, void *user, wp_bool *plain);
 
+/* ---- long documents (T32.3) ----------------------------------------------
+
+   A book goes a chapter at a time: a chunk ends before a Heading 1, or
+   after about eight pages of text where there are no headings. Each
+   paragraph done is marked (wp_paragraph.translated), so after a dropped
+   link the next chunk carries on where the last stopped, the pieces the
+   link lost included; and the last chunk's text before it was translated
+   is kept (the old words are still in the string pool: only the runs are
+   copied), so Translate Again puts it back and does it once more. */
+
+#define WP_TR_DONE 1u
+#define WP_TR_SKIP 2u
+
+/* Text in a chunk with no Heading 1 in it, in bytes: about eight pages. */
+#define WP_TRANSLATE_CHUNK_TEXT 20000uL
+
+typedef struct {
+    char    lang[8];
+    u32     total;        /* pieces to do when the job started */
+    u32     done;         /* of those, handled (translated or refused) */
+    u32     chunks;       /* chunks finished */
+    wp_bool finished;     /* nothing left to do */
+    wp_bool link_lost;    /* the last chunk stopped: TR_GIVE_UP refusals in a row */
+    wp_bool whole;        /* no chunk boundaries (wp_translate_document) */
+    u32     run;          /* refusals in a row so far, across chunk ends */
+    u32     run_si[3], run_item[3];   /* where they were (TR_GIVE_UP of them) */
+    u32     chunk_si, chunk_pi;   /* where the last chunk's first paragraph is */
+    wp_translate_report report;   /* running totals; pieces == total */
+    wp_translate_report last;     /* the last chunk's alone */
+    u8     *headers;      /* per section: 1 header, 2 footer, 4/8 refused */
+    u32     header_count;
+    void   *snap;         /* the last chunk before it was translated */
+    u32     snap_count, snap_cap;
+    /* Set by a caller whose undo journal is empty whenever it calls
+       wp_translate_job_next: then the old words of the chunks before are
+       dropped from the string pool (wp_document_compact_strings) once
+       WP_TRANSLATE_COMPACT_AT bytes of them have piled up, so a book
+       and its translation need not both fit (a 300-page novel on a
+       4 MB ST). */
+    wp_bool compact;
+    u32     dead;         /* old words not yet dropped */
+    u32     freed;        /* dropped so far */
+} wp_translate_job;
+
+#define WP_TRANSLATE_COMPACT_AT 65536uL
+
+/* A new job into `lang`: every mark cleared, the pieces counted. */
+wp_status wp_translate_job_start(wp_translate_job *job, wp_document *doc, const char *lang);
+
+/* The next chunk. WP_OK when it is done (job->finished once nothing is
+   left); WP_ERR when progress said stop (job->report.cancelled) or the
+   link was lost (job->link_lost: those pieces stay to do, and the next
+   call tries them again); WP_NOMEM. The document is marked modified if
+   anything changed. progress is called with the job's running counts. */
+wp_status wp_translate_job_next(wp_translate_job *job, wp_document *doc, wp_translate_fn fn,
+                                wp_translate_progress_fn progress, void *user);
+
+/* The last chunk put back as it was before it was translated, so the
+   next wp_translate_job_next does it again. Only straight after it, with
+   no edit between (the chunk is found again by position). WP_RANGE when
+   there is no chunk to put back. */
+wp_status wp_translate_job_redo(wp_translate_job *job, wp_document *doc);
+
+/* Pieces of the document not yet done in this job: unmarked, with words. */
+u32 wp_translate_job_left(const wp_translate_job *job, wp_document *doc);
+
+void wp_translate_job_free(wp_translate_job *job);
+
 /* The translator the shells use: OFFLOAD_TRANSLATE to the gateway.
    `user` unused. WP_ERR with no gateway, or one without the op. */
 wp_status wp_translate_offload(void *user, const char *lang, const u8 *text, u32 len,

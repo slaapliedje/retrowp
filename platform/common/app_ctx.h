@@ -112,6 +112,10 @@ typedef struct wp_app_ctx {
        saved as it finishes): the same source the shell's own File > Save
        passes wp_action_save_file. NULL: saved without its pictures. */
     struct wp_image_source_s *image_source;
+    /* Counts documents replaced (wp_action_replace_document), so a
+       long job -- a translation stopped half way -- knows its document
+       is still the one on screen. */
+    u16 doc_generation;
 
     /* Where the bundled clipart lives (T16.5): a path prefix the
        backend's file names go after -- "CLIPART\\" on the ST and DOS,
@@ -250,5 +254,8 @@ typedef struct wp_app_ctx {
    the caller to fill in. */
 void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
                       wp_document *doc, wp_undo_journal *journal);
+
+/* A number no document has had yet (wp_app_ctx.doc_generation). */
+u16 wp_app_ctx_new_generation(void);
 
 #endif /* WP_APP_CTX_H */

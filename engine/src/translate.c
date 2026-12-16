@@ -4,6 +4,7 @@
 #include "merge.h"
 #include "offload.h"
 #include "strpool.h"
+#include "toc.h"
 #include "platform.h"
 
 /* M32: see translate.h. Everything a paragraph needs is on the heap: the
@@ -27,7 +28,7 @@ const u32 wp_translate_language_count =
 #define TR_KEEPS  64u
 
 /* Three refusals in a row and the link is taken to be gone. */
-#define TR_GIVE_UP 3u
+#define TR_GIVE_UP 3u   /* wp_translate_job's run_si/run_item hold this many */
 
 typedef struct {
     wp_cstyle base;
@@ -623,57 +624,304 @@ static wp_bool header_has_words(wp_document *doc, wp_span h)
     return (wp_bool)(t != NULL && h.length > 0 && span_has_words(t, h.length));
 }
 
+/* ---- the job: chunk by chunk (T32.3) -------------------------------------- */
+
+typedef struct {
+    u32     si, item;       /* item 0 header, 1 footer, 2 + paragraph index */
+    wp_run *runs;           /* a paragraph's runs before */
+    u16     run_count;
+    wp_span span;           /* a header's or footer's text before */
+    u8      mark;           /* its mark before */
+} tr_snap;
+
+static void snap_clear(wp_translate_job *job)
+{
+    tr_snap *sn = (tr_snap *)job->snap;
+    u32 i;
+
+    for (i = 0; i < job->snap_count; i++)
+        if (sn[i].runs != NULL) mem_free(sn[i].runs);
+    job->snap_count = 0;
+}
+
+static wp_status snap_add(wp_translate_job *job, wp_document *doc, u32 si, u32 item, u8 mark)
+{
+    tr_snap *sn;
+    wp_section *sec = wp_document_section_get(doc, si);
+
+    if (job->snap_count == job->snap_cap) {
+        u32 cap = job->snap_cap == 0 ? 32u : job->snap_cap * 2u;
+        void *grown = job->snap == NULL ? mem_alloc(cap * (u32)sizeof(tr_snap))
+                    : mem_realloc(job->snap, job->snap_cap * (u32)sizeof(tr_snap), cap * (u32)sizeof(tr_snap));
+        if (grown == NULL) return WP_NOMEM;
+        job->snap = grown;
+        job->snap_cap = cap;
+    }
+    sn = (tr_snap *)job->snap + job->snap_count;
+    memset(sn, 0, sizeof(*sn));
+    sn->si = si;
+    sn->item = item;
+    sn->mark = mark;
+    if (item < 2u) {
+        sn->span = item == 0 ? sec->header : sec->footer;
+    } else {
+        wp_paragraph *para = wp_section_paragraph_get(sec, item - 2u);
+        if (para->run_count > 0) {
+            sn->runs = (wp_run *)mem_alloc((u32)para->run_count * (u32)sizeof(wp_run));
+            if (sn->runs == NULL) return WP_NOMEM;
+            memcpy(sn->runs, para->runs, (u32)para->run_count * (u32)sizeof(wp_run));
+        }
+        sn->run_count = para->run_count;
+    }
+    job->snap_count++;
+    return WP_OK;
+}
+
+/* A header's or footer's mark: bits 0/1 done, 2/3 refused. Sections
+   added since the job started count as done: they were never counted. */
+static u8 head_mark(const wp_translate_job *job, u32 si, u32 item)
+{
+    u8 b;
+    if (si >= job->header_count) return (u8)WP_TR_DONE;
+    b = job->headers[si];
+    if (b & (item == 0 ? 1u : 2u)) return (u8)WP_TR_DONE;
+    if (b & (item == 0 ? 4u : 8u)) return (u8)WP_TR_SKIP;
+    return 0;
+}
+
+static void set_head_mark(wp_translate_job *job, u32 si, u32 item, u8 mark)
+{
+    u8 keep;
+    if (si >= job->header_count) return;
+    keep = (u8)(job->headers[si] & (item == 0 ? 0x0Au : 0x05u));
+    if (mark == WP_TR_DONE) keep |= (u8)(item == 0 ? 1u : 2u);
+    if (mark == WP_TR_SKIP) keep |= (u8)(item == 0 ? 4u : 8u);
+    job->headers[si] = keep;
+}
+
+static u8 piece_mark(const wp_translate_job *job, wp_section *sec, u32 si, u32 item)
+{
+    if (item < 2u) return head_mark(job, si, item);
+    return wp_section_paragraph_get(sec, item - 2u)->translated;
+}
+
+static void set_piece_mark(wp_translate_job *job, wp_section *sec, u32 si, u32 item, u8 mark)
+{
+    if (item < 2u) set_head_mark(job, si, item, mark);
+    else wp_section_paragraph_get(sec, item - 2u)->translated = mark;
+}
+
+static wp_bool piece_has_words(wp_document *doc, wp_section *sec, u32 item)
+{
+    if (item == 0) return header_has_words(doc, sec->header);
+    if (item == 1) return header_has_words(doc, sec->footer);
+    return para_has_words(doc, wp_section_paragraph_get(sec, item - 2u));
+}
+
+static u32 piece_bytes(wp_section *sec, u32 item)
+{
+    wp_paragraph *para;
+    u32 n = 0;
+    u16 r;
+
+    if (item < 2u) return item == 0 ? sec->header.length : sec->footer.length;
+    para = wp_section_paragraph_get(sec, item - 2u);
+    for (r = 0; r < para->run_count; r++) n += para->runs[r].text.length;
+    return n;
+}
+
+u32 wp_translate_job_left(const wp_translate_job *job, wp_document *doc)
+{
+    u32 si, item, n = 0;
+
+    for (si = 0; si < doc->section_count; si++) {
+        wp_section *sec = wp_document_section_get(doc, si);
+        for (item = 0; item < sec->para_count + 2u; item++)
+            if (piece_mark(job, sec, si, item) == 0 && piece_has_words(doc, sec, item)) n++;
+    }
+    return n;
+}
+
+void wp_translate_job_free(wp_translate_job *job)
+{
+    snap_clear(job);
+    if (job->snap != NULL) mem_free(job->snap);
+    if (job->headers != NULL) mem_free(job->headers);
+    memset(job, 0, sizeof(*job));
+}
+
+wp_status wp_translate_job_start(wp_translate_job *job, wp_document *doc, const char *lang)
+{
+    u32 si, pi;
+
+    memset(job, 0, sizeof(*job));
+    strncpy(job->lang, lang, sizeof(job->lang) - 1u);
+    if (doc->section_count > 0) {
+        job->headers = (u8 *)mem_alloc(doc->section_count);
+        if (job->headers == NULL) return WP_NOMEM;
+        memset(job->headers, 0, doc->section_count);
+        job->header_count = doc->section_count;
+    }
+    for (si = 0; si < doc->section_count; si++) {
+        wp_section *sec = wp_document_section_get(doc, si);
+        for (pi = 0; pi < sec->para_count; pi++) wp_section_paragraph_get(sec, pi)->translated = 0;
+    }
+    job->total = wp_translate_job_left(job, doc);
+    job->report.pieces = job->total;
+    job->finished = (wp_bool)(job->total == 0);
+    return WP_OK;
+}
+
+wp_status wp_translate_job_next(wp_translate_job *job, wp_document *doc, wp_translate_fn fn,
+                                wp_translate_progress_fn progress, void *user)
+{
+    u32 si, item, n = 0, bytes = 0, run, carried, piece_bytes_before;
+    u32 *lost_si = job->run_si, *lost_item = job->run_item;
+    wp_bool changed = WP_FALSE;
+
+    snap_clear(job);
+    memset(&job->last, 0, sizeof(job->last));
+    job->link_lost = WP_FALSE;
+    job->report.cancelled = WP_FALSE;
+    if (job->finished) return WP_OK;
+    /* A link that goes on a chapter's last paragraph is still the link:
+       the refusals in a row carry on from the chunk before. */
+    run = carried = job->run;
+    if (job->compact && job->dead >= WP_TRANSLATE_COMPACT_AT) {
+        u32 freed = 0;
+        if (wp_document_compact_strings(doc, &freed) == WP_OK) {
+            job->freed += freed;
+            job->dead = 0;
+        }
+    }
+
+    for (si = 0; si < doc->section_count; si++) {
+        wp_section *sec = wp_document_section_get(doc, si);
+
+        for (item = 0; item < sec->para_count + 2u; item++) {
+            wp_bool plain = WP_FALSE;
+            wp_status one;
+
+            if (piece_mark(job, sec, si, item) != 0 || !piece_has_words(doc, sec, item)) continue;
+            if (n > 0 && !job->whole &&
+                ((item >= 2u && wp_toc_heading_level(doc, wp_section_paragraph_get(sec, item - 2u)) == 1u) ||
+                 bytes >= WP_TRANSLATE_CHUNK_TEXT))
+                goto chunk_done;
+            if (progress != NULL && !progress(user, job->done, job->total)) {
+                job->report.cancelled = WP_TRUE;
+                if (changed) wp_document_mark_modified(doc);
+                return WP_ERR;
+            }
+            if (n == 0) { job->chunk_si = si; job->chunk_pi = item < 2u ? 0 : item - 2u; }
+            if (!job->whole && snap_add(job, doc, si, item, 0) != WP_OK) {
+                if (changed) wp_document_mark_modified(doc);
+                return WP_NOMEM;
+            }
+            piece_bytes_before = piece_bytes(sec, item);
+            bytes += piece_bytes_before;
+            if (item < 2u) one = tr_header(doc, item == 0 ? &sec->header : &sec->footer, job->lang, fn, user, &plain);
+            else one = wp_translate_paragraph(doc, wp_section_paragraph_get(sec, item - 2u), job->lang, fn, user, &plain);
+            /* Translating a header may have moved the section table. */
+            sec = wp_document_section_get(doc, si);
+            n++;
+            job->done++;
+            if (one == WP_NOMEM) {
+                if (changed) wp_document_mark_modified(doc);
+                return WP_NOMEM;
+            }
+            if (one != WP_OK) {
+                set_piece_mark(job, sec, si, item, (u8)WP_TR_SKIP);
+                job->report.failed++;
+                job->last.failed++;
+                lost_si[run] = si;
+                lost_item[run] = item;
+                job->run = ++run;
+                if (run >= TR_GIVE_UP) {
+                    /* The link, not the text: these stay to do. */
+                    u32 k;
+                    for (k = 0; k < run; k++)
+                        set_piece_mark(job, wp_document_section_get(doc, lost_si[k]), lost_si[k], lost_item[k], 0);
+                    job->done -= run;
+                    job->report.failed -= run;
+                    job->last.failed -= run - carried;
+                    job->run = 0;
+                    job->link_lost = WP_TRUE;
+                    if (changed) wp_document_mark_modified(doc);
+                    return WP_ERR;
+                }
+                continue;
+            }
+            run = carried = job->run = 0;
+            job->dead += piece_bytes_before;
+            set_piece_mark(job, sec, si, item, (u8)WP_TR_DONE);
+            job->report.translated++;
+            job->last.translated++;
+            if (plain) { job->report.plain++; job->last.plain++; }
+            changed = WP_TRUE;
+        }
+    }
+    job->finished = WP_TRUE;
+chunk_done:
+    job->chunks++;
+    job->last.pieces = n;
+    if (changed) wp_document_mark_modified(doc);
+    if (job->finished && progress != NULL) progress(user, job->done, job->total);
+    return WP_OK;
+}
+
+wp_status wp_translate_job_redo(wp_translate_job *job, wp_document *doc)
+{
+    tr_snap *sn = (tr_snap *)job->snap;
+    u32 i;
+
+    if (job->snap_count == 0) return WP_RANGE;
+    for (i = job->snap_count; i-- > 0;) {
+        wp_section *sec = wp_document_section_get(doc, sn[i].si);
+        if (sec == NULL) return WP_RANGE;
+        if (sn[i].item < 2u) {
+            if (sn[i].item == 0) sec->header = sn[i].span;
+            else sec->footer = sn[i].span;
+        } else {
+            wp_paragraph *para;
+            if (sn[i].item - 2u >= sec->para_count) return WP_RANGE;
+            para = wp_section_paragraph_get(sec, sn[i].item - 2u);
+            if (wp_paragraph_run_reserve(para, sn[i].run_count) != WP_OK) return WP_NOMEM;
+            if (sn[i].run_count > 0) memcpy(para->runs, sn[i].runs, (u32)sn[i].run_count * (u32)sizeof(wp_run));
+            para->run_count = sn[i].run_count;
+            para->layout_dirty = WP_TRUE;
+        }
+        set_piece_mark(job, sec, sn[i].si, sn[i].item, sn[i].mark);
+    }
+    job->done -= job->snap_count;
+    job->run = 0;
+    /* The chapter's old words are live again; its translation is now the
+       dead text, about as much. */
+    job->report.translated -= job->last.translated;
+    job->report.failed -= job->last.failed;
+    job->report.plain -= job->last.plain;
+    memset(&job->last, 0, sizeof(job->last));
+    if (job->chunks > 0) job->chunks--;
+    job->finished = WP_FALSE;
+    snap_clear(job);
+    return WP_OK;
+}
+
 wp_status wp_translate_document(wp_document *doc, const char *lang, wp_translate_fn fn,
                                 wp_translate_progress_fn progress, void *user,
                                 wp_translate_report *report)
 {
-    u32 si, pi, done = 0, refused_run = 0;
-    wp_status st = WP_OK;
-    wp_bool changed = WP_FALSE;
+    wp_translate_job job;
+    wp_status st = wp_translate_job_start(&job, doc, lang);
 
     memset(report, 0, sizeof(*report));
-    for (si = 0; si < doc->section_count; si++) {
-        wp_section *sec = wp_document_section_get(doc, si);
-        if (header_has_words(doc, sec->header)) report->pieces++;
-        if (header_has_words(doc, sec->footer)) report->pieces++;
-        for (pi = 0; pi < sec->para_count; pi++)
-            if (para_has_words(doc, wp_section_paragraph_get(sec, pi))) report->pieces++;
+    if (st == WP_OK) {
+        job.whole = WP_TRUE;
+        st = wp_translate_job_next(&job, doc, fn, progress, user);
+        *report = job.report;
+        if (job.link_lost) report->failed += wp_translate_job_left(&job, doc) < TR_GIVE_UP
+                                             ? wp_translate_job_left(&job, doc) : TR_GIVE_UP;
     }
-
-    for (si = 0; si < doc->section_count && st == WP_OK; si++) {
-        wp_section *sec = wp_document_section_get(doc, si);
-        u32 item, items = sec->para_count + 2u;
-
-        for (item = 0; item < items && st == WP_OK; item++) {
-            wp_bool plain = WP_FALSE;
-            wp_status one;
-
-            if (item < 2u) {
-                wp_span *h = item == 0 ? &sec->header : &sec->footer;
-                if (!header_has_words(doc, *h)) continue;
-                if (progress != NULL && !progress(user, done, report->pieces)) { report->cancelled = WP_TRUE; st = WP_ERR; break; }
-                one = tr_header(doc, h, lang, fn, user, &plain);
-            } else {
-                wp_paragraph *para = wp_section_paragraph_get(sec, item - 2u);
-                if (!para_has_words(doc, para)) continue;
-                if (progress != NULL && !progress(user, done, report->pieces)) { report->cancelled = WP_TRUE; st = WP_ERR; break; }
-                one = wp_translate_paragraph(doc, para, lang, fn, user, &plain);
-            }
-            done++;
-            if (one == WP_NOMEM) { st = WP_NOMEM; break; }
-            if (one != WP_OK) {
-                report->failed++;
-                if (++refused_run >= TR_GIVE_UP) st = WP_ERR;
-                continue;
-            }
-            refused_run = 0;
-            report->translated++;
-            if (plain) report->plain++;
-            changed = WP_TRUE;
-        }
-    }
-    if (st == WP_OK && progress != NULL) progress(user, done, report->pieces);
-    if (changed) wp_document_mark_modified(doc);
+    wp_translate_job_free(&job);
     return st;
 }
 

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
+#include <stdlib.h>
 #include "docmodel.h"
 #include "platform.h"
 #include "growth_internal.h"
@@ -590,4 +591,89 @@ void wp_document_free(wp_document *doc)
     mem_free(doc->cmts);
     mem_free(doc->named);
     wp_strpool_free(&doc->strings);
+}
+
+/* ---- compacting the string pool (wp_document_compact_strings) ---------- */
+
+typedef struct {
+    u32      off;
+    wp_span *sp;
+} wp_compact_ref;
+
+static int compact_cmp(const void *a, const void *b)
+{
+    u32 x = ((const wp_compact_ref *)a)->off, y = ((const wp_compact_ref *)b)->off;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/* Calls take(sp) for every span of the document; returns how many. */
+static u32 compact_walk(wp_document *doc, wp_compact_ref *out)
+{
+    u32 n = 0, si, pi, i;
+
+#define WP_TAKE(s) do { if ((s).length > 0) { if (out != NULL) { out[n].off = (s).offset; out[n].sp = &(s); } n++; } } while (0)
+    for (si = 0; si < doc->section_count; si++) {
+        wp_section *sec = &doc->sections[si];
+        WP_TAKE(sec->header);
+        WP_TAKE(sec->footer);
+        for (pi = 0; pi < sec->para_count; pi++) {
+            wp_paragraph *para = &sec->paras[pi];
+            u16 r;
+            for (r = 0; r < para->run_count; r++) WP_TAKE(para->runs[r].text);
+        }
+    }
+    for (i = 0; i < doc->font_count; i++) WP_TAKE(doc->fonts[i].name);
+    for (i = 0; i < doc->xe_count; i++) { WP_TAKE(doc->xes[i].main); WP_TAKE(doc->xes[i].sub); }
+    for (i = 0; i < doc->cmt_count; i++) WP_TAKE(doc->cmts[i]);
+    for (i = 0; i < doc->named_count; i++) WP_TAKE(doc->named[i].name);
+    for (i = 0; i < doc->image_count; i++) {
+        WP_TAKE(doc->images[i].blob_path);
+        WP_TAKE(doc->images[i].source_name);
+        WP_TAKE(doc->images[i].drawing);
+    }
+#undef WP_TAKE
+    return n;
+}
+
+wp_status wp_document_compact_strings(wp_document *doc, u32 *freed_out)
+{
+    wp_compact_ref *refs;
+    u32 n, i, j, w, s, e, si, pi;
+    u8 *b = doc->strings.bytes;
+
+    if (freed_out != NULL) *freed_out = 0;
+    if (doc->title != 0 || doc->author != 0) return WP_UNSUPPORTED;
+    if (b == NULL || doc->strings.length <= 1) return WP_OK;
+    n = compact_walk(doc, NULL);
+    refs = (wp_compact_ref *)mem_alloc((n > 0 ? n : 1u) * (u32)sizeof(wp_compact_ref));
+    if (refs == NULL) return WP_NOMEM;
+    (void)compact_walk(doc, refs);
+    qsort(refs, (size_t)n, sizeof(wp_compact_ref), compact_cmp);
+
+    /* Live text as runs of overlapping or touching spans, each slid down
+       to where the last ended; byte 0 is the pool's permanent sentinel. */
+    w = 1;
+    i = 0;
+    while (i < n) {
+        s = refs[i].off;
+        e = s + refs[i].sp->length;
+        for (j = i + 1; j < n && refs[j].off <= e; j++) {
+            u32 end = refs[j].off + refs[j].sp->length;
+            if (end > e) e = end;
+        }
+        if (s < w) {                     /* a span on the sentinel: keep it where it is */
+            s = w;
+            if (e < s) e = s;
+        }
+        if (s != w) memmove(b + w, b + s, e - s);
+        for (; i < j; i++) refs[i].sp->offset = refs[i].off - s + w;
+        w += e - s;
+    }
+    mem_free(refs);
+    if (freed_out != NULL) *freed_out = doc->strings.length - w;
+    doc->strings.length = w;
+    for (si = 0; si < doc->section_count; si++)
+        for (pi = 0; pi < doc->sections[si].para_count; pi++)
+            doc->sections[si].paras[pi].layout_dirty = WP_TRUE;
+    return WP_OK;
 }

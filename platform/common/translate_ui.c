@@ -70,27 +70,37 @@ static wp_bool can_translate(wp_app_ctx *ctx)
    has popups. Starts at the last language chosen. */
 static u32 g_last_language = 11;          /* Greek, the pilot (wp_translate_languages) */
 
-static u32 pick_language(wp_app_ctx *ctx, wp_bool *cancelled)
+static wp_bool g_last_review;
+
+static u32 pick_language(wp_app_ctx *ctx, wp_bool *review, wp_bool *cancelled)
 {
     static const char *names[24];
-    plat_form_field f;
+    static const char *const k_no_yes[] = { "No", "Yes" };
+    plat_form_field f[2];
     u32 i, n = 0;
 
     for (i = 0; i < wp_translate_language_count && n < 24; i++) names[n++] = wp_translate_languages[i].name;
-    memset(&f, 0, sizeof(f));
-    f.kind = PLAT_FORM_CHOICE;
-    f.label = "Into";
-    f.options = names;
-    f.option_count = n;
-    f.index = g_last_language < n ? g_last_language : 0;
+    memset(f, 0, sizeof(f));
+    f[0].kind = PLAT_FORM_CHOICE;
+    f[0].label = "Into";
+    f[0].options = names;
+    f[0].option_count = n;
+    f[0].index = g_last_language < n ? g_last_language : 0;
+    f[1].kind = PLAT_FORM_CHOICE;
+    f[1].label = "Check chapters";      /* 17 letters is all the ST's form shows */
+    f[1].options = k_no_yes;
+    f[1].option_count = 2;
+    f[1].index = g_last_review ? 1u : 0u;
     *cancelled = WP_TRUE;
-    if (plat_dialog_form(ctx->window, (const u8 *)"Translate the document", 22, &f, 1, cancelled) != WP_OK) {
+    if (plat_dialog_form(ctx->window, (const u8 *)"Translate the document", 22, f, 2, cancelled) != WP_OK) {
         *cancelled = WP_TRUE;
         return 0;
     }
-    if (*cancelled || f.index >= n) { *cancelled = WP_TRUE; return 0; }
-    g_last_language = f.index;
-    return f.index;
+    if (*cancelled || f[0].index >= n) { *cancelled = WP_TRUE; return 0; }
+    g_last_language = f[0].index;
+    g_last_review = (wp_bool)(f[1].index == 1u);
+    *review = g_last_review;
+    return f[0].index;
 }
 
 /* The document is another one now: no file, no undo, the caret and the
@@ -251,38 +261,219 @@ static void tell_result(wp_app_ctx *ctx, const wp_translate_report *rep, wp_stat
     wp_action_tell(ctx, msg);
 }
 
+/* ---- the job: a chapter at a time (T32.3) ------------------------------ */
+
+static wp_translate_job g_job;
+static wp_bool g_job_on;              /* a translation stopped half way */
+static u16     g_job_gen;             /* ctx->doc_generation it belongs to */
+static u32     g_job_li;              /* its language */
+static wp_bool g_job_review;          /* stop after each chapter */
+static wp_bool g_job_new;             /* the document has become the translation */
+static char    g_orig[WP_APP_PATH_MAX];  /* the original's name, for the save */
+
+/* "<head>243 of 2430 done. Tools > Translate... goes on from there" */
+static void tell_stopped(wp_app_ctx *ctx, const char *head)
+{
+    char msg[120];
+    u32 w;
+
+    strcpy(msg, head);
+    w = (u32)strlen(msg);
+    w += put_u(msg + w, g_job.done);
+    strcpy(msg + w, " of ");
+    w += 4;
+    w += put_u(msg + w, g_job.total);
+    strcpy(msg + w, " done. Tools > Translate... goes on from there");
+    wp_action_tell(ctx, msg);
+}
+
+static void job_forget(void)
+{
+    if (g_job_on) wp_translate_job_free(&g_job);
+    g_job_on = WP_FALSE;
+}
+
+/* What the job changed went round the journal: nothing in it can be
+   undone any more. */
+static void journal_reset(wp_app_ctx *ctx)
+{
+    wp_undo_journal_free(ctx->journal);
+    wp_undo_journal_init(ctx->journal);
+}
+
+/* The caret at the last chunk's start and the view following it, so
+   the writer reads the chapter just done. */
+static void show_chunk(wp_app_ctx *ctx)
+{
+    wp_pos *c = wp_keymap_cursor(ctx);
+
+    if (c != NULL) {
+        c->section = g_job.chunk_si;
+        c->paragraph = g_job.chunk_pi;
+        c->run = 0;
+        c->offset = 0;
+        (void)wp_viewport_follow_cursor(&ctx->view, ctx->doc, c);
+    }
+    if (ctx->repaint != NULL) ctx->repaint(ctx);
+}
+
+/* "Chapter 3 is done: 243 of 2430." and Go on / Translate again / Stop. */
+static u32 ask_chunk(wp_app_ctx *ctx, const char *head, wp_bool again_ok)
+{
+    static const char *const k_labels[] = { "Go on", "Translate it again", "Stop here" };
+    const u8 *labels[3];
+    u32 lens[3], i, n = 0, chosen = 0, map[3];
+    wp_bool cancelled = WP_TRUE;
+    char msg[80];
+    u32 w;
+
+    for (i = 0; i < 3; i++) {
+        if (i == 1 && !again_ok) continue;
+        labels[n] = (const u8 *)k_labels[i];
+        lens[n] = (u32)strlen(k_labels[i]);
+        map[n++] = i;
+    }
+    strcpy(msg, head);
+    w = (u32)strlen(msg);
+    w += put_u(msg + w, g_job.done);
+    strcpy(msg + w, " of ");
+    w += 4;
+    w += put_u(msg + w, g_job.total);
+    if (plat_dialog_choice(ctx->window, (const u8 *)msg, w, labels, lens, n, 0,
+                           &cancelled, &chosen) != WP_OK || cancelled || chosen >= n)
+        return 2;                     /* closed: stop here, resumable */
+    return map[chosen];
+}
+
+/* The job run on: chunk after chunk until the end, a stop, or the link
+   goes. Every exit leaves the document a translation in progress (when
+   anything was done) and says how far it got. */
+static void job_run(wp_app_ctx *ctx)
+{
+    wp_status st = WP_OK;
+    static const char k_head[] = "Chapter done: ";
+
+    for (;;) {
+        st = wp_translate_job_next(&g_job, ctx->doc, wp_translate_offload, wp_translate_ui_progress, ctx);
+        ctx->busy = NULL;
+        if (g_job.report.translated > 0 && !g_job_new) {
+            now_a_new_document(ctx);
+            g_job_new = WP_TRUE;
+        }
+        journal_reset(ctx);
+        if (st != WP_OK || g_job.finished) break;
+        if (g_job_review) {
+            u32 ans;
+            show_chunk(ctx);
+            ans = ask_chunk(ctx, k_head, WP_TRUE);
+            if (ans == 1) {
+                if (wp_translate_job_redo(&g_job, ctx->doc) != WP_OK) break;
+                continue;
+            }
+            if (ans == 2) {
+                if (ctx->repaint != NULL) ctx->repaint(ctx);
+                tell_stopped(ctx, "Stopped: ");
+                return;
+            }
+        }
+    }
+    if (ctx->repaint != NULL) ctx->repaint(ctx);
+    if (st == WP_OK && g_job.finished) {
+        u32 li = g_job_li;
+        tell_result(ctx, &g_job.report, WP_OK);
+        job_forget();
+        if (g_job_new) offer_save(ctx, g_orig, wp_translate_languages[li].code);
+        return;
+    }
+    if (st == WP_NOMEM) { tell_result(ctx, &g_job.report, st); job_forget(); return; }
+    tell_stopped(ctx, g_job.link_lost ? "The Pi stopped answering: " : "Stopped: ");
+}
+
+/* A translation stopped half way, on this document: go on with it,
+   translate the last chapter again (straight after it, nothing edited
+   since), or stop it for good. WP_TRUE when it was handled here. */
+static wp_bool job_resume(wp_app_ctx *ctx)
+{
+    static const char *const k_labels[] = { "Go on", "Translate the last chapter again", "Stop translating" };
+    const u8 *labels[3];
+    u32 lens[3], i, n = 0, chosen = 0, map[3];
+    wp_bool cancelled = WP_TRUE, again;
+    char msg[96];
+    u32 w;
+
+    if (!g_job_on) return WP_FALSE;
+    if (g_job_gen != ctx->doc_generation) { job_forget(); return WP_FALSE; }
+    again = (wp_bool)(g_job.snap_count > 0 && !wp_undo_can_undo(ctx->journal));
+    for (i = 0; i < 3; i++) {
+        if (i == 1 && !again) continue;
+        labels[n] = (const u8 *)k_labels[i];
+        lens[n] = (u32)strlen(k_labels[i]);
+        map[n++] = i;
+    }
+    /* "Into Greek: 316 left" -- the ST's choice title is about 36 letters. */
+    strcpy(msg, "Into ");
+    strcat(msg, wp_translate_languages[g_job_li].name);
+    w = (u32)strlen(msg);
+    strcpy(msg + w, ": ");
+    w += 2;
+    w += put_u(msg + w, wp_translate_job_left(&g_job, ctx->doc));
+    strcpy(msg + w, " left");
+    w = (u32)strlen(msg);
+    if (plat_dialog_choice(ctx->window, (const u8 *)msg, w, labels, lens, n, 0,
+                           &cancelled, &chosen) != WP_OK || cancelled || chosen >= n)
+        return WP_TRUE;
+    if (map[chosen] == 2) {
+        tell_result(ctx, &g_job.report, WP_ERR);
+        job_forget();
+        return WP_TRUE;
+    }
+    if (!can_translate(ctx)) {
+        wp_action_tell(ctx, "Translating needs the Pi's gateway, with a language model on it");
+        return WP_TRUE;
+    }
+    g_lang_name = wp_translate_languages[g_job_li].name;
+    /* Edits made while it was stopped go round the translation too: the
+       old words are squeezed out of the pool, which the journal's
+       records point into. */
+    journal_reset(ctx);
+    if (map[chosen] == 1 && wp_translate_job_redo(&g_job, ctx->doc) != WP_OK) {
+        wp_action_tell(ctx, "That chapter can't be put back now");
+        return WP_TRUE;
+    }
+    job_run(ctx);
+    return WP_TRUE;
+}
+
 wp_status wp_action_translate(wp_app_ctx *ctx)
 {
-    wp_translate_report rep;
-    wp_bool cancelled;
-    wp_status st;
+    wp_bool cancelled, review = WP_FALSE;
     u32 li;
-    /* Static: the original's name outlives now_a_new_document. */
-    static char orig[WP_APP_PATH_MAX];
 
     if (ctx == NULL || !ctx->doc_loaded) return WP_OK;
+    if (job_resume(ctx)) return WP_OK;
     if (!can_translate(ctx)) {
         wp_action_tell(ctx, "Translating needs the Pi's gateway, with a language model on it");
         return WP_OK;
     }
-    li = pick_language(ctx, &cancelled);
+    li = pick_language(ctx, &review, &cancelled);
     if (cancelled) return WP_OK;
     /* The document on screen becomes the translation; its file stays as
        it is, but unsaved changes would be lost with the original words. */
     if (wp_document_is_modified(ctx->doc) && !wp_action_confirm_discard(ctx)) return WP_OK;
 
     g_lang_name = wp_translate_languages[li].name;
-    strcpy(orig, ctx->doc_path);
-    if (ctx->repaint != NULL) ctx->repaint(ctx);
-    st = wp_translate_document(ctx->doc, wp_translate_languages[li].code, wp_translate_offload,
-                               wp_translate_ui_progress, ctx, &rep);
-    ctx->busy = NULL;
-    if (rep.translated > 0) {
-        now_a_new_document(ctx);
-        wp_document_mark_modified(ctx->doc);
+    strcpy(g_orig, ctx->doc_path);
+    if (wp_translate_job_start(&g_job, ctx->doc, wp_translate_languages[li].code) != WP_OK) {
+        wp_action_tell(ctx, "Not enough memory to translate");
+        return WP_OK;
     }
+    g_job.compact = WP_TRUE;            /* the journal is reset before every chunk */
+    g_job_on = WP_TRUE;
+    g_job_gen = ctx->doc_generation;
+    g_job_li = li;
+    g_job_review = review;
+    g_job_new = WP_FALSE;
     if (ctx->repaint != NULL) ctx->repaint(ctx);
-    tell_result(ctx, &rep, st);
-    if (rep.translated > 0) offer_save(ctx, orig, wp_translate_languages[li].code);
+    job_run(ctx);
     return WP_OK;
 }

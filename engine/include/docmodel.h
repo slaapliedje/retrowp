@@ -276,6 +276,11 @@ typedef struct {
        (0: not a note). A note's paragraphs follow the paragraph that
        refers to it; layout puts them at the foot of its page. */
     u16       note;
+    /* A translation in progress (M32 T32.3; translate.h): WP_TR_DONE
+       once this pass has put the paragraph into the new language,
+       WP_TR_SKIP when the translator refused it. Never saved; each new
+       translation clears it first. */
+    u8        translated;
 } wp_paragraph;
 
 typedef struct {
@@ -491,6 +496,18 @@ void      wp_document_mark_saved(wp_document *doc);
    the change in `edits` as well. */
 void      wp_document_mark_modified(wp_document *doc);
 void      wp_document_free(wp_document *doc);
+
+/* The string pool's dead text dropped: bytes no span of the document
+   names any more (a paragraph's old words after a translation, M32
+   T32.3) are squeezed out, the live text slid down in place -- no second
+   pool is needed -- and every span renumbered. Nothing outside the
+   document may hold a span of it: the caller's undo journal must be
+   empty (its ops name spans), and no mail merge may be under way. Every
+   paragraph's layout is marked dirty. *freed_out (may be NULL) the bytes
+   dropped. WP_NOMEM, nothing changed, if the work list cannot be had;
+   WP_UNSUPPORTED, nothing changed, if the document has a title or
+   author string (a bare offset with no length to move it by). */
+wp_status wp_document_compact_strings(wp_document *doc, u32 *freed_out);
 
 /* -- Style table management (T1.1) ------------------------------------- */
 /* Registers a new style definition and returns its handle. Tables grow

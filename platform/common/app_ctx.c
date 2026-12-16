@@ -4,6 +4,14 @@
 #include "app_ctx.h"
 #include "autosave.h"
 
+/* One count for the whole program, so no two documents -- nor two
+   contexts' -- ever share a number. */
+u16 wp_app_ctx_new_generation(void)
+{
+    static u16 s_generation;
+    return ++s_generation;
+}
+
 void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
                       wp_document *doc, wp_undo_journal *journal)
 {
@@ -30,6 +38,7 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->busy = NULL;
     ctx->busy_poll = NULL;
     ctx->image_source = NULL;
+    ctx->doc_generation = wp_app_ctx_new_generation();
     ctx->printer_path = NULL;
     ctx->printer_codepage = 0;
     ctx->printer_ready = NULL;

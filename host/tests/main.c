@@ -52,6 +52,10 @@ void test_translate_refusals_and_cancel(void);
 void test_translate_through_the_gateway(void);
 void test_translate_action_without_a_gateway(void);
 void test_translate_action_through_the_gateway(void);
+void test_translate_book_in_chapters(void);
+void test_translate_book_survives_a_dropped_link(void);
+void test_translate_book_chapter_again(void);
+void test_compact_strings_keeps_every_text(void);
 void test_docindex_build_and_undo(void);
 void test_docindex_update_in_place(void);
 void test_docindex_no_marks(void);
@@ -1121,6 +1125,10 @@ static const test_case g_cases[] = {
     { "translate_through_the_gateway", test_translate_through_the_gateway },
     { "translate_action_without_a_gateway", test_translate_action_without_a_gateway },
     { "translate_action_through_the_gateway", test_translate_action_through_the_gateway },
+    { "translate_book_in_chapters", test_translate_book_in_chapters },
+    { "translate_book_survives_a_dropped_link", test_translate_book_survives_a_dropped_link },
+    { "translate_book_chapter_again", test_translate_book_chapter_again },
+    { "compact_strings_keeps_every_text", test_compact_strings_keeps_every_text },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
 

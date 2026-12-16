@@ -200,6 +200,7 @@ void wp_action_replace_document(wp_app_ctx *ctx, wp_document *fresh)
     }
     *ctx->doc = *fresh;
     wp_undo_journal_init(ctx->journal);
+    ctx->doc_generation = wp_app_ctx_new_generation();
 
     /* The active keymap scheme was holding a cursor, registers and
        possibly pending operator state for a document that no longer

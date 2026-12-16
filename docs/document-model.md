@@ -641,6 +641,54 @@ docs/formats/offload-protocol.md), the host tests their own. Three
 refusals in a row stop the document (the link is taken to be gone);
 whatever was done stays done.
 
+### Long documents: the job (T32.3)
+
+`wp_translate_job` works a book a chunk at a time. A chunk ends before a
+Heading 1 (`wp_toc_heading_level` 1), or once it has sent
+`WP_TRANSLATE_CHUNK_TEXT` (20,000) bytes, so a book without headings
+still stops about every eight pages. `wp_translate_document` is the same
+job with no chunk ends.
+
+What is done is marked on the document itself, not counted: each
+paragraph's `translated` byte (`WP_TR_DONE`, or `WP_TR_SKIP` for one the
+model refused on its own) and a pair of bits per section for its header
+and footer. So a job stopped by Esc, a dropped link or the writer goes on
+from exactly where it was, even after the writer has edited the text in
+between: a paragraph typed or split since inherits its neighbour's mark
+(`wp_document_split_paragraph_raw` copies it), and a new one is simply
+not done yet. The mark is transient -- never saved, never in RTF.
+
+Three refusals in a row are the link, not the text, even across a chunk
+end (`job.run` carries them over): those pieces are unmarked, so going on
+sends them again. One refusal on its own is the text, and is left.
+
+`wp_translate_job_redo` takes the last chunk back to its original words
+for a fresh try. The job keeps a snapshot of each piece's runs and header
+spans before it is translated; this works because the old words are still
+in the string pool (a translation only appends). A snapshot is dropped at
+the next chunk.
+
+### Compacting the string pool
+
+Translating appends every new word to the pool and leaves the old ones
+dead, so a book needs room for itself twice over. With `job.compact` set
+(the shell sets it), the job calls `wp_document_compact_strings` at the
+start of a chunk once 64 KB (`WP_TRANSLATE_COMPACT_AT`) is dead. It
+gathers every span the document holds -- runs, headers and footers, font
+names, index entries, margin notes, style names, picture paths -- sorts
+them, merges those that overlap or touch (spans may share text), moves
+the live text down in place and renumbers every span. It needs an empty
+undo journal, since the journal holds spans too; the shell resets it
+after each chunk, which is why text edited between chunks cannot be
+undone afterwards.
+
+Even so, the pool's first growth past the size it was loaded at asks for
+one block of about twice the book's text. A 300-page novel (600 KB of
+RTF) asks 1.2 MB in one piece; a 4 MB ST does not have it once the book
+is laid out, and stops with "out of memory" in chapter 1. A TT with
+10 MB of ST-RAM translates it end to end. A pool in segments would lift
+that; it is not done.
+
 ## Margin notes (M30 T30.8)
 
 Atari Works' marginalia, Word's comments. A note is a character format

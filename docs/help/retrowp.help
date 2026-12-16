@@ -503,6 +503,17 @@ everything; ODT, Word and PDF are made on the Pi, which does not
 carry footnotes into them yet. Margin notes are yours and are
 left as they are.
 
+A book goes a chapter at a time (a chapter starts at a Heading 1;
+without headings, about every eight pages). Turn on Check chapters
+and it stops after each one, showing it: Go on, Translate it again
+(a fresh try at that chapter), or Stop here. If you stop, press Esc,
+or the Pi stops answering, Tools > Translate... later goes on where
+it left off -- you can read and correct the text in between, though
+what you changed then can no longer be undone. Opening another
+document ends it. A long book needs memory for its own words and
+the translation: a 300-page novel wants a TT or Falcon, not a 4 MB
+ST.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

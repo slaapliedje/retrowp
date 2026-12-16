@@ -351,6 +351,10 @@ wp_status wp_document_split_paragraph_raw(wp_document *doc, wp_pos pos, wp_pos *
     para->tflags = 0;
     new_para->frame = para->frame;   /* the new half stays in the frame */
     new_para->note = para->note;     /* and in the note (a note of two paragraphs) */
+    /* Both halves of a paragraph a translation has done are done: an
+       Enter typed while it is stopped must not have the next part of it
+       put already-translated words through again (M32 T32.3). */
+    new_para->translated = para->translated;
     {
         /* A page break belongs before the paragraph's first line, so the
            half that moves down does not inherit it -- or every Enter at

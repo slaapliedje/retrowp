@@ -21,6 +21,8 @@
 #include "actions.h"
 #include "keymap.h"
 #include "window_host.h"
+#include "styles.h"
+#include "format_txt.h"
 
 static const char k_rtf[] =
     "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times;}}"
@@ -38,6 +40,7 @@ static const char k_rtf[] =
 
 static int g_mode;
 static u32 g_calls, g_longest;
+static u32 g_fail_at, g_fail_n;      /* calls g_fail_at+1 .. +g_fail_n refused: a link gone */
 
 static wp_status tr_test_fn(void *user, const char *lang, const u8 *text, u32 len, u8 **out, u32 *out_len)
 {
@@ -49,6 +52,7 @@ static wp_status tr_test_fn(void *user, const char *lang, const u8 *text, u32 le
     g_calls++;
     if (len > g_longest) g_longest = len;
     if (g_mode == TT_FAIL) return WP_ERR;
+    if (g_calls > g_fail_at && g_calls <= g_fail_at + g_fail_n) return WP_ERR;
     o = (u8 *)mem_alloc(len * 2u + 1u);
     if (o == NULL) return WP_NOMEM;
     for (i = 0; i < len; i++) {
@@ -517,25 +521,94 @@ void test_translate_action_through_the_gateway(void)
     tr_ctx_free(&ctx, &doc, &j);
 
     /* Esc at the second paragraph: what was done stays, the rest is as
-       it was, and the writer is told; nothing to save is not offered. */
+       it was, and the writer is told where it stopped; Tools > Translate
+       goes on from there (T32.3), to the end and the save. */
     tr_ctx(&ctx, &doc, &j, k_rtf_gw);
     strcpy(ctx.doc_path, "build/trnovel.rtf");
     g_polls = 0;
     g_poll_stop = 2;
     window_host_form_edit(0, NULL, (i32)greek);
     window_host_form_next();
-    window_host_next_choice(-1);
-    window_host_next_choice(4);                      /* Not now */
+    window_host_next_choice(-1);                     /* Stopped: ... */
     ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_U32(0, window_host_form_last(&i)[1].index);   /* stop after each chapter: No */
     ptext(&doc, 0, t, sizeof(t));
     ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");
     ptext(&doc, 1, t, sizeof(t));
     ASSERT_EQ_STR(t, "Claim1");
-    ASSERT_EQ_STR(window_host_last_title(), "Save the translation as");
+    ASSERT_TRUE(strncmp(window_host_last_title(), "Stopped: 1 of ", 14) == 0);
+    ASSERT_TRUE(strstr(window_host_last_title(), "goes on from there") != NULL);
     ASSERT_EQ_STR(ctx.doc_path, "");                 /* a new document: Save asks for a name */
     ASSERT_TRUE(wp_document_is_modified(&doc));
-    tr_ctx_free(&ctx, &doc, &j);
     g_poll_stop = 0;
+    i = window_host_form_count();
+    window_host_next_choice(0);                      /* Go on */
+    window_host_next_choice(-1);                     /* the result */
+    window_host_next_choice(4);                      /* Not now */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_U32(i, window_host_form_count());      /* no language asked: it went on */
+    ASSERT_EQ_STR(window_host_last_title(), "Save the translation as");
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");             /* not translated twice */
+    ptext(&doc, 1, t, sizeof(t));
+    ASSERT_TRUE(strcmp(t, "Claim1") != 0);
+    tr_ctx_free(&ctx, &doc, &j);
+
+    /* Stop after each chapter (T32.3): chapter 1 shown and done again,
+       then a stop; Tools > Translate offers the last chapter again (no
+       edit since), and goes on to the end. */
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    {
+        u16 id = 0;
+        ASSERT_TRUE(wp_style_ensure(&doc, (const u8 *)"Heading 1", 9, &id) == WP_OK);
+        ASSERT_TRUE(wp_style_apply(&doc, 0, 3, id) == WP_OK);   /* TAGFLAKY starts chapter 2 */
+    }
+    window_host_form_edit(0, NULL, (i32)greek);
+    window_host_form_edit(1, NULL, 1);               /* stop after each chapter: Yes */
+    window_host_form_next();
+    window_host_next_choice(1);                      /* chapter 1: translate it again */
+    window_host_next_choice(2);                      /* chapter 1 again: stop here */
+    window_host_next_choice(-1);                     /* Stopped: ... */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");
+    ptext(&doc, 3, t, sizeof(t));
+    ASSERT_TRUE(strncmp(t, "TAGFLAKY", 8) == 0);
+    ASSERT_TRUE(strncmp(window_host_last_title(), "Stopped: 3 of 6 done", 20) == 0);
+    window_host_next_choice(1);                      /* the last chapter again */
+    window_host_next_choice(0);                      /* chapter 1: go on */
+    window_host_next_choice(-1);                     /* the result */
+    window_host_next_choice(4);                      /* Not now */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_STR(window_host_last_title(), "Save the translation as");
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");
+    ptext(&doc, 3, t, sizeof(t));
+    ASSERT_TRUE(strncmp(t, "TAGFLAKY", 8) != 0);
+    tr_ctx_free(&ctx, &doc, &j);
+
+    /* Stopped, then another document opened: Translate starts afresh,
+       asking the language, not going on with a job on a document gone. */
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    g_poll_stop = 2;
+    window_host_form_edit(0, NULL, (i32)greek);
+    window_host_form_next();
+    window_host_next_choice(-1);                     /* Stopped: ... */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    g_poll_stop = 0;
+    {
+        wp_document fresh;
+        ASSERT_TRUE(format_rtf_import((const u8 *)k_rtf_gw, (u32)strlen(k_rtf_gw), &fresh) == WP_OK);
+        wp_action_replace_document(&ctx, &fresh);
+    }
+    i = window_host_form_count();
+    window_host_form_cancel();
+    window_host_form_next();
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_U32(i + 1u, window_host_form_count());
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Hello bold world.");
+    tr_ctx_free(&ctx, &doc, &j);
 
     /* Cancel at the language: nothing asked of the Pi, nothing changed. */
     tr_ctx(&ctx, &doc, &j, k_rtf_gw);
@@ -553,4 +626,313 @@ void test_translate_action_through_the_gateway(void)
     gateway_stop(&gw);
     gateway_stop(&llm);
     (void)remove(odt);
+}
+
+/* ---- a book, chapter by chapter (T32.3) ------------------------------- */
+
+#define BK_CHAPTERS 30u
+#define BK_PARAS    80u      /* each ~200 bytes: a chapter is ~16 KB, under the chunk's 20 KB */
+
+static void book(wp_document *doc)
+{
+    static const char k_line[] =
+        "the rain came over the hills before dawn, and by the time the village woke "
+        "the river had risen to the old stone bridge; nobody could remember a spring "
+        "like it, not even the miller, who remembered everything.";
+    u32 cap = BK_CHAPTERS * (BK_PARAS + 1u) * (u32)(sizeof(k_line) + 16u), w = 0, c, p;
+    char *t = (char *)mem_alloc(cap);
+    u16 id = 0;
+
+    ASSERT_TRUE(t != NULL);
+    for (c = 0; c < BK_CHAPTERS; c++) {
+        w += (u32)sprintf(t + w, "chapter %u\n", (unsigned)(c + 1u));
+        for (p = 0; p < BK_PARAS; p++) w += (u32)sprintf(t + w, "%s\n", k_line);
+    }
+    ASSERT_TRUE(format_txt_import((const u8 *)t, w, doc) == WP_OK);   /* it inits doc */
+    mem_free(t);
+    ASSERT_TRUE(wp_style_ensure(doc, (const u8 *)"Heading 1", 9, &id) == WP_OK);
+    for (c = 0; c < BK_CHAPTERS; c++)
+        ASSERT_TRUE(wp_style_apply(doc, 0, c * (BK_PARAS + 1u), id) == WP_OK);
+}
+
+/* Lowercase letters left in the document's paragraphs. */
+static u32 book_lower(wp_document *doc)
+{
+    wp_section *sec = wp_document_section_get(doc, 0);
+    u32 pi, n = 0, k;
+    u16 r;
+    for (pi = 0; pi < sec->para_count; pi++) {
+        wp_paragraph *para = wp_section_paragraph_get(sec, pi);
+        for (r = 0; r < para->run_count; r++) {
+            const u8 *b = wp_strpool_get(&doc->strings, para->runs[r].text);
+            for (k = 0; k < para->runs[r].text.length; k++) if (b[k] >= 'a' && b[k] <= 'z') n++;
+        }
+    }
+    return n;
+}
+
+static wp_bool para_lower(wp_document *doc, u32 pi)
+{
+    char t[300];
+    ptext(doc, pi, t, sizeof(t));
+    return (wp_bool)(t[0] >= 'a' && t[0] <= 'z');
+}
+
+void test_translate_book_in_chapters(void)
+{
+    wp_document doc;
+    wp_translate_job job;
+    u32 c;
+
+    book(&doc);
+    g_mode = TT_UPPER;
+    g_calls = 0;
+    g_fail_n = 0;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    ASSERT_EQ_U32(BK_CHAPTERS * (BK_PARAS + 1u), job.total);
+
+    /* A chapter a chunk: each stops before the next Heading 1. */
+    for (c = 0; c < BK_CHAPTERS; c++) {
+        ASSERT_TRUE(!job.finished);
+        ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+        ASSERT_EQ_U32(BK_PARAS + 1u, job.last.pieces);
+        ASSERT_EQ_U32(c * (BK_PARAS + 1u), job.chunk_pi);
+        ASSERT_TRUE(!para_lower(&doc, c * (BK_PARAS + 1u) + BK_PARAS));
+        if (c + 1u < BK_CHAPTERS) ASSERT_TRUE(para_lower(&doc, (c + 1u) * (BK_PARAS + 1u)));
+    }
+    ASSERT_TRUE(job.finished);
+    ASSERT_EQ_U32(BK_CHAPTERS, job.chunks);
+    ASSERT_EQ_U32(job.total, job.report.translated);
+    ASSERT_EQ_U32(0, book_lower(&doc));
+    ASSERT_EQ_U32(0, wp_translate_job_left(&job, &doc));
+    ASSERT_TRUE(wp_document_is_modified(&doc));
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+}
+
+void test_translate_book_survives_a_dropped_link(void)
+{
+    wp_document doc;
+    wp_translate_job job;
+    u32 before;
+
+    book(&doc);
+    g_mode = TT_UPPER;
+    g_calls = 0;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+
+    /* The link goes twenty pieces into chapter 3. */
+    g_fail_at = g_calls + 20u;
+    g_fail_n = 1000000u;
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_ERR);
+    ASSERT_TRUE(job.link_lost);
+    ASSERT_EQ_U32(0, job.report.failed);
+    ASSERT_EQ_U32(2u * (BK_PARAS + 1u) + 20u, job.done);
+    ASSERT_TRUE(!para_lower(&doc, 2u * (BK_PARAS + 1u) + 19u));
+    ASSERT_TRUE(para_lower(&doc, 2u * (BK_PARAS + 1u) + 20u));
+    /* Still gone: nothing more done, nothing lost. */
+    before = job.done;
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_ERR);
+    ASSERT_EQ_U32(before, job.done);
+
+    /* Back: it carries on at that piece, and the rest of the book follows. */
+    g_fail_n = 0;
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(BK_PARAS + 1u - 20u, job.last.pieces);
+    while (!job.finished) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(job.total, job.report.translated);
+    ASSERT_EQ_U32(0, job.report.failed);
+    ASSERT_EQ_U32(0, book_lower(&doc));
+
+    /* The link goes on a chapter's last paragraph: that refusal ends the
+       chunk, the next chunk's three are the link lost. Every piece is
+       counted once, done or left. */
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+    book(&doc);
+    g_calls = 0;
+    g_fail_at = 20u * (BK_PARAS + 1u) + BK_PARAS - 1u;   /* chapter 21's last two */
+    g_fail_n = 1000000u;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    job.compact = WP_TRUE;                /* as the app runs it */
+    while (job.chunks < 20u) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_ERR);
+    ASSERT_TRUE(job.link_lost);
+    ASSERT_EQ_U32(job.total, job.done + wp_translate_job_left(&job, &doc));
+    ASSERT_EQ_U32(0, job.report.failed);  /* the link's, not the text's: all to do again */
+    ASSERT_EQ_U32(21u * (BK_PARAS + 1u) - 2u, job.done);
+    g_fail_n = 0;
+    while (!job.finished) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(job.total, job.report.translated);
+    ASSERT_EQ_U32(0, job.report.failed);
+
+    /* Enter typed while it is stopped: both halves stay done, and going
+       on asks nothing twice. */
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+    book(&doc);
+    g_calls = 0;
+    g_fail_at = BK_PARAS + 1u;            /* chapter 2's heading: the link goes there */
+    g_fail_n = 1000000u;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_ERR);
+    {
+        wp_pos at;
+        at.section = 0; at.paragraph = 0; at.run = 0; at.offset = 0;
+        ASSERT_TRUE(wp_document_split_paragraph_raw(&doc, at, NULL) == WP_OK);
+        at.paragraph = 2; at.offset = 4;
+        ASSERT_TRUE(wp_document_split_paragraph_raw(&doc, at, NULL) == WP_OK);
+    }
+    ASSERT_EQ_U32(job.total, job.done + wp_translate_job_left(&job, &doc));
+    g_fail_n = 0;
+    while (!job.finished) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(job.total, job.report.translated + job.report.failed);
+    ASSERT_EQ_U32(0, book_lower(&doc));
+
+    /* One piece refused on its own is left, counted, and not asked again. */
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+    book(&doc);
+    g_calls = 0;
+    g_fail_at = 5u;
+    g_fail_n = 1u;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    while (!job.finished) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(1, job.report.failed);
+    ASSERT_EQ_U32(job.total - 1u, job.report.translated);
+    ASSERT_EQ_U32(job.total, g_calls);
+    ASSERT_TRUE(para_lower(&doc, 5u));
+    g_fail_n = 0;
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+}
+
+void test_translate_book_chapter_again(void)
+{
+    wp_document doc;
+    wp_translate_job job;
+    u32 first = BK_PARAS + 1u;
+
+    book(&doc);
+    g_mode = TT_UPPER;
+    g_fail_n = 0;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_TRUE(!para_lower(&doc, first + 1u));
+
+    /* Chapter 2 again: put back as it was, then done once more. */
+    ASSERT_TRUE(wp_translate_job_redo(&job, &doc) == WP_OK);
+    ASSERT_EQ_U32(BK_PARAS + 1u, job.done);
+    ASSERT_EQ_U32(1, job.chunks);
+    ASSERT_EQ_U32(BK_PARAS + 1u, job.report.translated);
+    ASSERT_TRUE(para_lower(&doc, first));
+    ASSERT_TRUE(para_lower(&doc, first + BK_PARAS));
+    ASSERT_TRUE(!para_lower(&doc, first - 1u));
+    ASSERT_TRUE(wp_translate_job_redo(&job, &doc) == WP_RANGE);   /* only the last chunk */
+    g_mode = TT_SAME;
+    ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(first, job.chunk_pi);
+    ASSERT_TRUE(para_lower(&doc, first + 1u));               /* this time the translator's "same" */
+    ASSERT_TRUE(para_lower(&doc, 2u * first));               /* chapter 3 untouched */
+    ASSERT_EQ_U32(2u * (BK_PARAS + 1u), job.done);
+    g_mode = TT_UPPER;
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
+}
+
+/* ---- the pool squeezed between chapters (T32.3) ------------------------ */
+
+/* The document as RTF, or NULL if it could not be written. */
+static u8 *rtf_of(wp_document *doc, u32 *len)
+{
+    u8 *b;
+    *len = 0;
+    (void)format_rtf_export(doc, NULL, 0, len);   /* the size; its status is "too small" */
+    if (*len == 0) return NULL;
+    b = (u8 *)mem_alloc(*len + 1u);
+    if (b == NULL) return NULL;
+    if (format_rtf_export(doc, b, *len, len) != WP_OK) { mem_free(b); return NULL; }
+    return b;
+}
+
+void test_compact_strings_keeps_every_text(void)
+{
+    static const char k_rich[] =
+        "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times;}{\\f1 Helvetica;}}"
+        "{\\stylesheet{\\s0 Normal;}{\\s1\\b Heading 1;}}"
+        "\\pard\\s1 Title\\par "
+        "\\pard Dear {\\f1 friend}, {\\b bold} and {\\i italic}{\\xe {\\v friend}}.\\par "
+        "\\pard Claim{\\super\\chftn}{\\footnote\\pard {\\super\\chftn} A source.}\\par "
+        "\\trowd\\trgaph100\\cellx2000\\cellx4000\\pard\\intbl one\\cell two\\cell\\row "
+        "\\pard 2026\\par}";
+    wp_document doc;
+    wp_span h;
+    u8 *before, *after;
+    u32 bl, al, freed = 1, len0, k;
+    wp_translate_job job;
+
+    ASSERT_TRUE(format_rtf_import((const u8 *)k_rich, (u32)strlen(k_rich), &doc) == WP_OK);
+    ASSERT_TRUE(wp_notes_renumber(&doc) == WP_OK);
+    ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"Page #", 6, &h) == WP_OK);
+    doc.sections[0].header = h;
+    /* Dead text in the middle: a header replaced, twice. */
+    for (k = 0; k < 2; k++) {
+        ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"Old footer text", 15, &h) == WP_OK);
+        doc.sections[0].footer = h;
+    }
+    ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"Footer", 6, &h) == WP_OK);
+    doc.sections[0].footer = h;
+    /* Dead text before the rest: the title's old words, replaced. */
+    ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"New title", 9, &h) == WP_OK);
+    para_at(&doc, 0)->runs[0].text = h;
+    /* A span across others: the header is "ear friend," -- inside
+       "Dear ", over "friend" and into ", ". */
+    h = para_at(&doc, 1)->runs[0].text;
+    h.offset += 1u;
+    h.length = 11u;
+    doc.sections[0].header = h;
+    before = rtf_of(&doc, &bl);
+    ASSERT_TRUE(before != NULL);
+    len0 = doc.strings.length;
+    ASSERT_TRUE(wp_document_compact_strings(&doc, &freed) == WP_OK);
+    ASSERT_TRUE(freed >= 30u);
+    ASSERT_EQ_U32(len0 - freed, doc.strings.length);
+    after = rtf_of(&doc, &al);
+    ASSERT_TRUE(after != NULL);
+    ASSERT_EQ_U32(bl, al);
+    ASSERT_TRUE(memcmp(before, after, bl) == 0);
+    /* Twice is nothing more to do. */
+    ASSERT_TRUE(wp_document_compact_strings(&doc, &freed) == WP_OK);
+    ASSERT_EQ_U32(0, freed);
+    mem_free(before);
+    mem_free(after);
+    wp_document_free(&doc);
+
+    /* A book translated with the pool squeezed between chapters: the
+       same words as without, in a pool smaller by about the English. */
+    book(&doc);
+    g_mode = TT_UPPER;
+    g_fail_n = 0;
+    ASSERT_TRUE(wp_translate_job_start(&job, &doc, "el") == WP_OK);
+    job.compact = WP_TRUE;
+    len0 = doc.strings.length;
+    while (!job.finished) ASSERT_TRUE(wp_translate_job_next(&job, &doc, tr_test_fn, NULL, NULL) == WP_OK);
+    ASSERT_EQ_U32(job.total, job.report.translated);
+    ASSERT_EQ_U32(0, book_lower(&doc));
+    ASSERT_TRUE(job.freed > len0 / 2u);
+    ASSERT_TRUE(doc.strings.length < len0 + len0 / 2u);
+    {
+        char t[300];
+        ptext(&doc, 1, t, sizeof(t));
+        ASSERT_TRUE(strncmp(t, "THE RAIN CAME OVER THE HILLS", 28) == 0);
+        ptext(&doc, BK_CHAPTERS * (BK_PARAS + 1u) - 1u, t, sizeof(t));
+        ASSERT_TRUE(strncmp(t, "THE RAIN CAME OVER THE HILLS", 28) == 0);
+    }
+    wp_translate_job_free(&job);
+    wp_document_free(&doc);
 }
