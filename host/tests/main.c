@@ -44,6 +44,12 @@ void test_tableader_stop_past_the_line_end(void);
 void test_toc_build_and_undo(void);
 void test_toc_update_in_place(void);
 void test_toc_no_headings(void);
+void test_translate_same_text_same_document(void);
+void test_translate_keeps_formats_notes_and_fields(void);
+void test_translate_broken_marks_keep_the_notes(void);
+void test_translate_long_paragraph_in_pieces(void);
+void test_translate_refusals_and_cancel(void);
+void test_translate_through_the_gateway(void);
 void test_docindex_build_and_undo(void);
 void test_docindex_update_in_place(void);
 void test_docindex_no_marks(void);
@@ -1105,6 +1111,12 @@ static const test_case g_cases[] = {
     { "booklet_prints_sides_in_folding_order", test_booklet_prints_sides_in_folding_order },
     { "booklet_too_wide_for_the_printer", test_booklet_too_wide_for_the_printer },
     { "booklet_print_action_postscript", test_booklet_print_action_postscript },
+    { "translate_same_text_same_document", test_translate_same_text_same_document },
+    { "translate_keeps_formats_notes_and_fields", test_translate_keeps_formats_notes_and_fields },
+    { "translate_broken_marks_keep_the_notes", test_translate_broken_marks_keep_the_notes },
+    { "translate_long_paragraph_in_pieces", test_translate_long_paragraph_in_pieces },
+    { "translate_refusals_and_cancel", test_translate_refusals_and_cancel },
+    { "translate_through_the_gateway", test_translate_through_the_gateway },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
 

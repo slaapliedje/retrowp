@@ -4426,7 +4426,7 @@ edition. Tools > Translate... offers a language list; the Pi translates the
 whole document with its local LLM and hands back a new document in the
 format Settings names as preferred. The original is never touched.
 
-- [ ] T32.1 Protocol and gateway. A translate request carries the document
+- [x] T32.1 Protocol and gateway. A translate request carries the document
       as RTF and a target language; the gateway translates paragraph by
       paragraph so formatting, styles, footnotes and tables survive, and
       streams progress so a long book never looks hung. Text the LLM must
@@ -4434,6 +4434,19 @@ format Settings names as preferred. The original is never touched.
       AC: a host test sends a styled sample with a footnote and a table and
       gets back the same structure with every paragraph translated; the
       engine works unchanged with no Pi attached.
+      Met (2026-12-15), by a different road than planned: the MACHINE
+      walks the document and asks for one paragraph at a time
+      (OFFLOAD_TRANSLATE, engine/src/translate.c), rather than sending
+      the whole RTF. Each request is small, so 9600 baud is fine; progress
+      and Cancel come between paragraphs with no new protocol for
+      streaming; and nothing the gateway does can touch a table, a frame
+      or a style, since only words go out. Character formats travel as
+      <sN>...</sN> marks, and footnote numbers, merge fields and a
+      header's '#' as <xN/>; broken marks lose formatting, never a
+      footnote. host/tests/test_translate.c: six tests, one through
+      odt_gateway.py with host/tests/fake_ollama.py (a model that drops
+      the marks once, always, or wraps its reply in a label). The Pi's
+      real model is not yet tried: that needs the gateway deployed.
 - [ ] T32.2 The dialog. Language list (the scripts RetroWP can draw:
       Latin languages, Greek, Russian, Ukrainian, Japanese), a progress
       line with Cancel, and the result opened as a new untitled document

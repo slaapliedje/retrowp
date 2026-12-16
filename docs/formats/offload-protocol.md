@@ -721,6 +721,35 @@ The machine asks only when a link is already up and the bit is set --
 Space is no time to dial -- with a 5 s timeout; one request a
 conversion, a few dozen bytes each way, so 9600 baud is no hardship.
 
+### `OFFLOAD_TRANSLATE` (op 16, M32 T32.1)
+
+One paragraph (or a piece of one) into another language, by the
+gateway's LLM. Served by `odt_gateway.py --llm-url` through
+`llm_gateway.py`; the CAPS bit is set only when the server lists the
+translate model (`--llm-translate-model`, else the chat model).
+
+- Request: a language code in ASCII (`en fr de es it pt nl sv da no fi el
+  ru uk ja`, the engine's `wp_translate_languages`), a NUL, then the text,
+  UTF-8, at most 1500 bytes from the engine (`WP_TRANSLATE_PIECE_MAX`;
+  the gateway reads up to 6000). The text carries the engine's marks:
+  `<sN>`...`</sN>` round words in the paragraph's Nth other character
+  format, `<xN/>` for something that must come back as it is (a
+  footnote's number, a mail-merge field, a header's `#`).
+- Response: the text in that language with the same marks, UTF-8.
+  `OFFLOAD_ERR` for an unknown code, an empty text, or a model that
+  failed or said nothing.
+
+The model is asked to keep every mark. A reply whose marks differ from
+the request's is asked for once more and the better of the two goes
+back; a label ("Translation:") or quotes the original did not have are
+taken off. A reply is never refused for its marks: the machine keeps the
+words and, where the marks broke, loses only the formatting (every
+`<xN/>` still comes back, at the end if the model dropped it).
+
+The machine does one request a paragraph, with a 300 s timeout (a slow
+model on the Pi's CPU), so a long document is many small requests and
+9600 baud is no hardship: progress and Cancel come between paragraphs.
+
 ### Any other op
 
 The mock gateway responds `RESPONSE` with `status = OFFLOAD_UNSUPPORTED`

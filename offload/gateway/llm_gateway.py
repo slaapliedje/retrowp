@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Grammar checking, chat and thesaurus from a local LLM (M25 T25.1).
+"""Grammar checking, chat, thesaurus and translation from a local LLM
+(M25 T25.1; translation M32 T32.1).
 
 The Pi's half of RetroWP's AI help, written for the Python gateway the
 Pi already runs (odt_gateway.py imports this; one serial port means one
@@ -39,6 +40,13 @@ Differences from the C gateway, all deliberate:
   - JSON is the standard library's, so \\uXXXX escapes in a reply are
     decoded rather than dropped.
 
+Translation (OFFLOAD_TRANSLATE) takes a language code, a NUL and a
+paragraph whose formatting is marked <sN>...</sN> and <xN/> (the engine's
+translate.h). The model is asked to keep the marks; a reply whose marks
+differ from the request's is asked for once more, and the better of the
+two goes back. The machine copes with broken marks (it keeps the words
+and loses the formatting), so a reply is never refused for them.
+
 Run on its own (LLM ops only) for a smoke test, or through odt_gateway.py
 with --llm-url on the Pi.
 """
@@ -52,7 +60,7 @@ import urllib.request
 
 from wire_protocol import (
     STATUS_OK, STATUS_ERR, STATUS_UNSUPPORTED,
-    OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT,
+    OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT, OP_TRANSLATE,
     parse_gateway_args, run_gateway_with_args,
 )
 
@@ -73,6 +81,18 @@ GRAMMAR_SUGG_MAX_BYTES = 159
 PARAGRAPH_MAX_BYTES = 2000    # the incoming GRAMMAR_CHECK paragraph, truncated to this
 CHAT_PROMPT_MAX_BYTES = 2000
 CHAT_REPLY_MAX_BYTES = 8192
+TRANSLATE_TEXT_MAX_BYTES = 6000     # the engine sends at most 1500 (WP_TRANSLATE_PIECE_MAX)
+TRANSLATE_REPLY_MAX_BYTES = 24000
+TRANSLATE_MIN_TIMEOUT_S = 300.0     # a 1500-byte piece on the Pi's CPU
+TRANSLATE_TRIES = 2
+
+# The engine's wp_translate_languages, by code: the name goes in the prompt.
+LANGUAGES = {
+    'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish',
+    'it': 'Italian', 'pt': 'Portuguese', 'nl': 'Dutch', 'sv': 'Swedish',
+    'da': 'Danish', 'no': 'Norwegian', 'fi': 'Finnish', 'el': 'Greek',
+    'ru': 'Russian', 'uk': 'Ukrainian', 'ja': 'Japanese',
+}
 
 # The prompts are ollama_gateway.c's, word for word: each was settled by
 # trying models against it (docs/formats/offload-protocol.md).
@@ -93,6 +113,14 @@ GRAMMAR_PROMPT = (
 REWRITE_PROMPT = (
     'Correct the spelling and grammar of the text below. Reply with ONLY the corrected '
     'text, nothing else. If it is already correct, reply with it unchanged.\n\nText: %s')
+TRANSLATE_PROMPT = (
+    'Translate the text below into %s. It is one paragraph of a longer document. '
+    'The text contains markup tags such as <s1>, </s1> and <x1/>. Keep every tag exactly '
+    'as written, around the translated words it belongs to; do not add, remove, renumber '
+    'or translate any tag. Reply with ONLY the translated text: no notes, no quotes, no '
+    'explanation.\n\nText: %s')
+TRANSLATE_TAG = re.compile(r'</?[sSxX]\d{1,4} ?/?>')
+
 REWRITE_MESSAGE = b'Suggested correction'
 REWRITE_MIN_LIKENESS = 0.6     # below this the reply is not a correction of the paragraph
 
@@ -227,6 +255,25 @@ def parse_rewrite_issues(reply, paragraph):
     return issues
 
 
+def tag_signature(text):
+    """The marks in text, normalised and sorted: two texts whose marks
+    agree have the same signature."""
+    return sorted(re.sub(r'[ ]', '', t).lower() for t in TRANSLATE_TAG.findall(text))
+
+
+def tidy_translation(reply, original):
+    """A model's translation without what models add round it: a
+    'Text:' or 'Translation:' label, quotes the original did not have."""
+    t = reply.strip()
+    t = re.sub(r'^(text|translation|translated text)\s*:\s*', '', t, flags=re.I)
+    if len(t) >= 2 and t[0] == t[-1] and t[0] in '"\'' and original.strip()[:1] != t[0]:
+        t = t[1:-1].strip()
+    for q in (('\u201c', '\u201d'), ('\u00ab', '\u00bb')):
+        if t.startswith(q[0]) and t.endswith(q[1]) and not original.strip().startswith(q[0]):
+            t = t[1:-1].strip()
+    return t
+
+
 def _model_listed(model, names):
     """Ollama lists "gemma2:9b", and "phi3" as "phi3:latest"."""
     for n in names:
@@ -239,12 +286,13 @@ class Llm:
     """One LLM server and the model each op uses."""
 
     def __init__(self, url, thesaurus_model, grammar_model, chat_model,
-                 timeout_s=DEFAULT_TIMEOUT_S, grammar_style='quote'):
+                 timeout_s=DEFAULT_TIMEOUT_S, grammar_style='quote', translate_model=None):
         self.url = url.rstrip('/')
         self.grammar_style = grammar_style
         self.models = {OP_THESAURUS: thesaurus_model,
                        OP_GRAMMAR_CHECK: grammar_model,
-                       OP_CHAT: chat_model}
+                       OP_CHAT: chat_model,
+                       OP_TRANSLATE: translate_model or chat_model}
         self.timeout_s = timeout_s
         self.available = set()
 
@@ -261,7 +309,8 @@ class Llm:
         missing = sorted(set(self.models.values()) - {self.models[op] for op in self.available})
         line = 'LLM at %s: %s' % (self.url, ', '.join(
             '%s=%s' % (n, self.models[op]) for op, n in
-            ((OP_THESAURUS, 'thesaurus'), (OP_GRAMMAR_CHECK, 'grammar'), (OP_CHAT, 'chat'))
+            ((OP_THESAURUS, 'thesaurus'), (OP_GRAMMAR_CHECK, 'grammar'), (OP_CHAT, 'chat'),
+             (OP_TRANSLATE, 'translate'))
             if op in self.available) or 'none of its models')
         if missing:
             line += '; not on the server: %s' % ', '.join(missing)
@@ -273,24 +322,54 @@ class Llm:
             bits |= 1 << op
         return bits
 
-    def generate(self, model, prompt):
+    def generate(self, model, prompt, timeout_s=None):
         """The model's whole reply to prompt, or None when the server
         fails or does not answer in time."""
         body = json.dumps({'model': model, 'prompt': prompt, 'stream': False}).encode('utf-8')
         req = urllib.request.Request(self.url + '/api/generate', data=body,
                                      headers={'Content-Type': 'application/json'})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
+            with urllib.request.urlopen(req, timeout=timeout_s or self.timeout_s) as r:
                 reply = json.load(r).get('response')
         except (OSError, ValueError, AttributeError):
             return None
         return reply if isinstance(reply, str) else None
 
+    def translate(self, payload):
+        """OFFLOAD_TRANSLATE: code NUL text -> the text in that language."""
+        code, sep, text = payload.partition(b'\0')
+        name = LANGUAGES.get(code.decode('ascii', 'replace'))
+        if not sep or name is None:
+            return STATUS_ERR, b''
+        text = clip_utf8(text, TRANSLATE_TEXT_MAX_BYTES).decode('utf-8', 'replace')
+        if not text.strip():
+            return STATUS_ERR, b''
+        want = tag_signature(text)
+        best = None
+        for _ in range(TRANSLATE_TRIES):
+            reply = self.generate(self.models[OP_TRANSLATE], TRANSLATE_PROMPT % (name, text),
+                                  max(self.timeout_s, TRANSLATE_MIN_TIMEOUT_S))
+            if reply is None:
+                break
+            reply = tidy_translation(reply, text)
+            if not reply:
+                continue
+            if tag_signature(reply) == want:
+                best = reply
+                break
+            if best is None:
+                best = reply
+        if best is None:
+            return STATUS_ERR, b''
+        return STATUS_OK, clip_utf8(best.encode('utf-8'), TRANSLATE_REPLY_MAX_BYTES)
+
     def handle(self, op, payload):
-        """(status, payload) for one of the three ops; UNSUPPORTED for
+        """(status, payload) for one of the LLM ops; UNSUPPORTED for
         any other, or for one whose model the server lacked."""
         if op not in self.available:
             return STATUS_UNSUPPORTED, b''
+        if op == OP_TRANSLATE:
+            return self.translate(payload)
         if op == OP_THESAURUS:
             word = clip_utf8(payload, WORD_MAX_BYTES).decode('utf-8', 'replace')
             text = self.generate(self.models[op], THESAURUS_PROMPT % (word, THESAURUS_MAX_WORDS))
@@ -327,6 +406,8 @@ LLM_ARGS = [
                                 'help': 'default %s' % DEFAULT_GRAMMAR_MODEL}),
     (('--llm-chat-model',), {'default': None, 'metavar': 'NAME',
                              'help': 'default %s' % DEFAULT_CHAT_MODEL}),
+    (('--llm-translate-model',), {'default': None, 'metavar': 'NAME',
+                                  'help': 'for TRANSLATE; default the chat model'}),
     (('--llm-grammar-style',), {'default': 'quote', 'choices': ('quote', 'rewrite'),
                                 'help': 'quote: the model lists each issue (needs a model '
                                         'that follows a format, ~9B); rewrite: the model '
@@ -347,7 +428,8 @@ def llm_setup(args, who):
               args.llm_thesaurus_model or one or DEFAULT_THESAURUS_MODEL,
               args.llm_grammar_model or one or DEFAULT_GRAMMAR_MODEL,
               args.llm_chat_model or one or DEFAULT_CHAT_MODEL,
-              args.llm_timeout_s, args.llm_grammar_style)
+              args.llm_timeout_s, args.llm_grammar_style,
+              args.llm_translate_model or one)
     print('%s: %s (grammar: %s)' % (who, llm.probe(), args.llm_grammar_style),
           file=sys.stderr, flush=True)
     return llm

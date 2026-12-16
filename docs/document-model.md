@@ -603,6 +603,44 @@ before ends with them, else the word before. Word's `XE "main:sub"`
 fields are read the same way. The Pi's converters drop the entries for
 now (ODT, DOCX and PDF keep the text and the built index, not the marks).
 
+## Translation (M32)
+
+`engine/src/translate.c` (`translate.h`) puts a document into another
+language in place: the shell translates a copy, so the original is never
+touched. It works a paragraph at a time, so that what is not words stays
+exactly as it was -- the paragraph structure, tables (each cell its own
+paragraph), frames, pictures, footnotes, styles and paragraph formats.
+
+A paragraph goes out as its text with its character formats marked. The
+commonest format among its words is left unmarked; each other one is
+`<sN>`...`</sN>`. A footnote's number and a mail-merge field `«Name»`
+become `<xN/>` and are put back byte for byte. The reply's marks put the
+formats back on the words they now belong to; adjacent text in one
+format becomes one run.
+
+If the marks come back broken -- one missing, unknown, doubled, left
+open, or a format the reply dropped entirely -- the paragraph keeps its
+translated words in its commonest format and is counted in
+`report.plain`. Every `<xN/>` comes back regardless, at the end if the
+model lost it, since a lost footnote number would orphan its note.
+
+A paragraph longer than `WP_TRANSLATE_PIECE_MAX` (1500 bytes) goes in
+pieces, cut after a sentence (`. ! ? : ;` then a space, or 。), else after
+a space. A format open at a cut is closed at the end of its piece and
+reopened at the start of the next, and joined again when the replies are
+put together. Pieces are joined with a space, except in Japanese.
+
+Headers and footers are translated a part at a time (split at `|`), with
+each `#` (the page number) sent as `<xN/>`. Margin notes are the
+writer's own and are left alone; so are index entries' names, paragraphs
+with no letters (numbers, empty), and pictures.
+
+The translator is a function (`wp_translate_fn`), so the engine never
+needs the Pi: the shells pass `wp_translate_offload` (`OFFLOAD_TRANSLATE`,
+docs/formats/offload-protocol.md), the host tests their own. Three
+refusals in a row stop the document (the link is taken to be gone);
+whatever was done stays done.
+
 ## Margin notes (M30 T30.8)
 
 Atari Works' marginalia, Word's comments. A note is a character format

@@ -64,7 +64,7 @@ from wire_protocol import (
     STATUS_OK, STATUS_UNSUPPORTED, STATUS_ERR,
     OP_CONVERT_IMPORT, OP_CONVERT_EXPORT, OP_PRINT, OP_PRINT_OPTIONS,
     OP_STORE, OP_LIST, OP_FETCH, OP_DICTATE,
-    OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT, OP_KANA,
+    OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT, OP_KANA, OP_TRANSLATE,
     parse_gateway_args, run_gateway_with_args,
 )
 from llm_gateway import LLM_ARGS, llm_setup
@@ -2626,7 +2626,7 @@ AI = {'llm': None, 'dictate': None, 'kana': None}
 
 
 def handle_request(op, payload):
-    if op in (OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT) and AI['llm'] is not None:
+    if op in (OP_THESAURUS, OP_GRAMMAR_CHECK, OP_CHAT, OP_TRANSLATE) and AI['llm'] is not None:
         return AI['llm'].handle(op, payload)
     if op == OP_DICTATE and AI['dictate'] is not None:
         return handle_dictate(payload, AI['dictate'])

@@ -13,6 +13,7 @@ the gateway's checks are what the tests see, not the model's luck.
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -33,6 +34,29 @@ GRAMMAR_REPLY = '\n'.join([
 
 GREEK_PARAGRAPH = 'Τα παιδιά παίζει στον κήπο.'
 GREEK_REPLY = 'παιδιά παίζει :: Συμφωνία υποκειμένου και ρήματος :: παιδιά παίζουν'
+
+
+# Translation (M32): letters outside the marks become another script's, so
+# a test can see what was translated and that the marks held. Words that
+# steer the fake: TAGLOSS (every reply drops the marks), TAGFLAKY (the
+# first reply for a text drops them, the second keeps them), TRFAIL (the
+# server fails), PREAMBLE (the reply comes labelled and quoted).
+GREEK = dict(zip('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',
+                 'αβψδεφγηιξκλμνοπθρστυωςχυζΑΒΨΔΕΦΓΗΙΞΚΛΜΝΟΠΘΡΣΤΥΩΣΧΥΖ'))
+CYRILLIC = dict(zip('abcdefghijklmnopqrstuvwxyz', 'абцдефгхийклмнопярстужвхыз'))
+TAG = re.compile(r'(</?[sx]\d+/?>)')
+
+
+def fake_translate(text, language, seen):
+    table = GREEK if language == 'Greek' else CYRILLIC if language == 'Russian' else {}
+    parts = TAG.split(text)
+    out = ''.join(p if TAG.fullmatch(p) else ''.join(table.get(c, c) for c in p) for p in parts)
+    seen[text] = seen.get(text, 0) + 1
+    if 'TAGLOSS' in text or ('TAGFLAKY' in text and seen[text] == 1):
+        out = TAG.sub('', out)
+    if 'PREAMBLE' in text:
+        out = 'Translation: "' + out + '"'
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,6 +97,15 @@ class Handler(BaseHTTPRequestHandler):
                 reply = text
             self._send({'model': req.get('model'), 'response': reply, 'done': True})
             return
+        if prompt.startswith('Translate the text below into '):
+            language = prompt[len('Translate the text below into '):].split('.', 1)[0]
+            text = prompt.split('\n\nText: ', 1)[1]
+            if 'TRFAIL' in text:
+                self.send_error(500)
+                return
+            reply = fake_translate(text, language, self.server.seen)
+            self._send({'model': req.get('model'), 'response': reply, 'done': True})
+            return
         if 'SLOW' in prompt:
             time.sleep(5)
             reply = 'too late'
@@ -98,6 +131,7 @@ def main():
     args = ap.parse_args()
     srv = HTTPServer(('127.0.0.1', 0), Handler)
     srv.models = [m for m in args.models.split(',') if m]
+    srv.seen = {}
     srv.log = open(args.log, 'a', encoding='utf-8') if args.log else open('/dev/null', 'w')
     print(srv.server_address[1], flush=True)
     sys.stdout.close()
