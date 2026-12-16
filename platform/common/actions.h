@@ -176,6 +176,9 @@ typedef enum {
        spot on the page, bring its frame to the front or send it to the
        back, behind the text or in front, or back into the text. */
     WP_ACT_EDIT_ARRANGE,
+    /* M32 T32.2: Tools > Translate... -- the document into another
+       language on the Pi (translate_ui.c, wp_action_translate). */
+    WP_ACT_TOOLS_TRANSLATE,
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -279,6 +282,14 @@ const char *wp_action_help_node(wp_action_id id, u32 *len);
    Quit -- must gate on this. See the implementation for why Cancel is
    the default and why a failed dialog answers "no". */
 wp_bool wp_action_confirm_discard(struct wp_app_ctx *ctx);
+
+/* Tools > Translate... (M32 T32.2, translate_ui.c): the language, then
+   the document on screen put into it on the Pi a paragraph at a time
+   (translate.h) -- its file is left as it was, and the translation is
+   a new document with no file -- with the progress on the status line
+   and Esc to stop; then how it went, and the offer to save it as RTF,
+   ODT, Word or PDF. Without a gateway that translates, says so. */
+wp_status wp_action_translate(struct wp_app_ctx *ctx);
 
 /* Takes over *fresh as the whole document: frees the old one and its
    undo journal, resets the active scheme, seeds the current input style

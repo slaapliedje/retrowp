@@ -272,7 +272,9 @@
 #define WP_MENU_OBJ_EDIT_NEXTNOTE           74
 /* Edit > Arrange... (M30 T30.9), appended last in the Edit chain. */
 #define WP_MENU_OBJ_EDIT_ARRANGE            75
-#define WP_MENU_OBJ_COUNT        76
+/* Tools > Translate... (M32 T32.2), appended last in the Tools chain. */
+#define WP_MENU_OBJ_TOOLS_TRANSLATE         76
+#define WP_MENU_OBJ_COUNT        77
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

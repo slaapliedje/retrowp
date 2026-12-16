@@ -1405,6 +1405,21 @@ feature in this app:
    I/O and string formatting, not independently re-verified end to end
    as a running menu action.
 
+**That "transitively" hid a real failure until 2026-12-15.** Driving the
+running app's File > Save As .ODT under Hatari (TOS 1.04, serial to a
+local gateway, both directions logged on the wire) found that it had
+never worked there: the gateway sent its 1.6 KB reply whole, and the ST
+never finished reading it. TOS keeps a 256-byte AUX receive buffer --
+a quarter of a second at 9600 baud -- and the reply overran it. The
+test program above passed only because it ran under EmuTOS. retroplat's
+`transport_atari.c` now swaps an 8 KB buffer into AUX's IOREC (with
+interrupts masked, in `Supexec`) while a BIOS-path link is open and puts
+TOS's own back on close; a MiNT device node buffers in the kernel and
+is left alone. `ci_atari_convert_serial.sh` now runs under TOS 1.04 /
+4 MB as well as EmuTOS / 1 MB, and before the fix the TOS 1.04 run
+failed at the first export. The app's own save was then seen working
+end to end (Tools > Translate..., saved as TEST_EL.ODT, M32 T32.2).
+
 ## Grammar Check wired into the UI (M8 T8.1, offline fallback M8 T8.2)
 
 Closes the "engine/UI wiring" half of T8.1's own AC ("Paragraph in,

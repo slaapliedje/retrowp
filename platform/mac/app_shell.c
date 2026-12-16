@@ -2342,6 +2342,11 @@ void app_shell_run(void)
     g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
     g_ctx.clipart_dir = ":CLIPART:";   /* the bundled clipart, beside the program */
     g_ctx.pick_path = mac_pick_path;   /* Mail Merge asks for its data file so */
+    {   /* a translation saved as it finishes keeps its pictures (M32) */
+        static wp_image_source img_src;
+        wp_image_cache_source(&img_src, &g_mac_doc);
+        g_ctx.image_source = &img_src;
+    }
     g_ctx.view.line_px = mac_twips_to_px; /* the conversion draw_document advances y with */
     /* Page view (pagecanvas.h): this screen's conversions at 100%, and
        the View menu's settings from the config file, kept there. */

@@ -9,10 +9,21 @@
 # (docs/atari-platform.md).
 set -e
 
+# Run under each TOS in turn: EmuTOS (1 MB) and TOS 1.04 (4 MB). TOS
+# 1.04's 256-byte AUX receive buffer overran on a reply of a few KB until
+# transport_atari.c gave AUX a bigger one; EmuTOS never showed it.
+if [ -z "$CONVERT_TOS" ]; then
+    for _tos in etos512k.img:1 tos104us.img:4; do
+        echo "=== ${_tos%%:*}, ${_tos##*:} MB ==="
+        CONVERT_TOS="${_tos%%:*}" CONVERT_MEM="${_tos##*:}" sh "$0" || exit 1
+    done
+    exit 0
+fi
+
 cd "$(dirname "$0")/../.."
 . host/tools/display_lib.sh
 
-TOS_IMAGE=/usr/share/hatari/etos512k.img
+TOS_IMAGE=/usr/share/hatari/$CONVERT_TOS
 SCRATCH="$(mktemp -d)"
 XVFB_DISPLAY="$(wp_free_display 96)"   # display_lib.sh: never someone else's
 GW_PID=""
@@ -69,7 +80,7 @@ HOME="$SCRATCH" DISPLAY="$XVFB_DISPLAY" SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dumm
     --natfeats on \
     --tos "$TOS_IMAGE" \
     --machine st \
-    --memsize 1 \
+    --memsize "$CONVERT_MEM" \
     --monitor rgb --tos-res med --zoom 2 --statusbar no --borders no \
     --confirm-quit no \
     --sound off \

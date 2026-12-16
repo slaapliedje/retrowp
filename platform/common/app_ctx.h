@@ -98,6 +98,21 @@ typedef struct wp_app_ctx {
        dialog is still up. NULL: the backend's dialogs leave nothing. */
     void (*repaint)(struct wp_app_ctx *ctx);
 
+    /* A long job's progress (M32: Tools > Translate). busy is the text
+       the status line shows instead of its usual one while it is set
+       (keymap.c's status view), owned by the job; NULL the rest of the
+       time (a pointer, so the context stays small). busy_poll puts
+       the status line on the screen now and answers whether the writer
+       pressed Esc since the last call -- the job's way to stop. NULL:
+       the job runs to its end, the status line drawn when it is over. */
+    const char *busy;
+    wp_bool (*busy_poll)(struct wp_app_ctx *ctx);
+
+    /* Pictures for a save the shared code starts itself (a translation
+       saved as it finishes): the same source the shell's own File > Save
+       passes wp_action_save_file. NULL: saved without its pictures. */
+    struct wp_image_source_s *image_source;
+
     /* Where the bundled clipart lives (T16.5): a path prefix the
        backend's file names go after -- "CLIPART\\" on the ST and DOS,
        "PROGDIR:CLIPART/" on the Amiga, ":CLIPART:" on the Mac. NULL: no

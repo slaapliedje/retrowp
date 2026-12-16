@@ -17,6 +17,10 @@
 #include "offload.h"
 #include "platform.h"
 #include "gateway_harness.h"
+#include "app_ctx.h"
+#include "actions.h"
+#include "keymap.h"
+#include "window_host.h"
 
 static const char k_rtf[] =
     "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times;}}"
@@ -400,4 +404,153 @@ void test_translate_through_the_gateway(void)
     ASSERT_EQ_STR(t, "ΠΡΕΑΜΒΛΕ ηερε.");                           /* label and quotes gone */
     remove(log);
     wp_document_free(&doc);
+}
+
+/* ---- Tools > Translate... (T32.2) --------------------------------------- */
+
+static u32 g_polls, g_poll_stop;
+static char g_busy_seen[80];
+static char g_picked_from[256];
+
+static wp_bool tr_busy_poll(wp_app_ctx *ctx)
+{
+    g_polls++;
+    strcpy(g_busy_seen, ctx->busy);
+    return (wp_bool)(g_poll_stop != 0 && g_polls >= g_poll_stop);
+}
+
+static wp_bool tr_pick(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap)
+{
+    (void)save;
+    strcpy(g_picked_from, ctx->doc_path);          /* where the picker starts */
+    strncpy(out, ctx->doc_path, cap - 1);
+    out[cap - 1] = '\0';
+    return (wp_bool)(out[0] != '\0');
+}
+
+static wp_bool tr_no_link(void) { return WP_FALSE; }
+
+static void tr_ctx(wp_app_ctx *ctx, wp_document *doc, wp_undo_journal *j, const char *rtf)
+{
+    ASSERT_TRUE(format_rtf_import((const u8 *)rtf, (u32)strlen(rtf), doc) == WP_OK);
+    ASSERT_TRUE(wp_notes_renumber(doc) == WP_OK);
+    wp_undo_journal_init(j);
+    wp_app_ctx_init(ctx, WP_KEYMAP_VI, doc, j);
+    ctx->doc_loaded = WP_TRUE;
+    ctx->path_sep = '/';
+    ctx->pick_path = tr_pick;
+    ctx->busy_poll = tr_busy_poll;
+}
+
+static void tr_ctx_free(wp_app_ctx *ctx, wp_document *doc, wp_undo_journal *j)
+{
+    wp_keymap_free(ctx);
+    wp_undo_journal_free(j);
+    wp_document_free(doc);
+}
+
+void test_translate_action_without_a_gateway(void)
+{
+    wp_document doc;
+    wp_undo_journal j;
+    wp_app_ctx ctx;
+
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    ctx.ensure_offload = tr_no_link;
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_STR(window_host_last_title(), "Translating needs the Pi's gateway, with a language model on it");
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+    tr_ctx_free(&ctx, &doc, &j);
+}
+
+void test_translate_action_through_the_gateway(void)
+{
+    static const char odt[] = "build/trnovel_el.odt";
+    gateway_handle llm, gw;
+    const char *fake_args[1];
+    const char *gw_args[3];
+    char url[64], t[160];
+    wp_document doc;
+    wp_undo_journal j;
+    wp_app_ctx ctx;
+    wp_bool started, exists = WP_FALSE;
+    u32 greek = 0, i;
+
+    fake_args[0] = NULL;
+    ASSERT_TRUE(gateway_start_bin(FAKE_OLLAMA, fake_args, &llm) == WP_OK);
+    sprintf(url, "http://127.0.0.1:%d", llm.port);
+    gw_args[0] = "--llm-url";
+    gw_args[1] = url;
+    gw_args[2] = NULL;
+    started = (wp_bool)(gateway_start_bin(ODT_GATEWAY, gw_args, &gw) == WP_OK);
+    if (!started) gateway_stop(&llm);
+    ASSERT_TRUE(started);
+    started = (wp_bool)(offload_init(gw.endpoint) == WP_OK);
+    if (!started) { gateway_stop(&gw); gateway_stop(&llm); }
+    ASSERT_TRUE(started);
+
+    for (i = 0; i < wp_translate_language_count; i++)
+        if (strcmp(wp_translate_languages[i].code, "el") == 0) greek = i;
+
+    /* Greek; the result; save it as ODT. The picker starts at the
+       original's name with the language after it. */
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    strcpy(ctx.doc_path, "build/trnovel.rtf");
+    (void)remove(odt);
+    g_polls = 0;
+    g_poll_stop = 0;
+    window_host_form_edit(0, NULL, (i32)greek);      /* Into: Greek */
+    window_host_form_next();
+    window_host_next_choice(-1);                     /* the result */
+    window_host_next_choice(1);                      /* ODT */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_STR(window_host_form_last(&i)[0].options[window_host_form_last(&i)[0].index], "Greek");
+    ASSERT_TRUE(g_polls >= 5);
+    ASSERT_TRUE(strncmp(g_busy_seen, "Translating into Greek: ", 24) == 0);
+    ASSERT_TRUE(strstr(g_busy_seen, "(Esc stops)") != NULL);
+    ASSERT_TRUE(ctx.busy == NULL);
+    ASSERT_EQ_STR(g_picked_from, "build/trnovel_el.odt");
+    ASSERT_EQ_STR(ctx.doc_path, odt);                /* saved there, and it is its name now */
+    ASSERT_TRUE(plat_file_exists(odt, &exists) == WP_OK && exists);
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");
+    tr_ctx_free(&ctx, &doc, &j);
+
+    /* Esc at the second paragraph: what was done stays, the rest is as
+       it was, and the writer is told; nothing to save is not offered. */
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    strcpy(ctx.doc_path, "build/trnovel.rtf");
+    g_polls = 0;
+    g_poll_stop = 2;
+    window_host_form_edit(0, NULL, (i32)greek);
+    window_host_form_next();
+    window_host_next_choice(-1);
+    window_host_next_choice(4);                      /* Not now */
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Ηελλο βολδ ςορλδ.");
+    ptext(&doc, 1, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Claim1");
+    ASSERT_EQ_STR(window_host_last_title(), "Save the translation as");
+    ASSERT_EQ_STR(ctx.doc_path, "");                 /* a new document: Save asks for a name */
+    ASSERT_TRUE(wp_document_is_modified(&doc));
+    tr_ctx_free(&ctx, &doc, &j);
+    g_poll_stop = 0;
+
+    /* Cancel at the language: nothing asked of the Pi, nothing changed. */
+    tr_ctx(&ctx, &doc, &j, k_rtf_gw);
+    g_polls = 0;
+    window_host_form_cancel();
+    window_host_form_next();
+    ASSERT_TRUE(wp_action_translate(&ctx) == WP_OK);
+    ASSERT_EQ_U32(0, g_polls);
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+    ptext(&doc, 0, t, sizeof(t));
+    ASSERT_EQ_STR(t, "Hello bold world.");
+    tr_ctx_free(&ctx, &doc, &j);
+
+    offload_shutdown();
+    gateway_stop(&gw);
+    gateway_stop(&llm);
+    (void)remove(odt);
 }

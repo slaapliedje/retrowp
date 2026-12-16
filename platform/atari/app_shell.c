@@ -179,7 +179,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_EDIT_COPY,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  1, 12, 1 },
     { WP_MENU_OBJ_EDIT_PASTE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 12, 1 },
     { WP_MENU_OBJ_EDIT_NEXTNOTE, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  3, 12, 1 },
-    { WP_MENU_OBJ_FORMAT_BOX,    WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_MARGINNOTE, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 12 },
+    { WP_MENU_OBJ_FORMAT_BOX,    WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_TRANSLATE, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 13 },
     { WP_MENU_OBJ_TOOLS_THESAURUS, -1,                    -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 0, 18, 1 },
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_TOOLS_CHAT,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 2, 18, 1 },
@@ -289,12 +289,16 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_TOOLS_MARGINNOTE, -1,                   -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 10, 18, 1 },
     /* Tools > Margin Note... (M30 T30.8), appended: after Build Index,
        last in the Tools chain (y 11; the box to twelve rows). */
-    { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 11, 18, 1 },
+    { WP_MENU_OBJ_TOOLS_TRANSLATE, -1,                    -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 11, 18, 1 },
     /* Edit > Next Note (M30 T30.8), appended: after Paste (y 4). */
     { WP_MENU_OBJ_EDIT_ARRANGE,  -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  4, 12, 1 },
     /* Edit > Arrange... (M30 T30.9), appended: after Next Note, last in
-       the Edit chain (y 5; the box to six rows). OF_LASTOB here. */
-    { WP_MENU_OBJ_EDIT_BOX,      -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 12, 1 }
+       the Edit chain (y 5; the box to six rows); last in the array until
+       Translate. */
+    { WP_MENU_OBJ_EDIT_BOX,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 12, 1 },
+    /* Tools > Translate... (M32 T32.2), appended: after Margin Note, last
+       in the Tools chain (y 12; the box to thirteen rows). OF_LASTOB here. */
+    { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0, 12, 18, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -334,6 +338,7 @@ static WP_AES_NEAR char g_text_contents[] = "  Contents";
 static WP_AES_NEAR char g_text_index_entry[] = "  Index Entry...";
 static WP_AES_NEAR char g_text_build_index[] = "  Build Index";
 static WP_AES_NEAR char g_text_margin_note[] = "  Margin Note...";
+static WP_AES_NEAR char g_text_translate[] = "  Translate...";
 static WP_AES_NEAR char g_text_next_note[] = "  Next Note";
 static WP_AES_NEAR char g_text_arrange[] = "  Arrange...";
 static WP_AES_NEAR char g_text_type_macros[] = "  Type Macros...";
@@ -540,6 +545,7 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY], g_text_index_entry);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX], g_text_build_index);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE], g_text_margin_note);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE], g_text_translate);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE], g_text_next_note);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE], g_text_arrange);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_TYPEMACROS], g_text_type_macros);
@@ -1034,7 +1040,7 @@ wp_bool wp_menu_tree_selfcheck(void)
 
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_next != WP_MENU_OBJ_FORMAT_BOX) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_head != WP_MENU_OBJ_TOOLS_SPELLCHECK) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_tail != WP_MENU_OBJ_TOOLS_MARGINNOTE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_tail != WP_MENU_OBJ_TOOLS_TRANSLATE) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_type != G_BOX) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_BOX].ob_flags & OF_HIDETREE) != 0) TREE_FAIL();
     if (!menu_box_placed_ok(WP_MENU_OBJ_TOOLS_TITLE, WP_MENU_OBJ_TOOLS_BOX)) TREE_FAIL();
@@ -1059,7 +1065,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_next != WP_MENU_OBJ_TOOLS_INDEXENTRY) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_next != WP_MENU_OBJ_TOOLS_BUILDINDEX) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_next != WP_MENU_OBJ_TOOLS_MARGINNOTE) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE].ob_next != WP_MENU_OBJ_TOOLS_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE].ob_next != WP_MENU_OBJ_TOOLS_TRANSLATE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE].ob_next != WP_MENU_OBJ_TOOLS_BOX) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE], g_text_translate)) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE].ob_type != G_STRING) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE], g_text_margin_note)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE].ob_type != G_STRING) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS], g_text_contents)) TREE_FAIL();
@@ -1171,8 +1180,9 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Margin Note was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Arrange was appended */
-    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_EDIT_ARRANGE != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Translate was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_TOOLS_TRANSLATE != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_type != G_STRING) TREE_FAIL();
@@ -4485,6 +4495,42 @@ static void paint_status_line(short window_handle, VdiHdl vdi, GRECT full_work, 
     ui_metrics_end(paper);
 }
 
+/* A long job's progress (M32, Tools > Translate): the status line,
+   which shows g_ctx.busy while it is set, put on the screen now; and
+   whether Esc was pressed since the last look, from the keyboard events
+   waiting, without waiting for one. Other keys pressed meanwhile are
+   dropped: nothing should be typed into a document being translated. */
+static wp_bool atari_busy_poll(wp_app_ctx *ctx)
+{
+    GRECT work;
+    i32 bar_h;
+    short ev, mx, my, mb, ks, key, br;
+    short msg[8];
+
+    (void)ctx;
+    if (g_window_handle >= 0) {
+        wind_get_grect(g_window_handle, WF_WORKXYWH, &work);
+        bar_h = statusline_height_px();
+        if (bar_h > 0 && bar_h <= work.g_h) {
+            wind_update(BEG_UPDATE);
+            graf_mouse(M_OFF, (const MFORM *)0);
+            paint_status_line(g_window_handle, g_window_vdi, work, bar_h);
+            graf_mouse(M_ON, (const MFORM *)0);
+            wind_update(END_UPDATE);
+        }
+    }
+    for (;;) {
+        ev = WP_EVNT_MULTI(MU_KEYBD | MU_TIMER, 0, 0, 0,
+                           0, 0, 0, 0, 0,
+                           0, 0, 0, 0, 0,
+                           msg, 0UL,
+                           &mx, &my, &mb, &ks, &key, &br);
+        if (!(ev & MU_KEYBD)) break;
+        if ((key & 0xFF) == 0x1B) return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
 /* 10pt -- comfortably readable for help prose, smaller than the
    document's own 12pt default so more of it fits on ST Low's tight
    40-column/200-row screen. */
@@ -6061,6 +6107,7 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_TOOLS_MARGINNOTE,   WP_ACT_TOOLS_NOTE },
     { WP_MENU_OBJ_EDIT_NEXTNOTE,      WP_ACT_TOOLS_NOTE_NEXT },
     { WP_MENU_OBJ_EDIT_ARRANGE,       WP_ACT_EDIT_ARRANGE },
+    { WP_MENU_OBJ_TOOLS_TRANSLATE,    WP_ACT_TOOLS_TRANSLATE },
     { WP_MENU_OBJ_HELP_CONTENTS,      WP_ACT_HELP_CONTENTS },
     { WP_MENU_OBJ_HELP_KEYS,          WP_ACT_HELP_KEYS },
     { WP_MENU_OBJ_HELP_FORMAT,        WP_ACT_HELP_FORMAT }
@@ -7022,6 +7069,13 @@ void app_shell_run(void)
         g_ctx.cjk_font_default = g_cjk_font_path;
         g_ctx.kana_dict_default = g_kana_dict_path;
         g_ctx.pick_path = atari_pick_path;   /* Mail Merge asks for its data file so */
+        g_ctx.busy_poll = atari_busy_poll;   /* Translate's progress and Esc (M32) */
+        {
+            static wp_image_source img_src;  /* a translation saved as it finishes */
+            img_src.read = atari_read_image_row;
+            img_src.user = NULL;
+            g_ctx.image_source = &img_src;
+        }
         /* Page view (pagecanvas.h): this screen's conversions at 100%. */
         g_ctx.canvas.x_px = atari_twips_to_px_x;
         g_ctx.canvas.y_px = atari_twips_to_px_y;

@@ -1061,15 +1061,18 @@ static void prompt_field(int col0, const char *buf, u32 len)
     move_cursor(TX_STATUS_ROW, col0 + (int)(len - start));
 }
 
+/* out holds the text the field starts with ("" for none), which the
+   writer can take with Enter or Backspace over. */
 static wp_bool prompt_for_filename(const char *prompt, char *out, u32 out_cap)
 {
-    u32 len = 0;
+    u32 len = (u32)strlen(out);
     int col0;
 
     clear_rows(TX_STATUS_ROW, TX_STATUS_ROW, TX_ATTR_TITLE);
     draw_string(TX_STATUS_ROW, 0, prompt, TX_ATTR_TITLE);
     col0 = (int)strlen(prompt);
-    prompt_field(col0, out, 0);
+    if (len + 1 > out_cap) len = 0;
+    prompt_field(col0, out, len);
 
     for (;;) {
         unsigned char ascii, scan;
@@ -1099,15 +1102,36 @@ static wp_bool prompt_for_filename(const char *prompt, char *out, u32 out_cap)
 }
 
 /* The status-row prompt, in the shape the shared file flow wants. */
+/* A long job's progress (M32, Tools > Translate): the screen drawn
+   again, its status line showing g_ctx.busy, and whether Esc was pressed
+   since the last look. Other keys pressed meanwhile are dropped: nothing
+   should be typed into a document being translated. */
+static wp_bool tx_busy_poll(wp_app_ctx *ctx)
+{
+    u8 ascii, scan;
+
+    (void)ctx;
+    redraw_screen();
+    while (tcell_key_waiting()) {
+        tcell_key(&ascii, &scan);
+        if (ascii == 0x1B) return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
 static wp_bool tx_pick_path(wp_app_ctx *ctx, wp_bool save, char *out, u32 cap)
 {
     char typed[WP_APP_PATH_MAX];
     u32 i, dl;
 
+    /* Save starts from the document's own name, as a file selector does
+       (a translation's is the one suggested for it); Open from nothing. */
+    typed[0] = '\0';
+    if (save && strlen(ctx->doc_path) < sizeof(typed)) strcpy(typed, ctx->doc_path);
     if (!prompt_for_filename(save ? "Save: " : "Open: ", typed, (u32)sizeof(typed))) return WP_FALSE;
     /* A bare name goes in Settings' documents folder, when one is set. */
     dl = (u32)strlen(ctx->settings.docdir);
-    for (i = 0; typed[i] != '\0' && typed[i] != '\\' && typed[i] != ':'; i++) { }
+    for (i = 0; typed[i] != '\0' && typed[i] != '\\' && typed[i] != ':' && typed[i] != '/'; i++) { }
     if (typed[i] == '\0' && dl > 0 && dl + 1 + i + 1 <= cap) {
         strcpy(out, ctx->settings.docdir);
         if (out[dl - 1] != '\\' && out[dl - 1] != ':') strcat(out, "\\");
@@ -1254,6 +1278,7 @@ static void do_insert_image(void)
     offload_response resp;
 
     if (!g_ctx.doc_loaded) return;
+    path[0] = '\0';
     if (!prompt_for_filename("Insert Image: ", path, (u32)sizeof(path))) return;
 
     /* A drawing (GEM or Windows metafile) or an SVG needs no picture
@@ -2154,6 +2179,7 @@ void app_shell_run(void)
         home_file(TEXT_SYS_CLIPART, g_clipart_path, sizeof(g_clipart_path));
         g_ctx.clipart_dir = g_clipart_path;
         g_ctx.pick_path = tx_pick_path;   /* Mail Merge asks for its data file so */
+        g_ctx.busy_poll = tx_busy_poll;   /* Translate's progress and Esc (M32) */
         /* DOS's printer device, LPT1 unless MODE says otherwise; a
            printer on a PC takes the PC's own character set. */
         g_ctx.printer_path = TEXT_SYS_PRINTER;

@@ -1067,6 +1067,16 @@ void wp_keymap_get_status_view(const wp_app_ctx *ctx, char *buf, u32 buf_cap,
         }
     }
 
+    /* A long job's progress is the whole status line (M32). */
+    if (ctx->busy != NULL && ctx->busy[0] != '\0') {
+        u32 n = (u32)strlen(ctx->busy);
+        if (n >= buf_cap) n = buf_cap - 1;
+        memcpy(buf, ctx->busy, n);
+        buf[n] = '\0';
+        out->mode_label_len = n;
+        return;
+    }
+
     /* An open prompt is the whole status line. */
     if (ctx->prompt.active) {
         out->mode_label_len = wp_prompt_status(&ctx->prompt, buf, buf_cap);

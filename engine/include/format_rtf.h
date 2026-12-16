@@ -67,7 +67,7 @@ wp_status format_rtf_import(const u8 *bytes, u32 len, wp_document *doc);
  * carries on, because the size of the output was already promised to the
  * caller by the measure pass and must not now change. A missing cache
  * file therefore costs the image's appearance, never the document. */
-typedef struct {
+typedef struct wp_image_source_s {
     wp_status (*read)(void *user, wp_span blob_path, u32 offset,
                        u8 *out, u32 cap, u32 *out_len);
     void *user;

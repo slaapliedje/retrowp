@@ -50,6 +50,8 @@ void test_translate_broken_marks_keep_the_notes(void);
 void test_translate_long_paragraph_in_pieces(void);
 void test_translate_refusals_and_cancel(void);
 void test_translate_through_the_gateway(void);
+void test_translate_action_without_a_gateway(void);
+void test_translate_action_through_the_gateway(void);
 void test_docindex_build_and_undo(void);
 void test_docindex_update_in_place(void);
 void test_docindex_no_marks(void);
@@ -1117,6 +1119,8 @@ static const test_case g_cases[] = {
     { "translate_long_paragraph_in_pieces", test_translate_long_paragraph_in_pieces },
     { "translate_refusals_and_cancel", test_translate_refusals_and_cancel },
     { "translate_through_the_gateway", test_translate_through_the_gateway },
+    { "translate_action_without_a_gateway", test_translate_action_without_a_gateway },
+    { "translate_action_through_the_gateway", test_translate_action_through_the_gateway },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
 

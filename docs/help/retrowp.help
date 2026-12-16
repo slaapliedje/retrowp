@@ -490,6 +490,19 @@ selects the next noted words and shows the note on the status
 line. Notes go into RTF, Word and ODT files as comments, and
 comments from Word and LibreOffice come in as notes.
 
+Tools > Translate... puts the document into another language on
+the Pi (it needs the gateway, with a language model on it): pick
+the language and the Pi works through it a paragraph at a time,
+the count on the status line -- Esc stops, and what is done stays
+done. Bold, italics, footnotes, tables and pictures stay where
+they belong. The translation takes the document's place on the
+screen as a new document with no file; the original's file is
+not touched. Then save it as RTF, ODT, Word or PDF, under the
+original's name with the language after it. RTF keeps
+everything; ODT, Word and PDF are made on the Pi, which does not
+carry footnotes into them yet. Margin notes are yours and are
+left as they are.
+
 On DOS the buttons are letters in brackets and the ruler is a
 row of dots: [ and ] are the margins, > the first-line indent,
 | the left indent, < the right, and L R C D the tab stops.

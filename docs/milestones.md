@@ -4447,11 +4447,41 @@ format Settings names as preferred. The original is never touched.
       odt_gateway.py with host/tests/fake_ollama.py (a model that drops
       the marks once, always, or wraps its reply in a label). The Pi's
       real model is not yet tried: that needs the gateway deployed.
-- [ ] T32.2 The dialog. Language list (the scripts RetroWP can draw:
+- [x] T32.2 The dialog. Language list (the scripts RetroWP can draw:
       Latin languages, Greek, Russian, Ukrainian, Japanese), a progress
       line with Cancel, and the result opened as a new untitled document
       or saved straight to the preferred format (RTF, ODT, DOCX, PDF).
       AC: on the ST, an English page becomes Greek and is saved as ODT.
+      Done (platform/common/translate_ui.c): Tools > Translate... asks
+      the language in a one-field form (fifteen is more than a choice
+      dialog holds: nine on a text screen and the ST), confirms unsaved
+      changes, then translates the document where it is, so pictures,
+      frames and tables stay; the status line counts paragraphs (a
+      `busy` text and `busy_poll` hook in app_ctx.h, given by the ST and
+      the text shell) and Esc stops, keeping what is done. The result is
+      a new document with no file; "Save the translation as" RTF / ODT /
+      Word / PDF / Not now opens the picker at the original's name with
+      the language after it (NOVEL_EL.ODT; the stem cut to five letters
+      on 8.3 machines) and saves through the shared Save As, with the
+      shell's picture reader. Seen end to end on the Unix build against
+      the real gateway and the test model: Greek, saved as ODT, original
+      untouched. That run found the Unix build's network link had never
+      connected on a PC (retroplat's endian.h shadowed glibc's, so htons
+      did nothing; fixed in transport_unix.c). Not carried: the Pi's
+      ODT, Word and PDF writers drop footnotes (RTF keeps them), so Help
+      says so; footnotes in those writers is follow-up work.
+      On the ST under Hatari (serial to a local gateway and the test
+      model): Tools > Translate..., the form, "Translating into Greek:
+      3 of 3 (Esc stops)" on the status line, Greek drawn with the bold
+      and the footnote kept, the save choice, and the file selector at
+      TEST_EL.ODT, saved: 1,646 bytes of Greek, TEST.RTF untouched, the
+      window now titled TEST_EL.ODT. Getting there found that no ODT
+      save from the ST app had ever worked under TOS 1.04: the gateway's
+      1.6 KB reply overran TOS's 256-byte AUX receive buffer (logged on
+      the wire: the reply went out whole, the ST never finished reading
+      it). retroplat's transport_atari.c now gives AUX an 8 KB buffer
+      while the link is open, and ci_atari_convert_serial.sh runs under
+      TOS 1.04 as well as EmuTOS (which had hidden it).
 - [ ] T32.3 Long documents: chapter-sized chunks, resumable after a
       dropped link, and a per-chunk review so a writer can retranslate one
       passage. AC: a 300-page sample translates end to end over serial.

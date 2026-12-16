@@ -3568,7 +3568,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_INDEX,       WP_MENU_TOOLS,  "Build Index",    0,       0,    act_tools_index, NULL },
     { WP_ACT_TOOLS_NOTE,        WP_MENU_TOOLS,  "Margin Note...", 0,       0,    act_tools_note, NULL },
     { WP_ACT_TOOLS_NOTE_NEXT,   WP_MENU_EDIT,   "Next Note",      0,       0,    act_tools_note_next, NULL },
-    { WP_ACT_EDIT_ARRANGE,    WP_MENU_EDIT,   "Arrange...",     0,       0,    act_edit_arrange, NULL }
+    { WP_ACT_EDIT_ARRANGE,    WP_MENU_EDIT,   "Arrange...",     0,       0,    act_edit_arrange, NULL },
+    /* M32 T32.2: on the Pi, a paragraph at a time (translate_ui.c). */
+    { WP_ACT_TOOLS_TRANSLATE, WP_MENU_TOOLS,  "Translate...",   0,       0,    wp_action_translate, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
