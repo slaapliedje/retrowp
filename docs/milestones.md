@@ -4600,8 +4600,21 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   handler was tried first and is not esxDOS: it empties a file opened for
   writing in any mode and has no `F_FGETPOS`, so three checks failed under
   it that pass under esxDOS. Breaking append on purpose failed the gate.
-- [ ] **T36.3 — A serial link.** The Interface 1's RS-232 (Fuse can wire it
+- [x] **T36.3 — A serial link.** The Interface 1's RS-232 (Fuse can wire it
   to files), the 128's RS232 socket, so a Spectrum can reach the Pi.
+  *Done 2026-12-16:* `backends/zx/transport_zx.c` in retroplat, over
+  z88dk's two RS-232 drivers (the program picks one when it links:
+  `RP_ZX_SERIAL=1` with `-lrs232if1`, or `=2` with `-lrs232plus`).
+  `make zx-serial-ci` runs 256 byte values each way at 9600 and 19200
+  baud through Fuse's Interface 1, both ends checking every byte;
+  corrupting one sent byte on purpose failed it. Found on the way: while
+  a byte routine waits for a start bit the Z80's interrupts are off for
+  most of each frame, so the ROM's frame clock hardly moves and a read
+  timeout never came; each empty wait now counts toward it too. Not
+  proved: the rates on a real cable (Fuse moves bytes, not timed bits),
+  and the 128 socket, which is compiled but has no emulated far end.
+  Reaching the Pi from a Spectrum also needs an offload client small
+  enough for it, which is T36.6's question.
 - [ ] **T36.4 — Spectrum Next.** `zcc +zxn`: the Next's 80-column and
   higher-resolution modes, its SD card through NextZXOS, its UART and the
   Wi-Fi module (a TCP link to the Pi). Tested in ZEsarUX or CSpect, and on
