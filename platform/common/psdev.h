@@ -33,6 +33,9 @@ wp_status wp_ps_print(wp_document *doc, wp_ps_write_fn write, void *user, u8 sid
    font where it first appears. */
 wp_status wp_ps_begin(wp_ps_write_fn write, void *user, u8 sides, const wp_document *doc);
 wp_status wp_ps_document(wp_document *doc, u32 *pages_out);
+/* The next wp_ps_document's booklet mode (WP_BOOKLET_*, pageprint.h),
+   until changed: each sheet then twice a page wide, its PageSize said. */
+void wp_ps_booklet(u8 mode);
 wp_status wp_ps_end(u32 *pages_out);
 
 #endif /* WP_PSDEV_H */

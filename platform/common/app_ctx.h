@@ -130,6 +130,11 @@ typedef struct wp_app_ctx {
     u8          printer_driver;
     u8          printer_sides;
     wp_bool     printer_choosable;
+    /* Print as a booklet (WP_BOOKLET_*, pageprint.h), on the printers
+       that draw pages: PostScript and print_pages. Chosen in File >
+       Print's settings for this session, not saved: a booklet is one
+       document's, and a forgotten one would fold the next letter. */
+    u8          print_booklet;
     /* The machine's own page printing, where it has one: the ST's GDOS
        printer workstation, which draws each page with real fonts
        (pageprint.h). Prints the document and says how many pages, or

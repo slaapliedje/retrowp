@@ -56,12 +56,38 @@ typedef struct {
        (psdev.h) starts each page here. */
     wp_status (*begin_page)(void *user, const wp_section *sec, u32 page_no);
     void *user;
+    /* A booklet (M30 T30.10): WP_BOOKLET_OFF prints page after page.
+       Otherwise each sheet is twice the page's width, two pages side by
+       side in folding order (wp_booklet_side), and begin_page is told a
+       section whose paper is that sheet. Both sides prints every side,
+       front then back, for a two-sided printer; fronts only, then backs
+       only, put a booklet through a printer that prints one side. */
+    u8 booklet;
 } wp_page_device;
+
+#define WP_BOOKLET_OFF    0
+#define WP_BOOKLET_BOTH   1
+#define WP_BOOKLET_FRONTS 2
+#define WP_BOOKLET_BACKS  3
+#define WP_BOOKLET_BLANK  ((u32)-1)
+
+/* How many sides a booklet of `pages` pages prints on: the pages made up
+   to a multiple of four, two to a side -- 0 for none. */
+u32 wp_booklet_sides(u32 pages);
+
+/* Side `side` of a booklet of `pages` pages, in the order printed (sheet
+   1's front, its back, sheet 2's front, ...): the page on its left and on
+   its right, 0-based, or WP_BOOKLET_BLANK for a page past the last.
+   Folded, the sheets read 1, 2, 3 ... with the outermost first: an
+   eight-page booklet's sheet 1 is 8|1 and 2|7, sheet 2 is 6|3 and 4|5. */
+void wp_booklet_side(u32 pages, u32 side, u32 *left, u32 *right);
 
 /* Draws every page of doc onto dev. *pages_out (may be NULL) is the
    number printed -- 0 for a document with no lines, which draws nothing
    and ends no page. A failing end_page stops the printout and is
-   returned. */
+   returned. A booklet (dev->booklet) counts the sides it printed, and is
+   WP_RANGE, printing nothing, when its sheet is plainly wider than the
+   device's paper (a GDOS printer in portrait). */
 wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_out);
 
 /* One page drawn onto a screen, for page view (pagecanvas.h): page

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "psdev.h"
+#include "pageprint.h"
 #include "format_stw.h"
 #include "merge.h"
 #include "styles.h"
@@ -4155,6 +4156,7 @@ static wp_bool choose_printer(wp_app_ctx *ctx)
     static const u8 all_drivers[] = { WP_PRINTER_PAGES, WP_PRN_PLAIN, WP_PRN_EPSON, WP_PRN_PCL,
                                       WP_PRN_POSTSCRIPT };
     static const char *const sides[] = { "Off", "Long edge", "Short edge" };
+    static const char *const booklets[] = { "Off", "Both sides", "Fronts only", "Backs only" };
     /* Without page printing the list starts past it. */
     const u8 *driver_of = all_drivers + (ctx->print_pages != NULL ? 0 : 1);
     u32 driver_count = ctx->print_pages != NULL ? 5u : 4u;
@@ -4163,12 +4165,23 @@ static wp_bool choose_printer(wp_app_ctx *ctx)
         ctx->printer_driver = WP_PRN_PLAIN;
     }
     for (;;) {
-        u8 labels[3][40];
-        const u8 *ptrs[3];
-        u32 lens[3], count = 2, picked = 0, n;
+        /* The list's lines: Print, the printer, then two-sided and the
+           booklet where the printer has them. what[i] says which. */
+        enum { L_PRINT, L_PRINTER, L_SIDES, L_BOOKLET };
+        u8 labels[4][40];
+        const u8 *ptrs[4];
+        u8 what[4];
+        u32 lens[4], count = 2, picked = 0, n;
         wp_bool cancelled = WP_TRUE;
         wp_bool can_duplex = (wp_bool)(ctx->printer_driver == WP_PRN_PCL ||
                                        ctx->printer_driver == WP_PRN_POSTSCRIPT);
+        /* A booklet is pages drawn two to a sheet: PostScript, GDOS. */
+        wp_bool can_booklet = (wp_bool)(ctx->printer_driver == WP_PRN_POSTSCRIPT ||
+                                        ctx->printer_driver == WP_PRINTER_PAGES);
+        u8 booklet = ctx->print_booklet < 4 ? ctx->print_booklet : 0;
+
+        what[0] = L_PRINT;
+        what[1] = L_PRINTER;
 
         ptrs[0] = (const u8 *)"Print";
         lens[0] = 5;
@@ -4183,13 +4196,38 @@ static wp_bool choose_printer(wp_app_ctx *ctx)
                              (u32)strlen(sides[ctx->printer_sides < 3 ? ctx->printer_sides : 0]));
             ptrs[2] = labels[2];
             lens[2] = n;
+            what[2] = L_SIDES;
             count = 3;
+        }
+        if (can_booklet) {
+            n = append_bytes(labels[count], 0, 39, "Booklet: ", 9);
+            n = append_bytes(labels[count], n, 39, booklets[booklet], (u32)strlen(booklets[booklet]));
+            ptrs[count] = labels[count];
+            lens[count] = n;
+            what[count] = L_BOOKLET;
+            count++;
         }
         if (plat_dialog_choice(ctx->window, (const u8 *)"Print", 5, ptrs, lens, count, 0,
                                &cancelled, &picked) != WP_OK || cancelled) {
             return WP_FALSE;
         }
-        if (picked == 0) return WP_TRUE;
+        if (picked >= count || what[picked] == L_PRINT) return WP_TRUE;
+        if (what[picked] == L_BOOKLET) {
+            const u8 *bptrs[4];
+            u32 blens[4], i, c = 0;
+            for (i = 0; i < 4; i++) {
+                bptrs[i] = (const u8 *)booklets[i];
+                blens[i] = (u32)strlen(booklets[i]);
+            }
+            cancelled = WP_TRUE;
+            if (plat_dialog_choice(ctx->window, (const u8 *)"Booklet", 7, bptrs, blens, 4, booklet,
+                                   &cancelled, &c) == WP_OK && !cancelled) {
+                ctx->print_booklet = (u8)c;
+            }
+            if (ctx->repaint != NULL) ctx->repaint(ctx);
+            continue;
+        }
+        picked = what[picked] == L_PRINTER ? 1u : 2u;
         {
             const u8 *cptrs[5];
             u32 clens[5], i, c = 0, ccount = picked == 1 ? driver_count : 3u, dflt = 0;
@@ -4237,7 +4275,13 @@ static void tell_printed(wp_app_ctx *ctx, u32 pages)
         pages /= 10u;
     }
     while (n > 0) msg[pos++] = digits[--n];
-    strcpy(msg + pos, (pos == 9 && msg[8] == '1') ? " page" : " pages");
+    /* A booklet's are sides of sheets, two pages on each. */
+    if (ctx->print_booklet != WP_BOOKLET_OFF &&
+        (ctx->printer_driver == WP_PRN_POSTSCRIPT || ctx->printer_driver == WP_PRINTER_PAGES)) {
+        strcpy(msg + pos, (pos == 9 && msg[8] == '1') ? " booklet side" : " booklet sides");
+    } else {
+        strcpy(msg + pos, (pos == 9 && msg[8] == '1') ? " page" : " pages");
+    }
     wp_action_tell(ctx, msg);
 }
 
@@ -4282,6 +4326,7 @@ static wp_status print_here(wp_app_ctx *ctx)
            printer's output a copy at a time, each ending its page. */
         u32 copy, total = 0;
         st = opt.driver == WP_PRN_POSTSCRIPT ? wp_ps_begin(write_printer, prn, opt.sides, ctx->doc) : WP_OK;
+        wp_ps_booklet(opt.driver == WP_PRN_POSTSCRIPT ? ctx->print_booklet : WP_BOOKLET_OFF);
         for (copy = 0; copy < print_copies() && st == WP_OK; copy++) {
             st = print_copy_begin(ctx, copy);
             if (st == WP_OK) {
@@ -4295,6 +4340,7 @@ static wp_status print_here(wp_app_ctx *ctx)
             wp_status end = wp_ps_end(&total);
             if (st == WP_OK) st = end;
         }
+        wp_ps_booklet(WP_BOOKLET_OFF);
         pages = total;
     }
     plat_file_close(prn);

@@ -2309,6 +2309,7 @@ static wp_status atari_print_pages(wp_app_ctx *ctx, u32 *pages_out)
     gc.polys_by_spans = (short)!atari_gdos_takes_raster_copy();
     dev.end_page = gdos_end_page;
     dev.user = &h;
+    dev.booklet = ctx->print_booklet;
     /* GDOS's printer prints in its own fonts, so the page is measured in
        them: paper metrics (Times' widths) laid a heading out for a
        narrower face than SpeedoGDOS's, and its words printed run into
@@ -2321,7 +2322,11 @@ static wp_status atari_print_pages(wp_app_ctx *ctx, u32 *pages_out)
     vst_unload_fonts(h, 0);
     v_clswk(h);
     graf_mouse(ARROW, NULL);
-    if (st != WP_OK) wp_action_tell(ctx, "The GDOS printer stopped");
+    if (st == WP_RANGE) {
+        wp_action_tell(ctx, "A booklet's sheet is two pages wide: use a landscape GDOS printer");
+    } else if (st != WP_OK) {
+        wp_action_tell(ctx, "The GDOS printer stopped");
+    }
     return st;
 }
 #endif

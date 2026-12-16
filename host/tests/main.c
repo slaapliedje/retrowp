@@ -64,6 +64,10 @@ void test_stacking_passes(void);
 void test_stacking_prints_in_stack_order(void);
 void test_stacking_set_frame_undo_redo(void);
 void test_stacking_arrange_action(void);
+void test_booklet_order(void);
+void test_booklet_prints_sides_in_folding_order(void);
+void test_booklet_too_wide_for_the_printer(void);
+void test_booklet_print_action_postscript(void);
 void test_format_prn_title_page(void);
 void test_pageprint_title_page(void);
 void test_platform_style_bits_do_not_collide_with_document_only_bits(void);
@@ -1097,6 +1101,10 @@ static const test_case g_cases[] = {
     { "stacking_prints_in_stack_order", test_stacking_prints_in_stack_order },
     { "stacking_set_frame_undo_redo", test_stacking_set_frame_undo_redo },
     { "stacking_arrange_action", test_stacking_arrange_action },
+    { "booklet_order", test_booklet_order },
+    { "booklet_prints_sides_in_folding_order", test_booklet_prints_sides_in_folding_order },
+    { "booklet_too_wide_for_the_printer", test_booklet_too_wide_for_the_printer },
+    { "booklet_print_action_postscript", test_booklet_print_action_postscript },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
 

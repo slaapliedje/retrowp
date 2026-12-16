@@ -512,6 +512,12 @@ static const wp_dev_ops g_ps_ops = { ps_text, ps_rect, ps_shade, ps_polygon, ps_
                                      ps_dtext };
 
 static ps_out g_ps;
+static u8 g_ps_booklet;   /* wp_ps_booklet's, for wp_ps_document */
+
+void wp_ps_booklet(u8 mode)
+{
+    g_ps_booklet = mode;
+}
 static u32 g_page_no;
 
 static u32 g_ps_pages;   /* the job's pages before this document: a page's number in it */
@@ -590,6 +596,7 @@ wp_status wp_ps_document(wp_document *doc, u32 *pages_out)
     dev.begin_page = ps_begin_page;
     dev.end_page = ps_end_page;
     dev.user = &g_ps;
+    dev.booklet = g_ps_booklet;
     wp_dev_bind(dev.gc, &g_ps_ops, &g_ps);
     st = wp_pageprint(doc, &dev, &pages);
     if (st == WP_OK && g_ps.page_open) st = ps_end_page(&g_ps);

@@ -525,6 +525,18 @@ prints the document, on one of two printers:
   device 21 prints each page the way it looks, in GDOS's own
   fonts and sizes, laid out for the paper.
 
+  Booklet, for PostScript and the GDOS printer, prints two pages
+  side by side on each sheet, in the order that reads right when
+  the sheets are folded down the middle and stacked, the first
+  sheet outermost. Set Page Setup to half your paper (A5 for A4,
+  5.5 x 8.5 inches for Letter) and print on the paper turned
+  sideways. Both sides is for a printer that prints both sides
+  (Two-sided: Short edge); with one that does not, print Fronts
+  only, put the stack back in turned over, then Backs only. A
+  booklet's pages are made up to a multiple of four with blank
+  ones at the end. GDOS needs a printer driver set up for
+  landscape paper. The setting lasts until RetroWP is closed.
+
 When both are there you are asked which; the gateway's is
 picked first. The Mac and gem4xe print on the gateway's only.
 

@@ -4357,9 +4357,18 @@ What the guide does by hand, which RetroWP should do itself:
       first, ties in the order placed. RTF keeps it in RetroWP's own
       {\*\rwpstack N}. Not yet: the gateway's ODT/DOCX/PDF have no frames
       at all; a click still lands in the text, not on a frame.
-- [ ] T30.10 Booklets.
+- [x] T30.10 Booklets.
       AC: Print > Booklet puts the pages in folding order, two to a sheet,
       for printing both sides (pp. 81-84).
+      Met (2026-12-15): File > Print's settings have Booklet (Off, Both
+      sides, Fronts only, Backs only) for PostScript and the GDOS printer,
+      for the session. pageprint.c prints sheets twice the page's width,
+      two pages a side in folding order (wp_booklet_side: 8|1, 2|7, 6|3,
+      4|5), made up to a multiple of four; PostScript says the sheet's
+      PageSize; a GDOS printer whose paper is plainly narrower than the
+      sheet is refused before anything prints. Seen through Ghostscript.
+      Pages are printed at their own size, not shrunk: a booklet is laid
+      out at half the paper. Not on character printers or the gateway.
 
 Read from the guide still to come: keyboard controls (pp. 10-11), text
 effects (p. 58), graphic formats (p. 43), the newsletter, brochure and

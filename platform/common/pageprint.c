@@ -664,6 +664,116 @@ static void draw_page(wp_document *doc, const page_frame *fr, u32 page, line_at 
     *at = end;
 }
 
+u32 wp_booklet_sides(u32 pages)
+{
+    return ((pages + 3u) / 4u) * 2u;
+}
+
+void wp_booklet_side(u32 pages, u32 side, u32 *left, u32 *right)
+{
+    u32 m = ((pages + 3u) / 4u) * 4u, sheet = side / 2u, l, r;
+
+    if (m == 0) {
+        *left = *right = WP_BOOKLET_BLANK;
+        return;
+    }
+    if (side % 2u == 0) {   /* a front: the last pages left, the first right */
+        l = m - 1u - 2u * sheet;
+        r = 2u * sheet;
+    } else {                /* its back */
+        l = 2u * sheet + 1u;
+        r = m - 2u - 2u * sheet;
+    }
+    *left = l < pages ? l : WP_BOOKLET_BLANK;
+    *right = r < pages ? r : WP_BOOKLET_BLANK;
+}
+
+/* How many pages the laid-out document has: one past the last line's. */
+static u32 page_count(const wp_document *doc)
+{
+    u32 si, pi, n = 0;
+    for (si = 0; si < doc->section_count; si++) {
+        const wp_section *sec = &doc->sections[si];
+        for (pi = 0; pi < sec->para_count; pi++) {
+            const wp_paragraph_layout *l = (const wp_paragraph_layout *)sec->paras[pi].layout;
+            if (l != NULL && l->line_count > 0 && l->lines[l->line_count - 1].page + 1u > n) {
+                n = l->lines[l->line_count - 1].page + 1u;
+            }
+        }
+    }
+    return n;
+}
+
+/* Page `page`'s first line and its section. */
+static wp_bool find_page(wp_document *doc, u32 page, line_at *at, wp_section **sec)
+{
+    u32 first = 0;
+    at->si = at->pi = at->li = 0;
+    *sec = NULL;
+    while (first_line(doc, at, sec, &first) && first < page) at->li++;
+    return (wp_bool)(*sec != NULL && first == page && at->si < doc->section_count);
+}
+
+/* The booklet's sides (wp_booklet_side), each on a sheet twice its
+   pages' width: the left page at the sheet's corner, the right one a
+   page's width across. A page's header, footer and number are its own. */
+static wp_status print_booklet(wp_document *doc, const wp_page_device *dev, u32 *printed_out)
+{
+    u32 n = page_count(doc), sides = wp_booklet_sides(n), side, printed = 0;
+    plat_font *font = NULL;
+    wp_cstyle cached = 0;
+    wp_bool have_font = WP_FALSE;
+    i32 ascent = 0, descent = 0;
+    wp_status st = WP_OK;
+    line_at at;
+    wp_section *sec = NULL;
+
+    *printed_out = 0;
+    if (n == 0) return WP_OK;
+    /* The sheet is the first page's paper twice across. A printer's
+       printable width falls short of its paper's by its margins: more
+       than an inch short, and the sheet is not on it. */
+    if (!find_page(doc, 0, &at, &sec)) return WP_OK;
+    if (dev->device_w_px > 0 &&
+        dev->x_px(sec->page_width * 2) > dev->device_w_px + dev->x_px(1440)) {
+        return WP_RANGE;
+    }
+    for (side = 0; side < sides && st == WP_OK; side++) {
+        u32 lr[2], k;
+        wp_section sheet;
+        page_frame fr;
+
+        if (dev->booklet == WP_BOOKLET_FRONTS && side % 2u != 0) continue;
+        if (dev->booklet == WP_BOOKLET_BACKS && side % 2u == 0) continue;
+        wp_booklet_side(n, side, &lr[0], &lr[1]);
+        if (printed > 0 && dev->end_page != NULL) {
+            st = dev->end_page(dev->user);
+            if (st != WP_OK) break;
+        }
+        printed++;
+        /* The sheet's paper: the first page's section, twice as wide. */
+        (void)find_page(doc, 0, &at, &sec);
+        sheet = *sec;
+        sheet.page_width = sec->page_width * 2;
+        if (dev->begin_page != NULL) {
+            st = dev->begin_page(dev->user, &sheet, printed);
+            if (st != WP_OK) break;
+        }
+        for (k = 0; k < 2; k++) {
+            wp_section *psec;
+            if (lr[k] == WP_BOOKLET_BLANK || !find_page(doc, lr[k], &at, &psec)) continue;
+            frame_for(&fr, dev, &sheet);
+            fr.org_x = k == 0 ? 0 : dev->x_px(sec->page_width);
+            begin_page(doc, &fr, psec, lr[k], lr[k] + 1u);
+            draw_page(doc, &fr, lr[k], &at, WP_FALSE, &font, &cached, &have_font, &ascent, &descent);
+        }
+    }
+    if (font != NULL) plat_font_close(font);
+    if (st == WP_OK && printed > 0 && dev->end_page != NULL) st = dev->end_page(dev->user);
+    *printed_out = printed;
+    return st;
+}
+
 wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_out)
 {
     u32 page = 0, pages = 0;
@@ -682,6 +792,12 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
     mark_all_dirty(doc);
     (void)wp_pageview_relayout(doc, 0);
 
+    if (dev->booklet != WP_BOOKLET_OFF) {
+        st = print_booklet(doc, dev, &pages);
+        mark_all_dirty(doc);
+        if (pages_out != NULL) *pages_out = pages;
+        return st;
+    }
     at.si = at.pi = at.li = 0;
     while (st == WP_OK && first_line(doc, &at, &sec, &page)) {
         if (pages > 0 && dev->end_page != NULL) {
