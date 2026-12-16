@@ -270,7 +270,9 @@
    columns for it). */
 #define WP_MENU_OBJ_TOOLS_MARGINNOTE        73
 #define WP_MENU_OBJ_EDIT_NEXTNOTE           74
-#define WP_MENU_OBJ_COUNT        75
+/* Edit > Arrange... (M30 T30.9), appended last in the Edit chain. */
+#define WP_MENU_OBJ_EDIT_ARRANGE            75
+#define WP_MENU_OBJ_COUNT        76
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

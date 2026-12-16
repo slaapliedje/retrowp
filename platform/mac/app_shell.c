@@ -1454,6 +1454,8 @@ static void draw_content(WindowPtr w)
     i32 content_width_twips;
     u32 si, pi, li;
     u32 flat = 0;   /* display-line index, the viewport's unit (viewport.h) */
+    wp_paint_passes passes;
+    u16 pass;
     plat_font *font = NULL;
     wp_cstyle cached_style = 0;
     wp_bool have_font = WP_FALSE;
@@ -1537,6 +1539,15 @@ static void draw_content(WindowPtr w)
 
     view_top = (i32)y;
     wp_line_walk_start_view(&walk, view_top, &g_mac_doc, g_ctx.view.top_line, mac_twips_to_px, &top_page);
+    /* Frames behind the text, the text, frames in front: one walk per
+       stacking pass (pageview.h; a document without frames has one).
+       The pass loop is not indented, to keep the walk below as it was. */
+    wp_paint_passes_init(&g_mac_doc, &passes);
+    for (pass = 0; pass < passes.count; pass++) {
+    if (pass > 0) {
+        flat = 0;
+        wp_line_walk_start_view(&walk, view_top, &g_mac_doc, g_ctx.view.top_line, mac_twips_to_px, &top_page);
+    }
     for (si = 0; si < g_mac_doc.section_count && walk.y <= doc_bottom; si++) {
         wp_section *sec = wp_document_section_get(&g_mac_doc, si);
         u32 pc = (sec != NULL) ? sec->para_count : 0;
@@ -1582,6 +1593,8 @@ static void draw_content(WindowPtr w)
                    place in the row (pageview.h); a row's cells and their
                    borders are drawn at its first line. */
                 y = (short)wp_line_walk_next(&walk, line, mac_twips_to_px);
+                /* Stacking (pageview.h): each pass draws only its own lines. */
+                if (!wp_paint_in_pass(&g_mac_doc, para, &passes, pass)) continue;
                 /* A frame line outside the view is not drawn: it may sit
                    above the text, under the bar, or below it. */
                 if ((line->flags & WP_LINE_FRAME) && ((i32)y < view_top || (i32)y > (i32)doc_bottom)) continue;
@@ -1829,6 +1842,7 @@ static void draw_content(WindowPtr w)
             }
         }
     }
+    }   /* the stacking passes */
 
     if (font != NULL) plat_font_close(font);
     wp_screen_fonts_close(&g_mac_sfonts);

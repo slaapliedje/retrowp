@@ -59,6 +59,11 @@ void test_annot_rtf_from_libreoffice(void);
 void test_annot_wrap_for_the_form(void);
 void test_annot_page_view_mark(void);
 void test_titlepage_action_and_undo(void);
+void test_stacking_rtf_reads_and_writes_the_stack(void);
+void test_stacking_passes(void);
+void test_stacking_prints_in_stack_order(void);
+void test_stacking_set_frame_undo_redo(void);
+void test_stacking_arrange_action(void);
 void test_format_prn_title_page(void);
 void test_pageprint_title_page(void);
 void test_platform_style_bits_do_not_collide_with_document_only_bits(void);
@@ -1087,6 +1092,11 @@ static const test_case g_cases[] = {
     { "annot_wrap_for_the_form", test_annot_wrap_for_the_form },
     { "annot_page_view_mark", test_annot_page_view_mark },
     { "titlepage_action_and_undo", test_titlepage_action_and_undo },
+    { "stacking_rtf_reads_and_writes_the_stack", test_stacking_rtf_reads_and_writes_the_stack },
+    { "stacking_passes", test_stacking_passes },
+    { "stacking_prints_in_stack_order", test_stacking_prints_in_stack_order },
+    { "stacking_set_frame_undo_redo", test_stacking_set_frame_undo_redo },
+    { "stacking_arrange_action", test_stacking_arrange_action },
     { "format_prn_title_page", test_format_prn_title_page },
     { "pageprint_title_page", test_pageprint_title_page },
 

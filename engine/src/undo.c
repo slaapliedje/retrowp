@@ -496,6 +496,36 @@ wp_status wp_edit_set_table(wp_document *doc, wp_undo_journal *journal,
     return WP_OK;
 }
 
+wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, wp_frame frame)
+{
+    wp_section *sec = wp_document_section_get(doc, section);
+    wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
+    wp_op *op;
+
+    if (para == NULL) return WP_RANGE;
+    if (frame != 0 && wp_document_frame_get(doc, frame) == NULL) return WP_RANGE;
+    if (para->frame == frame) return WP_OK;
+    op = op_new();
+    if (op == NULL) return WP_NOMEM;
+    op->kind = (u8)WP_OP_SET_FRAME;
+    op->at.section = section;
+    op->at.paragraph = paragraph;
+    op->at.run = 0;
+    op->at.offset = 0;
+    op->text.offset = 0;
+    op->text.length = 0;
+    op->style_before = para->frame;
+    op->style_after = frame;
+    para->frame = frame;
+    para->layout_dirty = WP_TRUE;
+
+    commit_edit(doc, journal);
+    op->next = journal->undo_top;
+    journal->undo_top = op;
+    return WP_OK;
+}
+
 wp_status wp_edit_split_paragraph(wp_document *doc, wp_undo_journal *journal,
                                    wp_pos pos, wp_pos *out_pos)
 {
@@ -1079,6 +1109,13 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
         }
         return WP_OK;
     }
+    if (op->kind == (u8)WP_OP_SET_FRAME) {
+        if (para != NULL) {
+            para->frame = (wp_frame)op->style_before;
+            para->layout_dirty = WP_TRUE;
+        }
+        return WP_OK;
+    }
     if (op->kind == (u8)WP_OP_SET_TABLE) {
         if (para != NULL) {
             para->trow = (wp_trow)op->style_before;
@@ -1268,6 +1305,9 @@ static wp_status apply_single_redo_op(wp_document *doc, wp_op *op)
         para->layout_dirty = WP_TRUE;
     } else if (op->kind == (u8)WP_OP_SET_PSTYLE && para != NULL) {
         wp_paragraph_pstyle_set(para, (wp_pstyle)op->style_after);
+        para->layout_dirty = WP_TRUE;
+    } else if (op->kind == (u8)WP_OP_SET_FRAME && para != NULL) {
+        para->frame = (wp_frame)op->style_after;
         para->layout_dirty = WP_TRUE;
     } else if (op->kind == (u8)WP_OP_SET_TABLE && para != NULL) {
         para->trow = (wp_trow)op->style_after;

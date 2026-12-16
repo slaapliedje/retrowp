@@ -690,6 +690,13 @@ static void rtf_emit_paragraph(rtf_writer *w, const wp_document *doc, const wp_p
             rtf_write_str(w, "\\posy"); rtf_write_i32(w, fr->y);
             if (fr->w > 0) { rtf_write_str(w, "\\absw"); rtf_write_i32(w, fr->w); }
             if (fr->h != 0) { rtf_write_str(w, "\\absh"); rtf_write_i32(w, fr->h); }
+            /* Its stacking (T30.9), RetroWP's own: Word's frames have
+               none. 256 for behind the text, plus its z. */
+            if (fr->behind || fr->z != 0) {
+                rtf_write_str(w, "{\\*\\rwpstack");
+                rtf_write_i32(w, (i32)(fr->behind ? 256 : 0) + (i32)fr->z);
+                rtf_write_str(w, "}");
+            }
         }
     }
     if (ps != NULL && ps->style_id != 0) { rtf_write_str(w, "\\s"); rtf_write_i32(w, (i32)ps->style_id); }

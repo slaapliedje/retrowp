@@ -450,6 +450,8 @@ static void draw_content(void)
     i32 y, view_top, doc_bottom, bar_h, content_w_px;
     wp_line_walk walk;
     u32 top_page, si, pi, li, flat = 0;
+    wp_paint_passes passes;
+    u16 pass;
     u16 sl_k = 0;
     plat_font *font = NULL;
     wp_cstyle cached_style = 0;
@@ -485,6 +487,15 @@ static void draw_content(void)
 
     view_top = y;
     wp_line_walk_start_view(&walk, view_top, &g_doc, g_ctx.view.top_line, x11_twips_to_px, &top_page);
+    /* Frames behind the text, the text, frames in front: one walk per
+       stacking pass (pageview.h; a document without frames has one).
+       The pass loop is not indented, to keep the walk below as it was. */
+    wp_paint_passes_init(&g_doc, &passes);
+    for (pass = 0; pass < passes.count; pass++) {
+    if (pass > 0) {
+        flat = 0;
+        wp_line_walk_start_view(&walk, view_top, &g_doc, g_ctx.view.top_line, x11_twips_to_px, &top_page);
+    }
     for (si = 0; si < g_doc.section_count && walk.y <= doc_bottom; si++) {
         wp_section *sec = wp_document_section_get(&g_doc, si);
         u32 pc = (sec != NULL) ? sec->para_count : 0;
@@ -515,6 +526,8 @@ static void draw_content(void)
                 if (flat++ < g_ctx.view.top_line &&
                     !((line->flags & WP_LINE_FRAME) && line->page == top_page)) continue;
                 y = wp_line_walk_next(&walk, line, x11_twips_to_px);
+                /* Stacking (pageview.h): each pass draws only its own lines. */
+                if (!wp_paint_in_pass(&g_doc, para, &passes, pass)) continue;
                 if ((line->flags & WP_LINE_FRAME) && (y < view_top || y > doc_bottom)) continue;
                 if (line->flags & WP_LINE_ROW_FIRST) {
                     wp_border_draw_row((plat_gc *)&g_pgc, wp_document_trow_get(&g_doc, para->trow),
@@ -629,6 +642,7 @@ static void draw_content(void)
             }
         }
     }
+    }   /* the stacking passes */
     if (font != NULL) plat_font_close(font);
     wp_screen_fonts_close(&g_sfonts);
     paint_status_line(r, bar_h);

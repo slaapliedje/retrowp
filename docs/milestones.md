@@ -4344,10 +4344,19 @@ What the guide does by hand, which RetroWP should do itself:
       on the ST has no margin to draw in; a note longer than the form
       (from Word) can be read and deleted, not edited; comment authors
       and dates are not kept.
-- [ ] T30.9 Stacked pictures.
+- [x] T30.9 Stacked pictures.
       AC: overlapping pictures and drawings draw in the order placed, the
       first behind; Bring to Front and Send to Back; a picture in front of
       or behind text.
+      Met (2026-12-15): Edit > Arrange (the DOS Format menu was full) places
+      the caret's paragraph or the selected ones on the page; in a frame it
+      also offers Bring to Front, Send to Back, Behind Text, In Front of
+      Text and Back in the Text, each one undo step. A frame keeps `behind`
+      and `z`; every painter (ST, Amiga, Mac, Motif, Page View, PostScript)
+      draws in passes: frames behind, the text, frames in front, lowest z
+      first, ties in the order placed. RTF keeps it in RetroWP's own
+      {\*\rwpstack N}. Not yet: the gateway's ODT/DOCX/PDF have no frames
+      at all; a click still lands in the text, not on a frame.
 - [ ] T30.10 Booklets.
       AC: Print > Booklet puts the pages in folding order, two to a sheet,
       for printing both sides (pp. 81-84).
@@ -4445,6 +4454,20 @@ on the Pi, with the engine importer as the goal.
 - [ ] T33.6 Final Writer (Amiga) and ProWrite / Excellence where samples
       exist.
 - [ ] T33.7 Atari Works `.STW` export, and First Word / 1st Word Plus.
+- [ ] T33.8 PageStream 2 (Atari ST / Amiga, Soft-Logik 1991-92) import.
+      No public spec. Every file starts 07 23 19 92 00 0D 02 00; the text
+      is plain ASCII in runs, with 0x00-led codes in between (00 04 and
+      00 05 sit where PageStream had hyphenated). 72 real documents from
+      the 1990s (a user group's newsletters, given 2026-12-15; private,
+      kept out of git) plus one PageStream v2 PostScript printout as a
+      reference. Pages, text boxes, fonts and styles first; boxes come in
+      as frames, and their linked text as one flow until T33.10.
+- [ ] T33.9 PageStream 3+ import from Soft-Logik's published IFF DOC spec
+      (1995, Aminet dev/misc/iffdoc31; free to use, not to modify). The
+      spec is a draft, so real files are the test.
+- [ ] T33.10 Linked frames: a text box's overflow continues in the next
+      box, on the same page or another (PageStream's text link, and every
+      DTP program's). Needed for a faithful PageStream page.
       AC for each: a document saved by the real program on its emulator
       opens with its text, bold/italic/underline, alignment, tabs and page
       breaks intact; what is lost is listed in docs/formats/.

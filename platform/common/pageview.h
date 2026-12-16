@@ -136,4 +136,22 @@ i32  wp_line_walk_end(wp_line_walk *w);
    first line. */
 i32  wp_table_row_extent(const wp_section *sec, u32 para_index, wp_line_walk_px_fn px);
 
+/* Stacking (M30 T30.9; docs/document-model.md, "Stacking"). A painter
+   that draws frames walks the document once per pass and draws, in each,
+   only the lines wp_paint_in_pass says belong: frames behind the text,
+   lowest z first; then the text; then the frames in front, lowest z
+   first. Frames of one layer and z keep the order they were placed in.
+   A document without frames gets one pass that draws everything, so a
+   painter's single walk is unchanged. At most WP_PAINT_PASS_MAX passes;
+   past that, frames share their nearest lower pass. */
+#define WP_PAINT_PASS_MAX 16
+typedef struct {
+    u16 key[WP_PAINT_PASS_MAX];   /* each pass's lowest stacking key */
+    u16 count;
+} wp_paint_passes;
+
+void    wp_paint_passes_init(const wp_document *doc, wp_paint_passes *p);
+wp_bool wp_paint_in_pass(const wp_document *doc, const wp_paragraph *para,
+                         const wp_paint_passes *p, u16 pass);
+
 #endif /* WP_PAGEVIEW_H */

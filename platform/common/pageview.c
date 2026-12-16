@@ -265,3 +265,53 @@ void wp_line_walk_start_view(wp_line_walk *w, i32 y, wp_document *doc, u32 top_l
         return;
     }
 }
+
+/* A paragraph's place in the stack: frames behind the text 0-255 by z,
+   the text 256, frames in front 512 up by z. */
+static u16 stack_key(const wp_document *doc, const wp_paragraph *para)
+{
+    const wp_frame_desc *fr;
+
+    if (para->frame == 0) return 0x100u;
+    fr = wp_document_frame_get(doc, para->frame);
+    if (fr == NULL) return 0x100u;
+    return (u16)(fr->behind ? fr->z : 0x200u + fr->z);
+}
+
+void wp_paint_passes_init(const wp_document *doc, wp_paint_passes *p)
+{
+    u16 keys[WP_PAINT_PASS_MAX * 2];
+    u16 n = 0, i, j;
+
+    p->count = 1;
+    p->key[0] = 0;
+    if (doc->frame_count <= 1) return;   /* one pass, everything */
+    keys[n++] = 0x100u;
+    for (i = 1; i < doc->frame_count; i++) {
+        const wp_frame_desc *fr = &doc->frames[i];
+        u16 k = (u16)(fr->behind ? fr->z : 0x200u + fr->z);
+        for (j = 0; j < n && keys[j] != k; j++) ;
+        if (j == n && n < (u16)(sizeof(keys) / sizeof(keys[0]))) keys[n++] = k;
+    }
+    /* Sorted, lowest first (a handful: insertion sort). */
+    for (i = 1; i < n; i++) {
+        u16 k = keys[i];
+        for (j = i; j > 0 && keys[j - 1] > k; j--) keys[j] = keys[j - 1];
+        keys[j] = k;
+    }
+    if (n > WP_PAINT_PASS_MAX) n = WP_PAINT_PASS_MAX;
+    for (i = 0; i < n; i++) p->key[i] = keys[i];
+    p->key[0] = 0;   /* the first pass takes everything below the second */
+    p->count = n;
+}
+
+wp_bool wp_paint_in_pass(const wp_document *doc, const wp_paragraph *para,
+                         const wp_paint_passes *p, u16 pass)
+{
+    u16 k;
+
+    if (p->count <= 1) return WP_TRUE;
+    k = stack_key(doc, para);
+    if (k < p->key[pass]) return WP_FALSE;
+    return (wp_bool)(pass + 1u >= p->count || k < p->key[pass + 1u]);
+}

@@ -299,14 +299,21 @@ as its own first page, landscape, the address set where a postal
 service reads it; Undo takes it away again. Print it with the
 letter, or print the first page alone.
 
-A file from another word processor may hold frames: text boxes
-at a fixed place on the page, such as a form's fields or a
-sidebar. RetroWP shows and prints them in their place and keeps
-them when it saves. The text does not flow round a frame yet, a
-click goes to the text rather than into a frame (the arrow keys
-reach it), and frames cannot be made here yet. A dot-matrix
-printer in its own fonts prints a frame's text where it comes in
-the document.
+A frame is a paragraph, a picture or a run of paragraphs placed
+at a fixed spot on the page, such as a form's fields, a sidebar
+or a picture laid over another. Edit > Arrange places the
+paragraph the caret is in (or the selected ones): type how far
+across and down from the page's top left corner, and a width if
+you want one. With the caret in a frame, Arrange also brings it
+to the front or sends it to the back, puts it behind the text or
+in front of it, or back into the text. Frames placed one over
+another stack in the order you placed them, the first at the
+back, as Atari Works' pictures do. Undo takes any of it back.
+Files from other word processors may hold frames too; RetroWP
+keeps them when it saves. The text does not flow round a frame
+yet, a click goes to the text rather than into a frame (the
+arrow keys reach it), and a dot-matrix printer in its own fonts
+prints a frame's text where it comes in the document.
 
 Insert Image (Ctrl+G) puts a picture or a drawing at the caret.
 A drawing -- a GEM metafile (.GEM, from GEM Draw, Easy-Draw,

@@ -1378,6 +1378,8 @@ void amiga_core_paint(const amiga_area *area)
     amiga_gc gc;
     u32 si, pi, li;
     u32 flat = 0;   /* display-line index, the viewport's unit (viewport.h) */
+    wp_paint_passes passes;
+    u16 pass;
     i32 y;
     wp_line_walk walk;
     u32 top_page;
@@ -1491,6 +1493,15 @@ void amiga_core_paint(const amiga_area *area)
 
     view_top = (i32)y;
     wp_line_walk_start_view(&walk, view_top, &g_amiga_doc, g_ctx.view.top_line, amiga_twips_to_px_y, &top_page);
+    /* Frames behind the text, the text, frames in front: one walk per
+       stacking pass (pageview.h; a document without frames has one).
+       The pass loop is not indented, to keep the walk below as it was. */
+    wp_paint_passes_init(&g_amiga_doc, &passes);
+    for (pass = 0; pass < passes.count; pass++) {
+    if (pass > 0) {
+        flat = 0;
+        wp_line_walk_start_view(&walk, view_top, &g_amiga_doc, g_ctx.view.top_line, amiga_twips_to_px_y, &top_page);
+    }
     for (si = 0; si < g_amiga_doc.section_count && walk.y <= doc_bottom; si++) {
         wp_section *sec = wp_document_section_get(&g_amiga_doc, si);
 
@@ -1534,6 +1545,8 @@ void amiga_core_paint(const amiga_area *area)
                    place in the row (pageview.h); a row's cells and their
                    borders are drawn at its first line. */
                 y = wp_line_walk_next(&walk, line, amiga_twips_to_px_y);
+                /* Stacking (pageview.h): each pass draws only its own lines. */
+                if (!wp_paint_in_pass(&g_amiga_doc, para, &passes, pass)) continue;
                 /* A frame line outside the view is not drawn: it may sit
                    above the text, under the bar, or below it. */
                 if ((line->flags & WP_LINE_FRAME) && ((i32)y < view_top || (i32)y > (i32)doc_bottom)) continue;
@@ -1804,6 +1817,7 @@ void amiga_core_paint(const amiga_area *area)
             }
         }
     }
+    }   /* the stacking passes */
 
     if (font != NULL) plat_font_close(font);
     wp_screen_fonts_close(&g_amiga_sfonts);

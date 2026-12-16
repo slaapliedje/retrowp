@@ -1364,6 +1364,15 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             p->atr_len = 0;
             return;
         }
+        /* RetroWP's own: a frame's stacking (T30.9), on the paragraph the
+           group sits in -- 256 for behind the text, plus its z. */
+        if (strcmp(name, "rwpstack") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_NORMAL) {
+            if (has_param && param >= 0 && param < 512) {
+                p->stack[p->depth - 1].frame.behind = (u8)(param >> 8);
+                p->stack[p->depth - 1].frame.z = (u8)(param & 255);
+            }
+            return;
+        }
         /* RetroWP's own: how much text its \xe marks. */
         if (strcmp(name, "rwpxelen") == 0 && p->depth > 0 && p->stack[p->depth - 1].dest == RTF_DEST_XE) {
             if (has_param && param > 0) p->xe_len = param;

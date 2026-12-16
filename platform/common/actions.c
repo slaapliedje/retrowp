@@ -2828,6 +2828,201 @@ static wp_status act_format_title_page(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+/* ---- Arrange (M30 T30.9; docs/document-model.md, "Stacking") ---------- */
+
+/* The paragraphs Arrange works on, in section *si: the caret's frame
+   (the run of paragraphs sharing its frame handle), or, outside a frame,
+   the selected paragraphs or the caret's own. */
+static wp_bool arrange_range(wp_app_ctx *ctx, u32 *si, u32 *p0, u32 *p1)
+{
+    wp_pos *cur = wp_keymap_cursor(ctx);
+    wp_section *sec;
+    wp_selection sel;
+    wp_frame f;
+
+    if (!ctx->doc_loaded || cur->section >= ctx->doc->section_count) return WP_FALSE;
+    sec = wp_document_section_get(ctx->doc, cur->section);
+    if (cur->paragraph >= sec->para_count) return WP_FALSE;
+    *si = cur->section;
+    *p0 = *p1 = cur->paragraph;
+    f = sec->paras[cur->paragraph].frame;
+    if (f != 0) {
+        while (*p0 > 0 && sec->paras[*p0 - 1].frame == f) (*p0)--;
+        while (*p1 + 1 < sec->para_count && sec->paras[*p1 + 1].frame == f) (*p1)++;
+    } else if (wp_keymap_selection(ctx, &sel)) {
+        wp_pos a = sel.anchor, b = sel.caret;
+        if (a.section == b.section && a.section == *si) {
+            *p0 = a.paragraph < b.paragraph ? a.paragraph : b.paragraph;
+            *p1 = a.paragraph < b.paragraph ? b.paragraph : a.paragraph;
+            if (*p1 >= sec->para_count) *p1 = sec->para_count - 1;
+        }
+    }
+    return WP_TRUE;
+}
+
+/* Paragraphs p0..p1 of section si moved to frame `desc` (NULL for none);
+   the caller brackets the undo group. */
+static wp_status arrange_set(wp_app_ctx *ctx, u32 si, u32 p0, u32 p1, const wp_frame_desc *desc)
+{
+    wp_frame f = 0;
+    u32 p;
+    wp_status st = WP_OK;
+
+    if (desc != NULL && wp_document_frame_find_or_add(ctx->doc, desc, &f) != WP_OK) return WP_NOMEM;
+    for (p = p0; p <= p1 && st == WP_OK; p++) st = wp_edit_set_frame(ctx->doc, ctx->journal, si, p, f);
+    return st;
+}
+
+/* Every other frame in one layer raised a step, so the one at
+   si p0..p1 can go under them all at 0. */
+static wp_status arrange_lift_others(wp_app_ctx *ctx, u8 behind, u32 keep_si, u32 keep_p0, u32 keep_p1)
+{
+    u32 si, pi;
+    wp_status st = WP_OK;
+
+    for (si = 0; si < ctx->doc->section_count && st == WP_OK; si++) {
+        wp_section *sec = &ctx->doc->sections[si];
+        for (pi = 0; pi < sec->para_count && st == WP_OK; pi++) {
+            const wp_frame_desc *fr;
+            wp_frame_desc d;
+            if (si == keep_si && pi >= keep_p0 && pi <= keep_p1) continue;
+            if (sec->paras[pi].frame == 0) continue;
+            fr = wp_document_frame_get(ctx->doc, sec->paras[pi].frame);
+            if (fr == NULL || fr->behind != behind || fr->z == 255) continue;
+            d = *fr;
+            d.z++;
+            st = arrange_set(ctx, si, pi, pi, &d);
+        }
+    }
+    return st;
+}
+
+static void arrange_position_done(wp_app_ctx *ctx, const u8 *text, u32 len)
+{
+    const u8 *p = text, *end = text + len;
+    u32 si, p0, p1, n = 0;
+    i32 v[3];
+    wp_section *sec;
+    wp_frame_desc d;
+    wp_status st;
+
+    if (!arrange_range(ctx, &si, &p0, &p1)) return;
+    sec = wp_document_section_get(ctx->doc, si);
+    while (n < 3) {
+        i32 x = parse_length(&p, end);
+        if (x < 0) break;
+        v[n++] = x;
+    }
+    while (p < end && *p == ' ') p++;
+    if (n < 2 || p != end) {
+        wp_action_tell(ctx, "Position: across and down from the page's corner, and a width if you like");
+        return;
+    }
+    if (n == 2) v[2] = 0;
+    if (v[0] >= sec->page_width || v[1] >= sec->page_height) {
+        wp_action_tell(ctx, "That is off the page");
+        return;
+    }
+    memset(&d, 0, sizeof(d));
+    if (sec->paras[p0].frame != 0) {
+        const wp_frame_desc *fr = wp_document_frame_get(ctx->doc, sec->paras[p0].frame);
+        if (fr != NULL) d = *fr;   /* its stacking kept */
+    }
+    d.xref = (u8)WP_FRAME_X_PAGE;
+    d.yref = (u8)WP_FRAME_Y_PAGE;
+    d.x = v[0];
+    d.y = v[1];
+    d.w = v[2];
+    /* A picture keeps its own width when none is given. */
+    if (d.w == 0 && p0 == p1 && sec->paras[p0].kind == (u8)WP_PARA_IMAGE) {
+        const wp_image_desc *img = wp_document_image_get(ctx->doc, sec->paras[p0].image);
+        if (img != NULL) d.w = img->display_width_twips;
+    }
+    wp_undo_group_begin(ctx->journal);
+    st = arrange_set(ctx, si, p0, p1, &d);
+    wp_undo_group_end(ctx->journal);
+    wp_action_tell(ctx, st == WP_OK ? "Placed on the page" : "Not enough memory to place that");
+}
+
+/* Edit > Arrange: placing a paragraph or a picture on the page, and
+   how the placed ones stack -- Atari Works' stacked pictures, the first
+   placed behind. */
+static wp_status act_edit_arrange(wp_app_ctx *ctx)
+{
+    static const char *const in_frame[] = {
+        "Position...", "Bring to Front", "Send to Back", "Behind Text", "In Front of Text", "Back in the Text"
+    };
+    static const char *const told[] = {
+        "", "Brought to the front", "Sent to the back", "Behind the text", "In front of the text",
+        "Back in the text"
+    };
+    u32 si, p0, p1, chosen = 0;
+    wp_section *sec;
+    const wp_frame_desc *fr = NULL;
+    wp_frame_desc d;
+    wp_status st = WP_OK;
+
+    if (!arrange_range(ctx, &si, &p0, &p1)) return WP_OK;
+    sec = wp_document_section_get(ctx->doc, si);
+    if (sec->paras[p0].frame != 0) fr = wp_document_frame_get(ctx->doc, sec->paras[p0].frame);
+    /* In the text, placing it is all there is to do. */
+    if (fr != NULL && !choose_one(ctx, "Arrange", in_frame, 6, 0, &chosen)) return WP_OK;
+    if (chosen == 0) {
+        static char cur[48];
+        u32 n = 0;
+        if (fr != NULL && fr->xref == (u8)WP_FRAME_X_PAGE && fr->yref == (u8)WP_FRAME_Y_PAGE) {
+            n += fmt_inches(fr->x, cur + n); cur[n++] = ' ';
+            n += fmt_inches(fr->y, cur + n);
+            if (fr->w > 0) { cur[n++] = ' '; n += fmt_inches(fr->w, cur + n); }
+        } else {
+            n += fmt_inches(sec->margin_left, cur + n); cur[n++] = ' ';
+            n += fmt_inches(sec->margin_top, cur + n);
+        }
+        wp_prompt_begin(ctx, "Position, inches from the page's corner (across down [width]):",
+                        (const u8 *)cur, n, arrange_position_done);
+        return WP_OK;
+    }
+    d = *fr;
+    wp_undo_group_begin(ctx->journal);
+    if (chosen == 1 || chosen == 2) {
+        /* The highest and lowest z among the other frames of its layer. */
+        u32 s2, q;
+        u16 top = 0, bottom = 255;
+        wp_bool any = WP_FALSE;
+        for (s2 = 0; s2 < ctx->doc->section_count; s2++) {
+            wp_section *sc = &ctx->doc->sections[s2];
+            for (q = 0; q < sc->para_count; q++) {
+                const wp_frame_desc *o;
+                if (sc->paras[q].frame == 0 || (s2 == si && q >= p0 && q <= p1)) continue;
+                o = wp_document_frame_get(ctx->doc, sc->paras[q].frame);
+                if (o == NULL || o->behind != fr->behind) continue;
+                any = WP_TRUE;
+                if (o->z > top) top = o->z;
+                if (o->z < bottom) bottom = o->z;
+            }
+        }
+        if (chosen == 1) {
+            /* Above the highest: among equals the later placed is in
+               front, so equal is not enough. */
+            d.z = (u8)(!any ? fr->z : top >= 255 ? 255 : top + 1);
+        } else if (any && bottom == 0) {
+            st = arrange_lift_others(ctx, fr->behind, si, p0, p1);
+            d.z = 0;
+        } else {
+            d.z = (u8)(any ? bottom - 1 : 0);
+        }
+        if (st == WP_OK) st = arrange_set(ctx, si, p0, p1, &d);
+    } else if (chosen == 3 || chosen == 4) {
+        d.behind = (u8)(chosen == 3);
+        st = arrange_set(ctx, si, p0, p1, &d);
+    } else {
+        st = arrange_set(ctx, si, p0, p1, NULL);
+    }
+    wp_undo_group_end(ctx->journal);
+    wp_action_tell(ctx, st == WP_OK ? told[chosen] : "Not enough memory to arrange that");
+    return WP_OK;
+}
+
 /* ---- Envelopes (M19; paper.h) ----------------------------------------- */
 
 static const wp_paper *g_env_paper;
@@ -3371,7 +3566,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_INDEX_MARK,  WP_MENU_TOOLS,  "Index Entry...", 0,       0,    act_tools_index_mark, NULL },
     { WP_ACT_TOOLS_INDEX,       WP_MENU_TOOLS,  "Build Index",    0,       0,    act_tools_index, NULL },
     { WP_ACT_TOOLS_NOTE,        WP_MENU_TOOLS,  "Margin Note...", 0,       0,    act_tools_note, NULL },
-    { WP_ACT_TOOLS_NOTE_NEXT,   WP_MENU_EDIT,   "Next Note",      0,       0,    act_tools_note_next, NULL }
+    { WP_ACT_TOOLS_NOTE_NEXT,   WP_MENU_EDIT,   "Next Note",      0,       0,    act_tools_note_next, NULL },
+    { WP_ACT_EDIT_ARRANGE,    WP_MENU_EDIT,   "Arrange...",     0,       0,    act_edit_arrange, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

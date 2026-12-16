@@ -246,7 +246,12 @@ typedef struct {
     i32 h;           /* 0 = the text's height; > 0 at least; < 0 exactly -h */
     u8  xref;        /* wp_frame_xref */
     u8  yref;        /* wp_frame_yref */
-    u8  _pad[2];
+    /* Stacking (M30 T30.9; docs/document-model.md, "Stacking"): behind
+       is 1 for a frame drawn under the text, 0 over it; z orders frames
+       within that layer, higher in front, and frames of one z keep the
+       order they were placed in. */
+    u8  behind;
+    u8  z;
 } wp_frame_desc;
 
 typedef struct {
@@ -448,7 +453,11 @@ typedef enum {
        op->extra holds two wp_sections with no paragraphs, the setup
        before and after. (WP_OP_SET_PSTYLE, above, is a paragraph's
        style changed, wp_edit_set_pstyle: style_before, style_after.) */
-    WP_OP_SET_SECTION
+    WP_OP_SET_SECTION,
+    /* M30 T30.9: a paragraph's frame changed (wp_edit_set_frame):
+       at.section/at.paragraph name it; style_before/style_after are its
+       old and new wp_frame handles. */
+    WP_OP_SET_FRAME
 } wp_op_kind;
 
 typedef struct wp_op {

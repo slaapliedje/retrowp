@@ -350,6 +350,34 @@ from the keyboard); there is no command to make a frame -- frames come
 from RTF; character printers print a frame's paragraphs where they fall
 in the text, at the full width.
 
+### Stacking (M30 T30.9)
+
+Frames can overlap one another and the text, so each says where it sits:
+`wp_frame_desc.behind` (1 under the text, 0 over it) and `z` (higher in
+front, within its layer). Frames of one layer and z keep the order they
+were placed in -- the first behind -- which is Atari Works' rule for
+stacked pictures, and the order every file without stacking gets.
+
+Painters draw in passes (pageview.h, `wp_paint_passes_init` and
+`wp_paint_in_pass`): frames behind the text by z, then the text, then the
+frames in front by z. Each pass walks every line, so y comes out as it
+always did, and draws only its own. A document without frames has one
+pass, so nothing changes for it. At most 16 passes; beyond that, frames
+share the nearest lower pass. The page printer (`pageprint.c`, and so
+Page View and PostScript) and the ST, Amiga, Mac and Motif normal views
+all draw this way; the text shell draws no pictures.
+
+Edit > Arrange (actions.c) makes and changes frames: Position puts the
+caret's paragraph, or the selected ones, at a place measured from the
+page's corner (`\phpg\pvpg`), a picture keeping its own width. Bring to
+Front takes a z above every other frame in the layer; Send to Back one
+below, lifting the others a step when the lowest is already 0. Each
+paragraph's change is a `WP_OP_SET_FRAME` (`wp_edit_set_frame`), the
+lot one undo group. A changed frame is a new descriptor
+(`wp_document_frame_find_or_add`), so another frame that happened to
+share the old one is left alone. RTF has no stacking for frames; RetroWP
+writes `{\*\rwpstack N}`, 256 for behind plus z, which Word skips.
+
 ## Bitmaps read on the machine (M16, T16.5)
 
 Insert Image reads the common bitmap formats itself, with no gateway:

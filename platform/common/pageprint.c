@@ -588,12 +588,87 @@ static void draw_one(wp_document *doc, const page_frame *fr, wp_section *sec, u3
 
 static i32 same_twips(i32 twips) { return twips; }
 
+/* A line's place: section, paragraph, line. */
+typedef struct { u32 si, pi, li; } line_at;
+
+/* The first line at or after *at, its section and page; WP_FALSE past
+   the last. */
+static wp_bool first_line(wp_document *doc, line_at *at, wp_section **sec_out, u32 *page_out)
+{
+    for (; at->si < doc->section_count; at->si++, at->pi = 0, at->li = 0) {
+        wp_section *sec = &doc->sections[at->si];
+        for (; at->pi < sec->para_count; at->pi++, at->li = 0) {
+            const wp_paragraph_layout *l = (const wp_paragraph_layout *)sec->paras[at->pi].layout;
+            if (l == NULL || at->li >= l->line_count) continue;
+            *sec_out = sec;
+            *page_out = l->lines[at->li].page;
+            return WP_TRUE;
+        }
+    }
+    return WP_FALSE;
+}
+
+/* Page `page`'s lines from *at, which is its first: walked once per
+   stacking pass (pageview.h), each pass drawing only its own -- frames
+   behind the text, the text, frames in front. A page's lines are
+   together in reading order: a frame's and a note's carry the page of
+   the text before them. `clipped` draws only lines wholly inside the
+   frame's clip (a toolkit that gives no clip -- MUI's -- would have
+   them over the status line). Leaves *at past the page. */
+static void draw_page(wp_document *doc, const page_frame *fr, u32 page, line_at *at, wp_bool clipped,
+                      plat_font **font, wp_cstyle *cached, wp_bool *have_font, i32 *ascent, i32 *descent)
+{
+    wp_paint_passes passes;
+    line_at end = *at;
+    u16 pass;
+
+    wp_paint_passes_init(doc, &passes);
+    for (pass = 0; pass < passes.count; pass++) {
+        u32 si = at->si, pi = at->pi, li = at->li;
+        wp_line_walk walk;
+        wp_bool started = WP_FALSE;
+
+        for (; si < doc->section_count; si++, pi = 0, li = 0) {
+            wp_section *sec = &doc->sections[si];
+            for (; pi < sec->para_count; pi++, li = 0) {
+                wp_paragraph *para = &sec->paras[pi];
+                wp_paragraph_layout *layout = (wp_paragraph_layout *)para->layout;
+                if (layout == NULL) continue;
+                for (; li < layout->line_count; li++) {
+                    const wp_line *line = &layout->lines[li];
+                    i32 ly;
+                    if (line->page > page) goto page_done;
+                    if (line->page < page) continue;
+                    if (!started) {
+                        wp_line_walk_start(&walk, sec->margin_top);
+                        walk.paper = WP_TRUE;
+                        started = WP_TRUE;
+                    }
+                    /* Walked whatever; drawn in its own pass. */
+                    ly = wp_line_walk_next(&walk, line, same_twips);
+                    if (!wp_paint_in_pass(doc, para, &passes, pass)) continue;
+                    if (clipped) {
+                        /* A row is the height of its rule, its tallest cell. */
+                        i32 lh = (line->flags & WP_LINE_ROW_FIRST) ? line->row_h_twips : line->height_twips;
+                        if (at_y(fr, ly) < fr->clip_y0 || at_y(fr, ly + lh) > fr->clip_y1) continue;
+                    }
+                    draw_one(doc, fr, sec, pi, para, layout, li, ly, font, cached, have_font, ascent, descent);
+                }
+            }
+        }
+    page_done:
+        end.si = si;
+        end.pi = pi;
+        end.li = li;
+    }
+    *at = end;
+}
+
 wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_out)
 {
-    u32 si, pi, li;
-    u32 cur_page = 0, pages = 0;
-    i32 y = 0;
-    wp_line_walk walk;
+    u32 page = 0, pages = 0;
+    line_at at;
+    wp_section *sec = NULL;
     page_frame fr;
     plat_font *font = NULL;
     wp_cstyle cached = 0;
@@ -607,37 +682,20 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
     mark_all_dirty(doc);
     (void)wp_pageview_relayout(doc, 0);
 
-    for (si = 0; si < doc->section_count && st == WP_OK; si++) {
-        wp_section *sec = wp_document_section_get(doc, si);
-
-        for (pi = 0; pi < sec->para_count && st == WP_OK; pi++) {
-            wp_paragraph *para = wp_section_paragraph_get(sec, pi);
-            wp_paragraph_layout *layout = (wp_paragraph_layout *)para->layout;
-
-            if (layout == NULL) continue;
-            for (li = 0; li < layout->line_count; li++) {
-                const wp_line *line = &layout->lines[li];
-
-                if (pages == 0 || line->page != cur_page) {
-                    if (pages > 0 && dev->end_page != NULL) {
-                        st = dev->end_page(dev->user);
-                        if (st != WP_OK) break;
-                    }
-                    pages++;
-                    cur_page = line->page;
-                    frame_for(&fr, dev, sec);
-                    if (dev->begin_page != NULL) {
-                        st = dev->begin_page(dev->user, sec, pages);
-                        if (st != WP_OK) break;
-                    }
-                    begin_page(doc, &fr, sec, cur_page, pages);
-                    wp_line_walk_start(&walk, sec->margin_top);
-                    walk.paper = WP_TRUE;
-                }
-                y = wp_line_walk_next(&walk, line, same_twips);
-                draw_one(doc, &fr, sec, pi, para, layout, li, y, &font, &cached, &have_font, &ascent, &descent);
-            }
+    at.si = at.pi = at.li = 0;
+    while (st == WP_OK && first_line(doc, &at, &sec, &page)) {
+        if (pages > 0 && dev->end_page != NULL) {
+            st = dev->end_page(dev->user);
+            if (st != WP_OK) break;
         }
+        pages++;
+        frame_for(&fr, dev, sec);
+        if (dev->begin_page != NULL) {
+            st = dev->begin_page(dev->user, sec, pages);
+            if (st != WP_OK) break;
+        }
+        begin_page(doc, &fr, sec, page, pages);
+        draw_page(doc, &fr, page, &at, WP_FALSE, &font, &cached, &have_font, &ascent, &descent);
     }
     if (font != NULL) plat_font_close(font);
     if (st == WP_OK && pages > 0 && dev->end_page != NULL) st = dev->end_page(dev->user);
@@ -650,9 +708,9 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
 wp_status wp_pageprint_page(wp_document *doc, const wp_page_device *dev, u32 page,
                             i32 x, i32 y0, i32 zoom, i32 clip_y0, i32 clip_y1)
 {
-    u32 si, pi, li;
-    wp_bool started = WP_FALSE;
-    wp_line_walk walk;
+    line_at at;
+    wp_section *sec = NULL;
+    u32 first = 0;
     page_frame fr;
     plat_font *font = NULL;
     wp_cstyle cached = 0;
@@ -660,51 +718,21 @@ wp_status wp_pageprint_page(wp_document *doc, const wp_page_device *dev, u32 pag
     i32 ascent = 0, descent = 0;
 
     if (doc == NULL || dev == NULL || dev->gc == NULL || zoom <= 0) return WP_ERR;
-    for (si = 0; si < doc->section_count; si++) {
-        wp_section *sec = wp_document_section_get(doc, si);
-
-        for (pi = 0; pi < sec->para_count; pi++) {
-            wp_paragraph *para = wp_section_paragraph_get(sec, pi);
-            wp_paragraph_layout *layout = (wp_paragraph_layout *)para->layout;
-
-            if (layout == NULL) continue;
-            for (li = 0; li < layout->line_count; li++) {
-                const wp_line *line = &layout->lines[li];
-
-                /* A page's lines are together in reading order: a frame's
-                   and a note's carry the page of the text before them. */
-                if (line->page < page) continue;
-                if (line->page > page) goto done;
-                if (!started) {
-                    started = WP_TRUE;
-                    frame_for(&fr, dev, sec);
-                    fr.org_x = x;
-                    fr.org_y = y0;
-                    fr.zoom = zoom;
-                    fr.screen = WP_TRUE;
-                    fr.clip_y0 = clip_y0;
-                    fr.clip_y1 = clip_y1;
-                    g_zoom = zoom;
-                    begin_page(doc, &fr, sec, page, page + 1);
-                    wp_line_walk_start(&walk, sec->margin_top);
-                    walk.paper = WP_TRUE;
-                }
-                {
-                    /* Walked whatever; drawn only where it lies wholly
-                       inside the view (a toolkit that gives no clip --
-                       MUI's -- would have it over the status line). A
-                       row is the height of its rule, its tallest cell. */
-                    i32 ly = wp_line_walk_next(&walk, line, same_twips);
-                    i32 lh = (line->flags & WP_LINE_ROW_FIRST) ? line->row_h_twips : line->height_twips;
-                    if (at_y(&fr, ly) >= clip_y0 && at_y(&fr, ly + lh) <= clip_y1) {
-                        draw_one(doc, &fr, sec, pi, para, layout, li, ly,
-                                 &font, &cached, &have_font, &ascent, &descent);
-                    }
-                }
-            }
-        }
+    /* The page's first line. */
+    at.si = at.pi = at.li = 0;
+    while (first_line(doc, &at, &sec, &first) && first < page) at.li++;
+    if (sec != NULL && first == page && at.si < doc->section_count) {
+        frame_for(&fr, dev, sec);
+        fr.org_x = x;
+        fr.org_y = y0;
+        fr.zoom = zoom;
+        fr.screen = WP_TRUE;
+        fr.clip_y0 = clip_y0;
+        fr.clip_y1 = clip_y1;
+        g_zoom = zoom;
+        begin_page(doc, &fr, sec, page, page + 1);
+        draw_page(doc, &fr, page, &at, WP_TRUE, &font, &cached, &have_font, &ascent, &descent);
     }
-done:
     if (font != NULL) plat_font_close(font);
     if (g_base_font != NULL) plat_font_close(g_base_font);
     g_base_font = NULL;

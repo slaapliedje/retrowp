@@ -171,6 +171,11 @@ typedef enum {
     WP_ACT_TOOLS_INDEX,
     WP_ACT_TOOLS_NOTE,
     WP_ACT_TOOLS_NOTE_NEXT,
+    /* M30 T30.9: Edit > Arrange... (the DOS Format menu is full),
+       stacking: place the caret's paragraph (or the selected ones) at a
+       spot on the page, bring its frame to the front or send it to the
+       back, behind the text or in front, or back into the text. */
+    WP_ACT_EDIT_ARRANGE,
     WP_ACT_COUNT
 } wp_action_id;
 

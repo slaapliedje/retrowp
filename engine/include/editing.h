@@ -336,6 +336,11 @@ wp_status wp_edit_set_pstyle(wp_document *doc, wp_undo_journal *journal,
 wp_status wp_edit_set_table(wp_document *doc, wp_undo_journal *journal,
                             u32 section, u32 paragraph, wp_trow trow, u8 tflags);
 
+/* A paragraph's frame (docs/document-model.md, "Frames"): 0 takes it
+   out of any frame. Journaled, one WP_OP_SET_FRAME. */
+wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, wp_frame frame);
+
 /* An empty paragraph put in at index `paragraph` with this style and
    these table fields, or the empty paragraph there taken out (refused if
    it has text: delete that first, journaled, or the section's last

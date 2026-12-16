@@ -343,13 +343,15 @@ void test_frame_pageprint_and_rtf(void)
     draw_host_reset_text();
     ASSERT_TRUE(wp_pageprint(&doc, &dev, &pages) == WP_OK);
     n = draw_host_text_count();
-    ASSERT_EQ_U32(n, 6);   /* Before, Frame, one, Frame, two, After */
+    /* The text first, then the frame, which sits in front of it (M30
+       T30.9, stacking): Before, After, Frame, one, Frame, two. */
+    ASSERT_EQ_U32(n, 6);
     for (i = 0; i < n; i++) {
         const char *t = draw_host_text_at(i, &x, &y);
         if (i == 0) { ASSERT_EQ_STR(t, "Before"); ASSERT_EQ_U32((u32)y, 1680); }
-        if (i == 1) { ASSERT_EQ_STR(t, "Frame"); ASSERT_EQ_U32((u32)x, 4440); ASSERT_EQ_U32((u32)y, 2280); }
-        if (i == 3) { ASSERT_EQ_STR(t, "Frame"); ASSERT_EQ_U32((u32)y, 2580); }
-        if (i == 5) { ASSERT_EQ_STR(t, "After"); ASSERT_EQ_U32((u32)x, 1440); ASSERT_EQ_U32((u32)y, 1980); }
+        if (i == 1) { ASSERT_EQ_STR(t, "After"); ASSERT_EQ_U32((u32)x, 1440); ASSERT_EQ_U32((u32)y, 1980); }
+        if (i == 2) { ASSERT_EQ_STR(t, "Frame"); ASSERT_EQ_U32((u32)x, 4440); ASSERT_EQ_U32((u32)y, 2280); }
+        if (i == 4) { ASSERT_EQ_STR(t, "Frame"); ASSERT_EQ_U32((u32)y, 2580); }
     }
     ASSERT_TRUE(format_rtf_export(&doc, out, sizeof(out) - 1, &len) == WP_OK);
     out[len] = '\0';
