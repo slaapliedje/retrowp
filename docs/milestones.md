@@ -4589,9 +4589,17 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   z88dk keeps BASIC's stack just under the program; the gate now sets the
   stack, and the README says to. Not done: the file checks under esxDOS
   (T36.2) and a serial link (T36.3).
-- [ ] **T36.2 — esxDOS files in an emulator.** The conformance file checks
+- [x] **T36.2 — esxDOS files in an emulator.** The conformance file checks
   on a DivMMC: ZEsarUX can serve a host folder as esxDOS's disk, or Fuse
   with esxDOS flashed into its DivMMC and an HDF image.
+  *Done 2026-12-16:* `make zx-esxdos-ci` in retroplat. ZEsarUX (built
+  locally, not installed) on a 48K whose DivMMC boots the real esxDOS
+  0.8.9 from an SD card image the script makes; the demo's results are
+  read from its memory over ZEsarUX's remote protocol, and the file it
+  leaves is read off the card with mtools. ZEsarUX's own host-folder
+  handler was tried first and is not esxDOS: it empties a file opened for
+  writing in any mode and has no `F_FGETPOS`, so three checks failed under
+  it that pass under esxDOS. Breaking append on purpose failed the gate.
 - [ ] **T36.3 — A serial link.** The Interface 1's RS-232 (Fuse can wire it
   to files), the 128's RS232 socket, so a Spectrum can reach the Pi.
 - [ ] **T36.4 — Spectrum Next.** `zcc +zxn`: the Next's 80-column and
