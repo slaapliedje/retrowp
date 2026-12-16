@@ -4569,6 +4569,44 @@ whether it is a text shell like DOS and Unix or a window one.
 
 ---
 
+## M36 — Sinclair machines in retroplat
+
+The ZX Spectrum, the Spectrum Next and the Sinclair QL as retroplat
+backends, for any program written to its seam. RetroWP itself does not
+fit a Spectrum (its DOS build needs 440 KB even with overlays); whether
+it can run on a Next or an expanded QL is the last task, not a promise.
+
+- [x] **T36.1 — ZX Spectrum backend.** `backends/zx/` in retroplat, built
+  with z88dk: a 64-column text-cell screen in its own 4x8 font, the
+  keyboard read as a matrix with EXTEND MODE standing in for Ctrl, Alt
+  and the function keys, esxDOS files, z88dk's heap, the ROM's 50 Hz
+  clock, a clipboard of its own. AC: a demo through `tcell.h` and
+  `platform.h` runs on a 48K, 128K and +3 in Fuse, passes the clipboard
+  conformance checks, and returns every key of a typed sequence as
+  promised. *Done 2026-12-16:* `make zx-ci` in retroplat (border green for
+  the checks, cyan for the keys; breaking the clipboard turns it red). The
+  first run's heap wrapped round the top of memory onto the screen, since
+  z88dk keeps BASIC's stack just under the program; the gate now sets the
+  stack, and the README says to. Not done: the file checks under esxDOS
+  (T36.2) and a serial link (T36.3).
+- [ ] **T36.2 — esxDOS files in an emulator.** The conformance file checks
+  on a DivMMC: ZEsarUX can serve a host folder as esxDOS's disk, or Fuse
+  with esxDOS flashed into its DivMMC and an HDF image.
+- [ ] **T36.3 — A serial link.** The Interface 1's RS-232 (Fuse can wire it
+  to files), the 128's RS232 socket, so a Spectrum can reach the Pi.
+- [ ] **T36.4 — Spectrum Next.** `zcc +zxn`: the Next's 80-column and
+  higher-resolution modes, its SD card through NextZXOS, its UART and the
+  Wi-Fi module (a TCP link to the Pi). Tested in ZEsarUX or CSpect, and on
+  the MiSTer's Next core.
+- [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
+  qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
+  on the MiSTer's QL core.
+- [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
+  engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
+  and decide.
+
+---
+
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).
 - [ ] Platform-free logic unit-tested on host.
