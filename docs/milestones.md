@@ -4615,7 +4615,7 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   and the 128 socket, which is compiled but has no emulated far end.
   Reaching the Pi from a Spectrum also needs an offload client small
   enough for it, which is T36.6's question.
-- [ ] **T36.4 — Spectrum Next.** `zcc +zxn`: the Next's 80-column and
+- [x] **T36.4 — Spectrum Next.** `zcc +zxn`: the Next's 80-column and
   higher-resolution modes, its SD card through NextZXOS, its UART and the
   Wi-Fi module (a TCP link to the Pi). Tested in ZEsarUX or CSpect, and on
   the MiSTer's Next core.
@@ -4633,10 +4633,23 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   an autoexec, `tests/zx_serial.c` passed all five rounds against a peer
   on `/dev/ttyS1`: 256 bytes each way at 9600, 115200, 57600, 38400 and
   19200. A first try with two peers on the line failed in round 2, so the
-  check can fail. Still to do: the Wi-Fi module's commands, a link to the
-  Pi's gateway (which needs an offload client small enough for a
-  Spectrum: T36.6), files under NextZXOS itself, and more than 48K of
-  memory, which an 80-column program wants for its saved screens.
+  check can fail.
+  *2026-12-17, the rest:* `make zx-next-ci` now boots NextZXOS in ZEsarUX
+  from a copy of its own card and runs the demo with files: the esxDOS
+  file checks pass under NextZXOS and the demo's file lands on the card.
+  Saved screens go in an 8K page NextZXOS hands out (IDE_BANK), mapped in
+  only while copied, so an 80-column program no longer needs 3,840 bytes
+  of heap for one; the gate checks a screen comes back cell for cell, and
+  a deliberately broken restore failed it. The characters are read from
+  the tilemap rather than kept twice, which is what let the demo with
+  files fit under 64K. The Wi-Fi module: `tcp:host:port` through the
+  ESP8266's AT commands, checked on the host against a pretend module
+  (`make check-zx-esp`), which caught two real parser bugs; it has not
+  met a real ESP8266, and nothing here has run on the user's real Next.
+  The link to the Pi's gateway moves to T36.6, which needs an offload
+  client small enough for a Spectrum. The UART code was reshaped for
+  tcp: after its MiSTer run; the serial path is unchanged in behaviour
+  and passes the host test, but has not been back on the MiSTer.
 - [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
   qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
   on the MiSTer's QL core.
