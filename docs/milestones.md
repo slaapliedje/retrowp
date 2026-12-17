@@ -4653,6 +4653,24 @@ it can run on a Next or an expanded QL is the last task, not a promise.
 - [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
   qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
   on the MiSTer's QL core.
+  *2026-12-17, in sQLux:* `backends/ql` in retroplat, built with C68
+  through xtc68 (both built in `~/dev`, C68's runtime disk from the
+  sinclairql.net archive). The screen is drawn straight into MODE 8
+  (64 x 25 cells, the Spectrum's font, the QL's eight colours being the
+  PC's), keys come through a console channel with the QL's arrow
+  conventions for Home, End, Page Up/Down, Backspace and Delete, files
+  are C68's stdio, and SER1/SER2 are QDOS serial channels at 9600-1200.
+  The clock is a frame counter on QDOS's poll list: C68's clock() stood
+  still while the job slept, which hung the first serial run at its
+  first rate change, and the first try at the counter crashed the QL
+  until it stopped trusting A3 and the heap block's first 16 bytes.
+  `make ql-ci` runs the demo in sQLux with no window (driven through
+  sQLux's control channel by `tools/ql/qlctl.py`): file, clipboard and
+  clock checks, eleven keys, the program ending, its file on the host;
+  a deliberately wrong Home key failed it. `make ql-serial-ci` sends all
+  256 byte values each way at four rates through a pty pair; a corrupted
+  byte failed it. A pty proves the data path, not the line timing. Not
+  yet: the MiSTer's QL core, and a real QL and cable.
 - [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
   engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
   and decide.
