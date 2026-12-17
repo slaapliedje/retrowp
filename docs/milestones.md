@@ -4626,11 +4626,17 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   and the Next's registers are only two ports. `make zx-next-ci` runs the
   demo in ZEsarUX's Next (loaded over its remote protocol), checks the
   clipboard and every key from memory, and keeps screenshots; sending
-  Right for Left on purpose failed it. Still to do: the UART and Wi-Fi
-  (ZEsarUX bridges its UART only from its own menu, so a test needs a
-  local option added to it, the MiSTer's Next core, or a real Next),
-  files under NextZXOS itself, and more than 48K of memory, which an
-  80-column program wants for its saved screens.
+  Right for Left on purpose failed it.
+  *2026-12-17, the UART:* retroplat's `RP_ZX_SERIAL=3` drives the Next's
+  own UART (the ESP's, which the MiSTer's Next core wires to the MiSTer's
+  serial line). On the main MiSTer's Next core, started from the card by
+  an autoexec, `tests/zx_serial.c` passed all five rounds against a peer
+  on `/dev/ttyS1`: 256 bytes each way at 9600, 115200, 57600, 38400 and
+  19200. A first try with two peers on the line failed in round 2, so the
+  check can fail. Still to do: the Wi-Fi module's commands, a link to the
+  Pi's gateway (which needs an offload client small enough for a
+  Spectrum: T36.6), files under NextZXOS itself, and more than 48K of
+  memory, which an 80-column program wants for its saved screens.
 - [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
   qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
   on the MiSTer's QL core.
