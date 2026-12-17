@@ -4671,6 +4671,15 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   256 byte values each way at four rates through a pty pair; a corrupted
   byte failed it. A pty proves the data path, not the line timing. Not
   yet: the MiSTer's QL core, and a real QL and cable.
+  *2026-12-17, on the MiSTer's QL core (QL_20260603):* booted with the
+  core author's Minerva 1.98a1 + QL-SD 1.09 ROM and his demo QXL.WIN as
+  `boot.vhd` (it appears as WIN1_). BASIC, the card and LBYTES of the
+  demo all work, but no C68 program runs: at 640K the demo, a C program
+  whose `main` only returns, and C68's own `cc` (built on a QL in 1998)
+  all freeze the machine; at 128K EXEC_W returns at once without running
+  them. All of these run in sQLux on the same card image and the same
+  ROM, so the fault is the core's or its setup's, not the backend's.
+  Next: the same programs in MAME's QL, which has a debugger.
 - [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
   engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
   and decide.
