@@ -4619,6 +4619,18 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   higher-resolution modes, its SD card through NextZXOS, its UART and the
   Wi-Fi module (a TCP link to the Pi). Tested in ZEsarUX or CSpect, and on
   the MiSTer's Next core.
+  *2026-12-16, the screen and keys:* retroplat's `RP_ZX_NEXT` build gives
+  an 80x24 screen on the Next's tilemap text mode, every cell its own
+  colours, the 4x8 font doubled across. Built as `+zx`, not `+zxn`:
+  z88dk's `+zxn` start-up resets the machine under ZEsarUX before `main`,
+  and the Next's registers are only two ports. `make zx-next-ci` runs the
+  demo in ZEsarUX's Next (loaded over its remote protocol), checks the
+  clipboard and every key from memory, and keeps screenshots; sending
+  Right for Left on purpose failed it. Still to do: the UART and Wi-Fi
+  (ZEsarUX bridges its UART only from its own menu, so a test needs a
+  local option added to it, the MiSTer's Next core, or a real Next),
+  files under NextZXOS itself, and more than 48K of memory, which an
+  80-column program wants for its saved screens.
 - [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
   qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
   on the MiSTer's QL core.
