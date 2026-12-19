@@ -4650,7 +4650,7 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   client small enough for a Spectrum. The UART code was reshaped for
   tcp: after its MiSTer run; the serial path is unchanged in behaviour
   and passes the host test, but has not been back on the MiSTer.
-- [ ] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
+- [x] **T36.5 — Sinclair QL.** A QDOS cross-compiler (xtc68 or
   qdos-gcc), QDOS windows and the QL's serial ports; tested in sQLux and
   on the MiSTer's QL core.
   *2026-12-17, in sQLux:* `backends/ql` in retroplat, built with C68
@@ -4679,7 +4679,14 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   all freeze the machine; at 128K EXEC_W returns at once without running
   them. All of these run in sQLux on the same card image and the same
   ROM, so the fault is the core's or its setup's, not the backend's.
-  Next: the same programs in MAME's QL, which has a debugger.
+  *In MAME's QL (the original JS ROM, a Trump Card 256K, a QDOS floppy
+  made with qltools):* the same programs run: a bare `main`, a probe
+  that paints the screen at each start-up step, and the demo itself,
+  built to check files on `flp1_`, which draws its screen and reports
+  "Conformance: 0 failed (files, clipboard, clock)" with MAME's real
+  timing. So the backend runs on an accurate QL, and the MiSTer hang is
+  the core's (or its Minerva + QL-SD setup's). MAME's Trump Card 768K
+  never starts; the 256K one and the Sandy Super Disk do.
 - [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
   engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
   and decide.
