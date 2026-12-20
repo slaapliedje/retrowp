@@ -4693,6 +4693,53 @@ it can run on a Next or an expanded QL is the last task, not a promise.
 
 ---
 
+## M37 — More Unix systems
+
+RetroWP's Unix version (M28) on the commercial Unixes, starting with the
+ones whose differences matter most: Solaris, IRIX, HP-UX, AIX and A/UX. The
+virtual machines come from tenox's unixzoo (github.com/tenox7/unixzoo); each
+system's headers and libraries are copied off it into a sysroot kept outside
+git, as AMIX's are. Not all hundred systems in the zoo: a system joins
+when it brings something the others don't (a CPU, an object format, a curses or
+a Motif).
+
+What differs from AMIX and ASV is more than the CPU: the object format
+(ELF, ECOFF, XCOFF, SOM, COFF), the cross-compiler (current GCC no longer
+targets several of these; an old GCC built from source, or the system's own
+`cc` inside its VM), the curses (SVR4 terminfo on most, older on A/UX), and
+the Motif version. Each system builds whichever way is easier, cross-built
+or inside its VM, and both end in the same check run in the emulator.
+
+**Motif where a system has none.** Motif has been LGPL-2.1 since 2012
+(Open Motif 2.3), so it can be built from source and linked in, with the
+same relinking obligation retroplat already carries. Open Motif 2.3 expects
+X11R6 and an ANSI compiler; on a system with only X11R4/R5 the older Motif
+1.2 API is the target, and `backends/motif` must keep to what 1.2 offers.
+Until then, the terminal version is the fallback on that system.
+
+- [ ] **T37.1 — One recipe for every system.** Generalise
+  `host/tools/ci_unix_matrix.sh` so a system is a short description:
+  emulator command, how to get files in and out, sysroot, compiler, curses
+  and Motif flags. AMIX and ASV are rewritten as two such descriptions and
+  still pass. AC: the matrix's output is unchanged for AMIX and ASV.
+- [ ] **T37.2 — Solaris (SPARC, then x86).** SVR4, ELF, a current GCC still
+  targets it, CDE Motif is on the system. The easy first one. AC: tests,
+  terminal version and Motif version run in the emulator.
+- [ ] **T37.3 — IRIX (MIPS).** Big-endian MIPS, SGI's own Motif. There is
+  real SGI hardware to try it on, and an IRIX emulator set up earlier (to be
+  brought up to date). AC as T37.2.
+- [ ] **T37.4 — HP-UX (PA-RISC).** SOM objects on older releases, ELF on
+  11.x; HP's Motif. AC as T37.2.
+- [ ] **T37.5 — AIX (POWER).** XCOFF; IBM's Motif. AC as T37.2.
+- [ ] **T37.6 — A/UX (68k).** COFF, an older curses, X11 without Motif
+  unless one is built (see above). AC: terminal version first; Motif only
+  if a Motif builds.
+- [ ] **T37.7 — Motif from source.** For any system above without Motif,
+  Open Motif 2.3 or a 1.2-era Motif built into that system's sysroot, and
+  `backends/motif` checked against the oldest API it meets.
+
+---
+
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).
 - [ ] Platform-free logic unit-tested on host.
