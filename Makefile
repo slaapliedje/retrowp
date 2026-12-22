@@ -1555,6 +1555,49 @@ $(UNIXHOST_BUILD)/mem_host.o $(UNIXHOST_BUILD)/clipboard_host.o: $(UNIXHOST_BUIL
 	$(CC) $(UNIXHOST_CFLAGS) -c $< -o $@
 -include $(wildcard $(UNIXHOST_BUILD)/*.d)
 
+# ---- RetroWP on the Sinclair QL (M36 T36.7) ----------------------------
+# The text-mode shell on retroplat's backends/ql, built with C68 (xtc68's
+# qcc; XTC68 names its install if qcc is not on PATH). qcc mangles a
+# source path with ".." in it, and exits 0 when a header is missing and
+# no object is written, so every path is absolute and every object is
+# looked for. bin/ql/retrowp ends with xtc68's "XTcc" trailer, which
+# sQLux reads; host/tools/ci_ql.sh strips it for a QDOS floppy.
+XTC68    ?=
+QL_PATH   = $(if $(XTC68),PATH=$(XTC68)/bin:$$PATH,)
+QL_BUILD  = $(BUILD)/ql
+QL_BIN    = $(BIN)/ql
+QL_DIRS   = engine/src $(RETROPLAT)/src platform/common offload/transport \
+            services/spell services/grammar platform/text platform/ql \
+            $(RETROPLAT)/backends/textcell $(RETROPLAT)/backends/ql
+QL_SRC    = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+            $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(wildcard platform/ql/*.c) \
+            $(wildcard $(RETROPLAT)/backends/textcell/*.c) $(wildcard $(RETROPLAT)/backends/ql/*.c)
+QL_INC    = $(addprefix -I,$(abspath engine/include $(RETROPLAT)/include $(RETROPLAT)/backends/textcell \
+            $(RETROPLAT)/backends/zx $(RETROPLAT)/backends/ql platform/text platform/ql \
+            platform/common offload/transport $(GENERATED) services/spell services/grammar engine/src))
+QL_OBJ    = $(addprefix $(QL_BUILD)/,$(addsuffix .o,$(basename $(notdir $(QL_SRC)))))
+
+.PHONY: ql ql-ci
+ql: $(QL_BIN)/retrowp
+$(QL_BIN)/retrowp: $(QL_OBJ)
+	@mkdir -p $(QL_BIN)
+	cd $(QL_BUILD) && $(QL_PATH) qcc -o $(abspath $@) $(notdir $(QL_OBJ))
+	@test -s $@ || { echo "ql: qcc wrote no $@"; exit 1; }
+$(QL_OBJ): | $(GENERATED)/help_retrowp.h
+define ql_rule
+$$(QL_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(QL_BUILD)
+	@rm -f $$@
+	cd $$(QL_BUILD) && $$(QL_PATH) qcc -O $$(QL_INC) -c $$(abspath $$<) -o $$(notdir $$@)
+	@test -s $$@ || { echo "ql: qcc wrote no $$@"; exit 1; }
+endef
+$(foreach d,$(QL_DIRS),$(eval $(call ql_rule,$(d))))
+
+# RetroWP in sQLux (a Gold Card's 2 MB) and MAME's QL (Trump Card 512K):
+# see host/tools/ci_ql.sh for what it checks and what it needs.
+ql-ci: $(QL_BIN)/retrowp
+	@XTC68=$(XTC68) host/tools/ci_ql.sh
+
 # ---- RetroWP under Motif (M28 T28.4) -----------------------------------
 # platform/motif's shell on retroplat's X11 backend (drawing, core-font
 # metrics) and Motif backend (dialogs, clipboard), with the Unix backend's

@@ -302,6 +302,21 @@ emulators and the AMIX 2.1 tape (for AMIX's C Development Set); each piece
 is a variable at the top of the script, and a machine missing one is
 skipped.
 
+### Sinclair QL
+
+The same text-mode program, 64 columns, built with C68 (xtc68's `qcc`;
+`XTC68=` names its install). It needs about 800K to open a document the
+size of the character sheet, so a Gold Card or a Trump Card 768K.
+Start it with `EW`, not `EX`, so SuperBASIC lets it have the keyboard:
+
+```sh
+make ql                     # -> bin/ql/retrowp
+make ql-ci                  # in sQLux (2 MB) and MAME's QL (640K)
+```
+
+In QDOS: `EW win1_retrowp;"win1_sheet_rtf"`. Its own files (settings,
+the CI marker) go in the data directory, `DATA_USE`.
+
 ### Offload gateway
 
 ```sh

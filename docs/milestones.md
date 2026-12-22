@@ -4711,6 +4711,27 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   `text_machine.h` for the text shell, as DOS and Unix have, and a build
   with xtc68. AC: opens, edits and saves the character sheet in sQLux and
   MAME with expanded memory, and fits a Gold Card's 2 MB.
+  *Done 2026-12-22, but for the sheet in MAME:* `make ql` builds
+  bin/ql/retrowp (514K, 109 files, C68 with no warnings) and `make ql-ci`
+  (host/tools/ci_ql.sh) runs it. In sQLux at 2 MB with Toolkit 2 it opens
+  the sheet with the same summary line as the other machines, takes an
+  edit and saves it. In MAME's QL with a Trump Card 512K it starts and
+  takes keys, after about three minutes loading from floppy, but the sheet
+  does not fit: measured in sQLux, it opens with RAMTOP 832 and not 768,
+  and MAME has no larger card that works with a floppy (its Trump Card
+  768K has no good ROM dump and never starts; its Gold Card has no drives).
+  Found on the way:
+  - QDOS gives the keyboard to whichever job reads its console last.
+    Started with `EX`, SuperBASIC goes back to reading and gets every
+    key, so start it with `EW`.
+  - On a Trump Card, Toolkit 2's keywords need `TK2_EXT` first.
+  - retroplat's QL and ZX screens started with the cursor hidden, so the
+    shell, which never calls `tcell_cursor_show(TRUE)`, showed none. Both
+    now start with it shown, as DOS and Unix do, and tcell.h says so.
+  - On the sheet, a word typed after ^QR (the top, the drawing's
+    paragraph) is not inserted, on Linux's build too; two lines down it
+    is. Not looked into yet.
+  The keys are WordStar's until Quill's exist.
 
 ---
 
