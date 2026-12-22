@@ -141,6 +141,21 @@ static wp_status insert_text(wp_document *doc, wp_undo_journal *journal, wp_pos 
     wp_op *op;
     u16 runs_before = 0;
 
+    /* Text put on a picture's paragraph goes in a new paragraph after the
+       picture, made by a journaled split (Enter there makes the same one):
+       a picture paragraph's runs are drawn and saved by nothing, so text
+       added to them was lost. Undo takes the text, then the paragraph. */
+    {
+        wp_section *sec = wp_document_section_get(doc, pos.section);
+        wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, pos.paragraph) : NULL;
+        if (para != NULL && para->kind == (u8)WP_PARA_IMAGE) {
+            wp_pos after;
+            st = wp_edit_split_paragraph(doc, journal, pos, &after);
+            if (st != WP_OK) return st;
+            pos = after;
+        }
+    }
+
     /* The journal entry first: once the document has changed, nothing
        may fail, or the edit stands unrecorded (and reported as failed). */
     op = op_new();

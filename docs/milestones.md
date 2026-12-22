@@ -4729,8 +4729,10 @@ it can run on a Next or an expanded QL is the last task, not a promise.
     shell, which never calls `tcell_cursor_show(TRUE)`, showed none. Both
     now start with it shown, as DOS and Unix do, and tcell.h says so.
   - On the sheet, a word typed after ^QR (the top, the drawing's
-    paragraph) is not inserted, on Linux's build too; two lines down it
-    is. Not looked into yet.
+    paragraph) vanished, on every machine: the engine added it to the
+    picture paragraph's runs, which nothing draws or saves. Text typed
+    on a picture now goes in a new paragraph after it (undo.c's
+    insert_text, test_image.c).
   The keys are WordStar's until Quill's exist.
 
 ---

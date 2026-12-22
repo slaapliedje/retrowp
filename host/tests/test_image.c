@@ -324,3 +324,48 @@ void test_image_undoing_enter_on_a_picture_keeps_the_picture(void)
     wp_undo_journal_free(&journal);
     wp_document_free(&doc);
 }
+
+/* Typing on the picture's paragraph: the text goes in a new paragraph
+   after the picture (it was added to the picture's own runs, which
+   nothing draws or saves), the caret follows it, and two undos give the
+   document back. */
+void test_image_typing_on_a_picture_goes_after_it(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_section *sec;
+    wp_pos pos, out;
+    wp_image handle;
+    char buf[64];
+
+    build_text_image_text(&doc, &journal, &handle);
+    sec = wp_document_section_get(&doc, 0);
+
+    pos.section = 0; pos.paragraph = 1; pos.run = 0; pos.offset = 0;
+    ASSERT_TRUE(wp_edit_type_text(&doc, &journal, pos, (const u8 *)"QL", 2, &out) == WP_OK);
+    ASSERT_EQ_U32(sec->para_count, 4);
+    ASSERT_TRUE(wp_section_paragraph_get(sec, 1)->kind == (u8)WP_PARA_IMAGE);
+    ASSERT_EQ_U32(wp_section_paragraph_get(sec, 1)->run_count, 0);
+    ASSERT_TRUE(wp_section_paragraph_get(sec, 2)->kind == (u8)WP_PARA_TEXT);
+    dump_para_text(&doc, wp_section_paragraph_get(sec, 2), buf);
+    ASSERT_EQ_STR(buf, "QL");
+    ASSERT_EQ_U32(out.paragraph, 2);
+    ASSERT_EQ_U32(out.offset, 2);
+
+    /* Typed on, it lengthens what it typed. */
+    ASSERT_TRUE(wp_edit_type_text(&doc, &journal, out, (const u8 *)"!", 1, &out) == WP_OK);
+    dump_para_text(&doc, wp_section_paragraph_get(sec, 2), buf);
+    ASSERT_EQ_STR(buf, "QL!");
+
+    ASSERT_TRUE(wp_edit_undo(&doc, &journal) == WP_OK);
+    ASSERT_TRUE(wp_edit_undo(&doc, &journal) == WP_OK);
+    ASSERT_TRUE(wp_edit_undo(&doc, &journal) == WP_OK);
+    ASSERT_EQ_U32(sec->para_count, 3);
+    ASSERT_TRUE(wp_section_paragraph_get(sec, 1)->kind == (u8)WP_PARA_IMAGE);
+    ASSERT_EQ_U32(wp_section_paragraph_get(sec, 1)->image, handle);
+    dump_para_text(&doc, wp_section_paragraph_get(sec, 2), buf);
+    ASSERT_EQ_STR(buf, " World");
+
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}

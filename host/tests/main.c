@@ -841,6 +841,7 @@ void test_image_add_get_roundtrip(void);
 void test_image_merge_absorbing_a_picture_undoes_to_the_picture(void);
 void test_image_merge_text_onto_a_picture_keeps_the_text(void);
 void test_image_undoing_enter_on_a_picture_keeps_the_picture(void);
+void test_image_typing_on_a_picture_goes_after_it(void);
 void test_image_add_survives_growth(void);
 void test_edit_insert_image_splits_paragraph(void);
 void test_edit_insert_image_undo_redo(void);
@@ -1814,6 +1815,7 @@ static const test_case g_cases[] = {
     { "image_merge_absorbing_a_picture_undoes_to_the_picture", test_image_merge_absorbing_a_picture_undoes_to_the_picture },
     { "image_merge_text_onto_a_picture_keeps_the_text", test_image_merge_text_onto_a_picture_keeps_the_text },
     { "image_undoing_enter_on_a_picture_keeps_the_picture", test_image_undoing_enter_on_a_picture_keeps_the_picture },
+    { "image_typing_on_a_picture_goes_after_it", test_image_typing_on_a_picture_goes_after_it },
     { "image_add_survives_growth", test_image_add_survives_growth },
     { "edit_insert_image_splits_paragraph", test_edit_insert_image_splits_paragraph },
     { "edit_insert_image_undo_redo", test_edit_insert_image_undo_redo },
