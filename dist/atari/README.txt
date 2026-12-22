@@ -33,11 +33,15 @@ The spelling checker on the machine reads a dictionary file
 for real checking use the offload gateway's large dictionary.
 
 Notes:
-- Runs in ST Medium (640x200, 4 colours) and ST High (640x400, mono);
-  1 MB on plain TOS is the baseline.
-- Ctrl+Q quits cleanly. F1 opens help. Vi-style keybindings by default
-  (i/Esc/j/k) -- see docs/keymaps.md in the source
-  repo for the other four schemes (Emacs/WordStar/WordPerfect/MS Word).
+- Runs in any screen mode of 80 columns or more: ST Medium
+  (640x200, 4 colours), ST High (640x400, mono), the TT's and Falcon's
+  modes up to true colour. Everything is drawn through the VDI, so a
+  graphics card's VDI works too: seen on an ATW800/2 at 1024x768 in
+  256 colours under xVDI (in Hatari; not yet on a real card). 1 MB on
+  plain TOS is the baseline.
+- Ctrl+Q quits cleanly. F1 opens help. Atari Works' keys by default;
+  see docs/keymaps.md in the source repo for the other schemes
+  (vi, Emacs, WordStar, WordPerfect, MS Word).
 - Advanced features (grammar/spell/thesaurus/chat/image-insert/ODT/PDF)
   need a separate offload gateway process reachable over a real or
   emulated serial link -- not required to try basic editing.

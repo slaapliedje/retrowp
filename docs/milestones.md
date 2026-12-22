@@ -4690,6 +4690,27 @@ it can run on a Next or an expanded QL is the last task, not a promise.
 - [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
   engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
   and decide.
+  *Measured 2026-12-19:* every portable file RetroWP's text version needs
+  (engine, services, the offload transport, `platform/text`,
+  `platform/common`, retroplat's `src` and `backends/textcell`; 102 files)
+  compiles with C68 4.24 for the QL without an error or a warning, 558 KB
+  of objects. The Z80 is another matter: z88dk's sccz80 refuses 30 of the
+  102 (struct assignment, non-constant initialisers, `sizeof` in a few
+  places), and the 72 it does build are already 409 KB of Z80 code and
+  data, about 1.5 times the 68008's for the same files. The whole program
+  would be well over half a megabyte of Z80 code that the Next can only
+  see 8 KB at a time through its MMU, and z88dk's C has no way to call
+  across banks that would cover that much.
+  *Decided:* the QL gets RetroWP (T36.7); the Next does not. The Next stays
+  a retroplat target, and a small program written for it could still use
+  the Pi through the client in T36.4's `tcp:` path.
+  A smaller program for 8-bit machines is M38, RetroWP-lite.
+  (Beware: `qcc` exits 0 when a header is missing and writes no object, so
+  a build must check that each object exists.)
+- [ ] **T36.7 — RetroWP on the QL.** `platform/ql`: a `sys_ql.c` and
+  `text_machine.h` for the text shell, as DOS and Unix have, and a build
+  with xtc68. AC: opens, edits and saves the character sheet in sQLux and
+  MAME with expanded memory, and fits a Gold Card's 2 MB.
 
 ---
 
@@ -4737,6 +4758,33 @@ Until then, the terminal version is the fallback on that system.
 - [ ] **T37.7 — Motif from source.** For any system above without Motif,
   Open Motif 2.3 or a 1.2-era Motif built into that system's sysroot, and
   `backends/motif` checked against the oldest API it meets.
+
+---
+
+## M38 — RetroWP-lite for 8-bit machines (future)
+
+A second, smaller word processor for machines whose CPU can address only
+64 KB: the Spectrum Next, CP/M machines, other pure 8-bit systems. Full
+RetroWP doesn't fit them (T36.6 measured more than half a megabyte of Z80
+code), so this is a different program, built the way WordStar fit CP/M: a
+small resident core, with the rest in overlays loaded as each feature is
+needed. On a machine with banked RAM (the Next's 8 KB pages, a CP/M 3
+machine's banks) the overlays are kept in spare banks, not read from disk.
+
+- **What it does:** editing, plain text and RTF, search and replace,
+  printing; spelling, the thesaurus and format conversion through the Pi
+  over serial or the Next's Wi-Fi.
+- **What it shares with RetroWP:** its files, so a document moves between
+  an 8-bit machine and everything else, and the offload protocol. Not the
+  engine: the parts are written for an 8-bit CPU and cut to fit the overlay
+  size, though the layout rules and file formats follow RetroWP's.
+- **Platforms:** a retroplat backend per machine, as M37 does for the
+  Unixes. CP/M 2.2 and CP/M 3 first (one build for many machines, through
+  the BDOS and the terminal's escape codes), then the Next on its own
+  backend. Others where an emulator and toolchain exist.
+
+Not scheduled. The first task, when it is, is to define the overlay
+boundaries and the resident core's size budget.
 
 ---
 
