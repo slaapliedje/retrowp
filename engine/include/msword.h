@@ -183,6 +183,11 @@ typedef struct {
     u8      last_find[WP_MSWORD_PROMPT_MAX]; /* snapshot taken whenever a search actually
                                                  runs -- Shift+F4's own repeat target */
     u32     last_find_len;
+    /* Find's options, as Atari Works' and Word's dialogs have them, both
+       off to start. Tab in the Find field steps through the four
+       combinations; they stay for the next Find, Shift+F4 and Replace. */
+    wp_bool find_match_case;
+    wp_bool find_whole_word;
     wp_pos  scope_start;   /* fixed for the life of one Replace run (Ctrl+F's own single
                                jump has no scope -- it wraps naturally, like vi's `/`) */
     wp_pos  pending_match; /* awaiting a confirm keystroke, WP_MS_PROMPT_REPLACE_CONFIRM only */
@@ -260,8 +265,9 @@ wp_bool wp_msword_will_insert(const wp_msword_state *vs, wp_key_event key);
    out_cap -- mirrors every other scheme's own get_status_text shape
    (M11). Outside a Find/Replace prompt this is the fixed "WORD" label
    platform/common/keymap.c used to hardcode directly; inside one, it's
-   the real Word-style prompt text ("Find:"/"Find what:"/"Replace
-   with:"/"Replace (r/a/n)?") followed by whatever's been typed so far. */
+   the real Word-style prompt text ("Find (Tab: ...):"/"Replace
+   with:"/"Replace (r/a/n)?") followed by whatever's been typed so far.
+   Find's label names its two options and their state. */
 void wp_msword_get_status_text(const wp_msword_state *vs, char *out, u32 out_cap);
 
 #endif /* WP_MSWORD_H */

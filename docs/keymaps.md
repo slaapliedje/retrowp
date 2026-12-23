@@ -530,14 +530,20 @@ Manual* (Atari Corp. 1993; chapter-page in brackets) unless marked
 | ^Left/Right, ^Up/Down | word, paragraph | convention |
 | Clr Home, ^Clr Home | document start, end | convention (the spreadsheet's Clr Home, 5-6) |
 | ^Q | Quit | convention (GEM) |
-| ^G, ^D | Insert Image, Dictate | RetroWP's, on free keys |
+| ^G, ^D | Insert Image, Dictate | RetroWP's (Atari Works has Go To Page and Draw Pattern there; see docs/gap-analysis.md) |
 
 Shift+Control is matched exactly here (Shift^S is not ^S), which needed
 `atari_translate_key` to carry Shift on a control code; it beeps where
-Atari Works binds nothing. Not built: ^E Outline (no such style), ^K Copy
-Format, Shift^D/Shift^T date and time (no clock in the platform seam yet),
-and the F1-F10 font macros. There is no line start/end key: the ST has no
-End key, and Alt+arrows are the AES's mouse keys.
+Atari Works binds nothing. Not built: ^K/^Y Copy and Paste Format, and
+Shift^D/Shift^T date and time (no clock in the platform seam yet). ^E
+Outline and F1-F10 (type macros, T30.1) are. There is no line start/end
+key: the ST has no End key, and Alt+arrows are the AES's mouse keys.
+
+Find's field takes Tab to step through its two options, as Atari Works'
+Find dialog has them: match case, whole word, both, neither (the
+default). The field's label names the ones that are on, and they stay
+for the next Find, Shift+F4 and Replace. Every Word-style layout
+(Word's, Atari Works', Final Writer's) shares this.
 
 **Mouse (the Atari shell, `selunit.h`):** drag selects; double-click a
 word, Shift+double-click the display line, Control+double-click the

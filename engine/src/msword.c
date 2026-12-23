@@ -24,6 +24,8 @@ void wp_msword_init_layout(wp_msword_state *vs, wp_document *doc, wp_undo_journa
     vs->find_len = 0;
     vs->replace_len = 0;
     vs->last_find_len = 0;
+    vs->find_match_case = WP_FALSE;
+    vs->find_whole_word = WP_FALSE;
     vs->scope_start = vs->cursor;
     vs->pending_match = vs->cursor;
 }
@@ -159,7 +161,8 @@ static wp_bool ms_find(wp_msword_state *vs, wp_pos from_pos, const u8 *needle, u
     wp_pos found;
 
     if (wp_document_find_text(vs->doc, from_pos, needle, needle_len,
-                               WP_TRUE, WP_FALSE, WP_FALSE, &found) != WP_OK) {
+                               WP_TRUE, (wp_bool)!vs->find_match_case,
+                               vs->find_whole_word, &found) != WP_OK) {
         return WP_FALSE;
     }
     if (bounded && wp_pos_compare(found, vs->scope_start) < 0) return WP_FALSE;
@@ -232,6 +235,16 @@ static wp_msword_action_kind feed_prompt_text(wp_msword_state *vs, wp_key_event 
     if (key.special == (u16)WP_KEY_BACKSPACE) {
         if (*len > 0) (*len)--;
         else vs->prompt_stage = (u8)WP_MS_PROMPT_NONE;
+        return WP_MSACTION_NONE;
+    }
+    if (key.special == (u16)WP_KEY_TAB && is_find_stage) {
+        /* Neither, match case, whole word, both, and round again. */
+        if (!vs->find_match_case) {
+            vs->find_match_case = WP_TRUE;
+        } else {
+            vs->find_match_case = WP_FALSE;
+            vs->find_whole_word = (wp_bool)!vs->find_whole_word;
+        }
         return WP_MSACTION_NONE;
     }
     if (key.special == (u16)WP_KEY_ENTER) {
@@ -852,7 +865,12 @@ void wp_msword_get_status_text(const wp_msword_state *vs, char *out, u32 out_cap
 
     switch ((wp_msword_prompt_stage)vs->prompt_stage) {
     case WP_MS_PROMPT_FIND_TEXT:
-        label = "Find:"; buf = vs->find_buf; buf_len = vs->find_len; break;
+        label = vs->find_match_case
+                ? (vs->find_whole_word ? "Find (Tab: match case, whole word):"
+                                       : "Find (Tab: match case):")
+                : (vs->find_whole_word ? "Find (Tab: whole word):"
+                                       : "Find (Tab: options):");
+        buf = vs->find_buf; buf_len = vs->find_len; break;
     case WP_MS_PROMPT_REPLACE_TEXT:
         label = "Replace with:"; buf = vs->replace_buf; buf_len = vs->replace_len; break;
     case WP_MS_PROMPT_REPLACE_CONFIRM:

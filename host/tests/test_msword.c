@@ -448,6 +448,70 @@ void test_msword_find_jumps_to_match(void)
     wp_document_free(&doc);
 }
 
+/* Find's options (Atari Works' and Word's dialogs): case ignored and any
+   part of a word to start; Tab in the Find field steps through match
+   case, whole word, both and back, the label says which, and they stay
+   for the next Find. */
+void test_msword_find_options_cycle_with_tab(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_msword_state vs;
+    char status[96];
+
+    /* offsets: "MOONLIGHT" 2, "moonbeam" 16; "Moon" 4 */
+    build_doc_two_paras(&doc, "a MOONLIGHT and moonbeam", "the Moon rises");
+    wp_undo_journal_init(&journal);
+    wp_msword_init(&vs, &doc, &journal);
+
+    /* Neither: case ignored, so "moon" finds MOONLIGHT first. */
+    feed_full(&vs, 'f', (u8)WP_MOD_CTRL);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: options): ") == 0);
+    feed_keys(&vs, "moon");
+    feed_special(&vs, WP_KEY_ENTER, 0);
+    ASSERT_EQ_U32(vs.cursor.paragraph, 0);
+    ASSERT_EQ_U32(vs.cursor.offset, 2);
+
+    /* Match case: "moon" now skips MOONLIGHT for moonbeam. */
+    vs.cursor.offset = 0;
+    feed_full(&vs, 'f', (u8)WP_MOD_CTRL);
+    feed_special(&vs, WP_KEY_TAB, 0);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: match case): ") == 0);
+    feed_keys(&vs, "moon");
+    feed_special(&vs, WP_KEY_ENTER, 0);
+    ASSERT_EQ_U32(vs.cursor.paragraph, 0);
+    ASSERT_EQ_U32(vs.cursor.offset, 16);
+
+    /* Kept for the next Find; Tab again: whole word, case ignored. From
+       the start, "moon" as a word passes MOONLIGHT and moonbeam for Moon. */
+    vs.cursor.offset = 0;
+    feed_full(&vs, 'f', (u8)WP_MOD_CTRL);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: match case): ") == 0);
+    feed_special(&vs, WP_KEY_TAB, 0);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: whole word): ") == 0);
+    feed_keys(&vs, "moon");
+    feed_special(&vs, WP_KEY_ENTER, 0);
+    ASSERT_EQ_U32(vs.cursor.paragraph, 1);
+    ASSERT_EQ_U32(vs.cursor.offset, 4);
+
+    /* Both, then round to neither. */
+    feed_full(&vs, 'f', (u8)WP_MOD_CTRL);
+    feed_special(&vs, WP_KEY_TAB, 0);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: match case, whole word): ") == 0);
+    feed_special(&vs, WP_KEY_TAB, 0);
+    wp_msword_get_status_text(&vs, status, (u32)sizeof(status));
+    ASSERT_TRUE(strcmp(status, "Find (Tab: options): ") == 0);
+    feed_special(&vs, WP_KEY_ESCAPE, 0);
+
+    wp_undo_journal_free(&journal);
+    wp_document_free(&doc);
+}
+
 void test_msword_find_wraps_around_document(void)
 {
     wp_document doc;

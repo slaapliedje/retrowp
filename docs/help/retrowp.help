@@ -185,8 +185,11 @@ The Atari's keys are Atari Works'. ^ is Control.
 The arrows move, Control+Left/Right by word, Control+Up/Down
 by paragraph, Clr Home to the start and Control+Clr Home to
 the end; with Shift they select (Shift+Up/Down page). Also
-^Q quit, ^G insert image, ^D dictate. Not here yet: ^E
-outline, ^K copy format, and the date and time keys.
+^Q quit, ^G insert image, ^D dictate. Not here yet: ^K copy
+format, and the date and time keys.
+
+In Find, Tab steps through match case, whole word, both and
+neither; the Find line says which are on.
 
 {Back to Main|Main}
 @endnode
@@ -199,7 +202,8 @@ the menus show its letters.
   RA+P print    RA+Q quit     RA+Z undo   Help key  this manual
   RA+X cut      RA+C copy     RA+V paste  RA+A select all
   RA+D clear (delete the selection, not to the clipboard)
-  RA+F find     RA+R replace  RA+[ speller  RA+] thesaurus
+  RA+F find (Tab: match case, whole word)
+  RA+R replace  RA+[ speller  RA+] thesaurus
   RA+T type (font)   RA+. paragraph   RA+L page break
   RA+2 import a picture    RA+B bold  RA+I italic  RA+U underline
 

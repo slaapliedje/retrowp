@@ -48,8 +48,8 @@ analysis (what in `platform/` was genuinely app-independent and what was the wor
 processor) and the verification protocol the move was held to.
 
 ## Testing Baseline (know this before you refactor)
-`make test` on a clean tree gives **435/438** where Pillow is not available to the offload
-gateway, and a full sweep where it is. The three variable cases are all in
+`make test` on a clean tree gives a full sweep (**956/956** on 2026-12-22) where Pillow is
+available to the offload gateway, and three short where it is not. Those three are all in
 `host/tests/test_image_convert.c` — pre-existing and environment-dependent. Take your own
 baseline before changing anything rather than trusting either number, or you will hunt a
 regression you did not cause.
@@ -83,6 +83,8 @@ reasons outside this repo, and both are worth knowing because they can come back
   packed `.G4A` header no longer carries the near link address, which `tools/ci_gem4xe.py`
   now takes from the ELF. If gem4xe's kit moves again, this gate is the first to notice.
 A red gate is still worth one run on the previous commit before it is read as a regression.
+Gates added since (`host/tools/ci_unix_matrix.sh`, `make dos-print-ci`, `make ql-ci`) pass as of 2026-12-22;
+the five above have no recorded run after 2026-10-28 (docs/gap-analysis.md, Appendix C).
 
 ## Architecture Layers
 - `engine/`   Portable C. Document model, editing, layout, formats, offload client.
@@ -98,8 +100,10 @@ A red gate is still worth one run on the previous commit before it is read as a 
 - `platform/text/` The text-mode shell, one for DOS and Unix (M28 T28.2): it
               reaches the screen and keys only through retroplat's text-cell
               seam (`backends/textcell/tcell.h`) and the machine through
-              `text_sys.h`, which `platform/dos` and `platform/unix` each
-              give (`sys_<machine>.c`, `text_machine.h`, `main.c`).
+              `text_sys.h`, which `platform/dos`, `platform/unix` and
+              `platform/ql` each give (`sys_<machine>.c`,
+              `text_machine.h`, `main.c`).
+- `platform/motif/` The Unix window version, `xretrowp` (M28 T28.4).
 - `platform/<target>/` The application shell for one target: `app_shell*.c` and
               `main.c`, using that target's native headers freely. Owns the UI.
               The BACKEND it calls through `platform.h` is not here — it is

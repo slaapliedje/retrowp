@@ -110,6 +110,7 @@ typedef struct {
     wp_bool  after_pict;           /* a picture's paragraph is open: the next \par ends it */
     i32      pict_scale_x, pict_scale_y;   /* \picscalex, \picscaley: percent */
     wp_bool  pict_nibble_pending;
+    wp_bool  pict_dropped;         /* too big for memory: this picture is left out */
     u8       pict_nibble;
     i32      pict_w, pict_h;
     i32      pict_goal_w, pict_goal_h;
@@ -704,6 +705,7 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
            nothing to tolerate.  A bitmap is kept only with a sink to
            put it in; a metafile, which becomes a drawing, always. */
         if (p->sink == NULL && !p->pict_is_wmf) return;
+        if (p->pict_dropped) return;
         for (i = 0; i < n; i++) {
             u8 c = bytes[i];
             if (!is_hex(c)) continue;
@@ -714,7 +716,12 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
                 u8 byte = (u8)(p->pict_nibble * 16 + hex_val(c));
                 p->pict_nibble_pending = WP_FALSE;
                 if (rtf_buf_append_byte(&p->pict_buf, byte) != WP_OK) {
-                    p->error = WP_NOMEM;
+                    /* A picture that will not fit is left out, and the
+                       document opens without it (format_rtf.h): on DOS no
+                       block passes 64 KB, and the text matters more. Its
+                       memory goes back at once, for the rest. */
+                    rtf_buf_free(&p->pict_buf);
+                    p->pict_dropped = WP_TRUE;
                     return;
                 }
             }
@@ -1581,6 +1588,7 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         p->pict_is_wmf = WP_FALSE;
         p->pict_scale_x = p->pict_scale_y = 100;
         p->pict_nibble_pending = WP_FALSE;
+        p->pict_dropped = WP_FALSE;
         p->pict_w = p->pict_h = 0;
         p->pict_goal_w = p->pict_goal_h = 0;
         return;

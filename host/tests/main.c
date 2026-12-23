@@ -315,6 +315,7 @@ void test_msword_ctrl_letter_action_bindings(void);
 void test_msword_unbound_ctrl_letter_beeps(void);
 void test_msword_ctrl_q_quits(void);
 void test_msword_find_jumps_to_match(void);
+void test_msword_find_options_cycle_with_tab(void);
 void test_msword_find_wraps_around_document(void);
 void test_msword_find_not_found_beeps(void);
 void test_msword_find_escape_cancels_prompt(void);
@@ -334,6 +335,7 @@ void test_rtf_image_exports_a_real_pict(void);
 void test_rtf_image_round_trips_through_export_and_import(void);
 void test_rtf_image_import_without_a_sink_skips_the_picture(void);
 void test_rtf_image_import_keeps_the_text_around_a_bad_picture(void);
+void test_rtf_image_import_leaves_out_a_picture_too_big_for_memory(void);
 void test_rtf_image_dib_header_is_well_formed(void);
 void test_rtf_image_rows_are_bottom_up_and_padded(void);
 void test_rtf_image_without_a_source_is_an_honest_placeholder(void);
@@ -1353,6 +1355,7 @@ static const test_case g_cases[] = {
     { "msword_unbound_ctrl_letter_beeps", test_msword_unbound_ctrl_letter_beeps },
     { "msword_ctrl_q_quits", test_msword_ctrl_q_quits },
     { "msword_find_jumps_to_match", test_msword_find_jumps_to_match },
+    { "msword_find_options_cycle_with_tab", test_msword_find_options_cycle_with_tab },
     { "msword_find_wraps_around_document", test_msword_find_wraps_around_document },
     { "msword_find_not_found_beeps", test_msword_find_not_found_beeps },
     { "msword_find_escape_cancels_prompt", test_msword_find_escape_cancels_prompt },
@@ -1369,6 +1372,7 @@ static const test_case g_cases[] = {
     { "rtf_image_round_trips_through_export_and_import", test_rtf_image_round_trips_through_export_and_import },
     { "rtf_image_import_without_a_sink_skips_the_picture", test_rtf_image_import_without_a_sink_skips_the_picture },
     { "rtf_image_import_keeps_the_text_around_a_bad_picture", test_rtf_image_import_keeps_the_text_around_a_bad_picture },
+    { "rtf_image_import_leaves_out_a_picture_too_big_for_memory", test_rtf_image_import_leaves_out_a_picture_too_big_for_memory },
     { "rtf_image_dib_header_is_well_formed", test_rtf_image_dib_header_is_well_formed },
     { "rtf_image_rows_are_bottom_up_and_padded", test_rtf_image_rows_are_bottom_up_and_padded },
     { "rtf_image_without_a_source_is_an_honest_placeholder", test_rtf_image_without_a_source_is_an_honest_placeholder },

@@ -149,36 +149,55 @@ And since M19:
   spaces, kana typed by romaji and converted to Kanji from a dictionary on
   the machine or on the Pi, a second font on DOS, Japanese on paper, and
   Shift-JIS/EUC text, RTF and `.docx` files.
-- **M28, Unix on the 68k (in progress):** the host test suite passes on
-  AMIX and Atari System V, and RetroWP runs there as a curses program —
-  the DOS shell, now shared through a text-cell layer — with menus, Help,
-  opening, saving, printing through `lp`, and windows that resize where
-  ncurses can say so. Both machines have an automated gate beside the
-  other emulators', and a `pkgadd` package that links RetroWP as it
+- **M28, Unix on the 68k:** the host test suite passes on AMIX and Atari
+  System V. RetroWP runs there on a terminal (curses), and as `xretrowp`,
+  a Motif program with windows, menus and the mouse. Both machines have an
+  automated gate, and a `pkgadd` package that links RetroWP as it
   installs, against the system's own libraries.
+- **M29, the Amiga's other toolkits:** besides MUI, RetroWP builds for
+  ReAction (OS 3.2 and later) and for plain GadTools.
+- **M30, Atari Works parity and what it made you do by hand:** type
+  macros, style sheets, outline text, a title page, tab leaders, a table
+  of contents and an index, margin notes, pictures stacked over each other
+  and booklets.
+- **M31, DOS overlays:** rarely used code loads when it is needed, giving
+  the 640K machine room for the document again.
+- **M32, translating a document on the Pi:** a whole document, long ones
+  in parts, into the language chosen, with undo.
+- **M36, Sinclair machines:** retroplat runs on the ZX Spectrum, the
+  Spectrum Next and the QL, and RetroWP itself runs on the QL.
 
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
 Released (binaries in the [v0.21.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.21.0),
 which carries M20, M21 and M24): the Atari ST, Amiga, Mac Classic and
-DOS. Cyrillic, Japanese and the Unix build are on `master`, not yet in a
-release.
+DOS. Everything since (Cyrillic and Japanese onwards) is on `master`, not
+yet in a release.
 
 | Backend | Status | Rendering |
 | --- | --- | --- |
 | Atari ST | ✅ released | Real VDI text + indexed-bitmap blit |
 | Amiga (MUI) | ✅ released | Real graphics.library text + indexed-bitmap blit |
+| Amiga (ReAction, GadTools) | 🚧 runs; not yet released, and no automated gate | The same drawing as MUI's, under the other toolkits |
 | Mac Classic | ✅ released | Real QuickDraw text + dithered 1-bit blit |
 | DOS (text-mode) | ✅ released | Real B800 text; images shown as a bracketed marker (no addressable graphics exist in text mode) |
 | Unix terminal (AMIX, Atari System V; Linux for testing) | 🚧 runs on both; a `pkgadd` package, not yet released | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
+| Unix, Motif (`xretrowp`) | 🚧 runs on both; in the same package | Xlib text and pictures in a Motif window |
+| Sinclair QL | 🚧 runs (sQLux, MAME); not yet released | The text-mode shell on QDOS's screen; needs about 800K for a large document |
 | Atari 8-bit ([gem4xe](https://github.com/slaapliedje/gem4xe)) | 🚧 runs on the machine, not yet released | The ST's GEM shell, on GEM for a 65816-accelerated XL/XE — see [`docs/gem4xe-port.md`](docs/gem4xe-port.md) |
 | Apple IIGS | 🚧 engine compiles (ORCA/C); backend not started | — |
 | Commodore 900 | 🚧 planned; will share the Unix terminal backend | — |
 
 ### What's planned
 
-- **M28, Unix:** a Motif version with windows, menus and the mouse
-  (T28.4): Motif 1.1 on Atari System V, amigaux's Motif on AMIX.
+- **What [`docs/gap-analysis.md`](docs/gap-analysis.md) found:** the
+  rest of Atari Works' word processor (a spelling dialog, print copies
+  and page range, Go to page), and printing and the Pi's network link on
+  the machines still without them.
+- **The old formats, both ways (M33):** saving WordStar and Atari Works
+  files as well as opening them, and more besides, PageStream among them.
+- **More Unix systems (M37):** Solaris, IRIX, HP-UX, AIX and A/UX.
+- **RetroWP-lite (M38):** a smaller program for 8-bit machines and CP/M.
 - **The Pi's AI end to end:** grammar check and chat from a real TT030
   over serial (T25.3), and Whisper dictation on the Hailo accelerator if
   it can be had (T25.4).

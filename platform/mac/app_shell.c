@@ -629,16 +629,10 @@ static void do_help_contents(void)
 /* Insert Image (M15 T15.4): pick a source file via the same Standard
    File picker do_file_open reuses, downconvert it through the real
    OFFLOAD_IMAGE op, cache the returned packed pixel bytes to disk, and
-   insert a WP_PARA_IMAGE paragraph at the cursor. Unlike Atari/Amiga,
-   this backend has NO alert/message mechanism anywhere (no ALRT/DITL
-   resource in this toolchain's build -- dialog_mac.c's own comment
-   documents plat_dialog_message as deliberately unimplemented here);
-   every failure path below therefore silently returns rather than
-   reporting anything to the user, the same accepted "honest, flagged
-   gap" posture invoke_backend_action's own default: case already
-   documents for this backend's other Tools actions -- not a new
-   omission specific to this one. Real pixel rendering (reading
-   blob_path back and blitting it) is a later phase (T15.6). */
+   insert a WP_PARA_IMAGE paragraph at the cursor. Each way it can fail
+   says so through wp_action_tell (a one-button plat_dialog_choice, which
+   dialog_mac.c builds at run time); until 2026-12-22 they returned
+   silently, from a time when this backend had no dialog at all. */
 #define WP_MAC_IMAGE_MAX_FILE_SIZE 65000uL /* wire frame's own WIRE_MAX_PAYLOAD (64K) minus the 6-byte request header */
 #define WP_MAC_IMAGE_TIMEOUT_MS    90000uL
 #define WP_MAC_IMAGE_TARGET_MAX_W  320u    /* WP_IMAGE_MAX_WIDTH_PX -- the ST low-res ceiling every target clamps against */
@@ -691,17 +685,31 @@ static void do_insert_image(void)
             return;
         }
     }
-    if (!ensure_offload()) return;
-    if (offload_query(&caps) != WP_OK || !offload_caps_supports(&caps, OFFLOAD_IMAGE)) return;
+    if (!ensure_offload()) {
+        wp_action_tell(&g_ctx, "That picture needs the Pi, and the Pi isn't connected.");
+        return;
+    }
+    if (offload_query(&caps) != WP_OK || !offload_caps_supports(&caps, OFFLOAD_IMAGE)) {
+        wp_action_tell(&g_ctx, "The Pi can't convert pictures.");
+        return;
+    }
 
-    if (plat_file_open(fullpath, PLAT_FILE_READ, &f) != WP_OK) return;
+    if (plat_file_open(fullpath, PLAT_FILE_READ, &f) != WP_OK) {
+        wp_action_tell(&g_ctx, "Couldn't open that file.");
+        return;
+    }
     if (plat_file_size(f, &size) != WP_OK || size == 0 || size > WP_MAC_IMAGE_MAX_FILE_SIZE) {
         plat_file_close(f);
+        wp_action_tell(&g_ctx, "That picture is too big to send to the Pi (64K at most).");
         return;
     }
 
     req_buf = (u8 *)mem_alloc(size + 6);
-    if (req_buf == NULL) { plat_file_close(f); return; }
+    if (req_buf == NULL) {
+        plat_file_close(f);
+        wp_action_tell(&g_ctx, "Not enough memory for that picture.");
+        return;
+    }
 
     req_buf[0] = 2; /* target_max_colors: classic QuickDraw here is genuinely
                         monochrome (a plain NewWindow, not NewCWindow -- see
@@ -714,6 +722,7 @@ static void do_insert_image(void)
     if (plat_file_read(f, req_buf + 6, size, &read_len) != WP_OK) {
         mem_free(req_buf);
         plat_file_close(f);
+        wp_action_tell(&g_ctx, "Couldn't read that file.");
         return;
     }
     plat_file_close(f);
@@ -725,12 +734,14 @@ static void do_insert_image(void)
 
     if (offload_submit(&req, &resp) != WP_OK) {
         mem_free(req_buf);
+        wp_action_tell(&g_ctx, "The Pi didn't answer.");
         return;
     }
     mem_free(req_buf);
 
     if (resp.status != OFFLOAD_OK || resp.result_len < 5) {
         offload_response_free(&resp);
+        wp_action_tell(&g_ctx, "The Pi couldn't convert that picture.");
         return;
     }
 
@@ -750,6 +761,7 @@ static void do_insert_image(void)
         if (palette_count < 1 || palette_count > 16 ||
             resp.result_len != 5u + (u32)palette_count * 3u + packed_len) {
             offload_response_free(&resp);
+            wp_action_tell(&g_ctx, "The Pi couldn't convert that picture.");
             return;
         }
 
@@ -757,12 +769,14 @@ static void do_insert_image(void)
 
         if (plat_file_open(cache_path, PLAT_FILE_WRITE, &f) != WP_OK) {
             offload_response_free(&resp);
+            wp_action_tell(&g_ctx, "Couldn't write the picture's cache file.");
             return;
         }
         st = plat_file_write(f, packed_pixels, packed_len);
         plat_file_close(f);
         if (st != WP_OK) {
             offload_response_free(&resp);
+            wp_action_tell(&g_ctx, "Couldn't write the picture's cache file.");
             return;
         }
         g_mac_image_cache_counter++;
@@ -846,33 +860,14 @@ static void invoke_backend_action(wp_action_id id)
     case WP_ACT_TOOLS_GRAMMARCHECK: (void)ensure_offload(); (void)wp_tools_grammar_check(&g_ctx, mac_tools_show); break;
     case WP_ACT_TOOLS_CHAT:         (void)ensure_offload(); (void)wp_tools_chat(&g_ctx, mac_tools_show); break;
     case WP_ACT_TOOLS_DICTATE:
-        /* This backend has no message-dialog helper of its own -- every
-           do_insert_image error path above just returns silently. That
-           is exactly why the portable wp_action_dictate reports through
-           plat_dialog_choice (dialog_mac.c) instead of a native alert:
-           Dictate gets real feedback on Mac without this file growing
-           an alert mechanism the rest of it doesn't have. */
+        /* Dictate reports through plat_dialog_choice itself (actions.c). */
         if (ensure_offload()) (void)wp_action_dictate(&g_ctx);
+        else wp_action_tell(&g_ctx, "Dictate needs the Pi, and the Pi isn't connected.");
         break;
     default:
-        /* Every other Tools action (Spellcheck/Thesaurus/Grammar/Chat)
-           remains out of scope -- offload-dependent features beyond
-           the transport seam itself (Phase 4) aren't wired to any UI
-           yet, matching how platform/amiga/app_shell.c's own T9.3 also
-           left Spellcheck as a no-op (a local-dictionary feature, no
-           offload dependency). Insert Image (M15) is the first
-           exception -- see its own comment for why it could be wired up
-           without this backend's missing alert mechanism getting in the
-           way.
-
-           Still an honest gap -- but no longer a SILENT one. These are
-           live, selectable menu items; picking one used to return here
-           and do absolutely nothing, which a user cannot distinguish
-           from the menu itself being broken. This backend has no alert
-           mechanism (no ALRT/DITL resource, and none constructible at
-           runtime here), so SysBeep is the honest minimum: it says "that
-           did nothing" instead of pretending it worked. */
-        SysBeep(10);
+        /* Anything else on the Tools menu has no Mac version yet: say so,
+           rather than leave a live menu item doing nothing. */
+        wp_action_tell(&g_ctx, "That isn't on the Mac yet.");
         break;
     }
 }

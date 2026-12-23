@@ -24,8 +24,8 @@
 
    Scope: THESAURUS, GRAMMAR_CHECK, and CHAT only. Every other op,
    including SPELL_CHECK (which mock_gateway.c does serve, from
-   fixtures) and IMAGE (which NO gateway anywhere in this repo
-   implements -- see docs/formats/offload-protocol.md for why), responds
+   fixtures) and IMAGE (which image_gateway.py and the Pi's
+   odt_gateway.py serve), responds
    OFFLOAD_UNSUPPORTED here -- the same honest "absent gracefully" path
    the protocol already defines for ops no gateway implements. Leaving
    SPELL_CHECK unimplemented here was a deliberate choice made after

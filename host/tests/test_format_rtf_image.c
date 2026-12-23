@@ -456,3 +456,75 @@ void test_rtf_image_import_keeps_the_text_around_a_bad_picture(void)
 
     wp_document_free(&back);
 }
+
+/* A sink that takes any size of picture and only counts its bytes. */
+static u32 g_counted;
+static wp_status count_write(void *user, const u8 *bytes, u32 len)
+{
+    (void)user; (void)bytes;
+    g_counted += len;
+    return WP_OK;
+}
+
+/* A picture too big for memory -- here every block over 24 KB fails, as
+   every one over 64 KB does on DOS -- is left out, and the document opens
+   with the text around it, instead of failing whole. */
+void test_rtf_image_import_leaves_out_a_picture_too_big_for_memory(void)
+{
+    wp_document back;
+    wp_image_sink sink;
+    wp_section *sec;
+    wp_status st;
+    u32 pi, images = 0, n = 0, i;
+    static char rtf[70000];
+    char *w;
+    u8 out[1024];
+    /* A 256 x 256 4-bit DIB: a 40-byte header, 16 colours, 32 KB of pixels
+       (the parser itself is one block of about 19 KB here). */
+    static const char head[] =
+        "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Helvetica;}}"
+        "\\pard{\\f0 before}\\par\r\n"
+        "\\pard{\\pict\\dibitmap0\\picw256\\pich256 "
+        "28000000" "00010000" "00010000" "0100" "0400" "00000000" "00800000"
+        "00000000" "00000000" "10000000" "00000000";
+
+    strcpy(rtf, head);
+    w = rtf + strlen(rtf);
+    for (i = 0; i < 64u + 32768u; i++) {          /* palette, then pixels */
+        *w++ = i < 64u ? '0' : '1';
+        *w++ = i < 64u ? '0' : '1';
+    }
+    strcpy(w, "}\\par\r\n\\pard{\\f0 after}\\par\r\n}");
+
+    reset_sink(&sink);
+    mem_host_max_block(24576);
+    st = format_rtf_import_images((const u8 *)rtf, (u32)strlen(rtf), &back, &sink);
+    mem_host_max_block(0);                       /* before any assert can return */
+    ASSERT_EQ_U32(st, WP_OK);
+    if (st != WP_OK) return;
+
+    sec = wp_document_section_get(&back, 0);
+    for (pi = 0; pi < sec->para_count; pi++) {
+        if (wp_section_paragraph_get(sec, pi)->kind == (u8)WP_PARA_IMAGE) images++;
+    }
+    ASSERT_EQ_U32(images, 0);
+    ASSERT_EQ_U32(format_txt_export(&back, out, (u32)sizeof(out), &n), WP_OK);
+    out[n] = '\0';
+    ASSERT_TRUE(strstr((char *)out, "before") != NULL);
+    ASSERT_TRUE(strstr((char *)out, "after") != NULL);
+    ASSERT_TRUE(strstr((char *)out, "1111") == NULL);   /* no pixel became text */
+    wp_document_free(&back);
+
+    /* The control: with no ceiling the same file has its picture. */
+    reset_sink(&sink);
+    sink.write = count_write;
+    g_counted = 0;
+    ASSERT_EQ_U32(format_rtf_import_images((const u8 *)rtf, (u32)strlen(rtf), &back, &sink), WP_OK);
+    sec = wp_document_section_get(&back, 0);
+    for (pi = 0, images = 0; pi < sec->para_count; pi++) {
+        if (wp_section_paragraph_get(sec, pi)->kind == (u8)WP_PARA_IMAGE) images++;
+    }
+    ASSERT_EQ_U32(images, 1);
+    ASSERT_EQ_U32(g_counted, 32768);
+    wp_document_free(&back);
+}

@@ -832,18 +832,8 @@ static void invoke_backend_action(wp_action_id id)
         }
         break;
     default:
-        /* Spellcheck is still not implemented here: it's a LOCAL,
-           file-based dictionary feature (services/spell -- no offload
-           dependency at all, per the M9 plan's own Phase 4 intro), not
-           part of T9.3's offload scope, and this app has no dictionary
-           file on its fixture yet. That remains an honest gap -- but it
-           used to be a SILENT one: the menu item was live, and picking
-           it did nothing at all, with no message and no beep, which is
-           indistinguishable to a user from the menu being broken. Say
-           so instead. */
-        show_message("Not available",
-                     "Spell Check needs a local dictionary file,\n"
-                     "which this build does not ship yet.");
+        /* Anything else on the Tools menu has no Amiga version yet. */
+        show_message("Not available", "That isn't on the Amiga yet.");
         break;
     }
 }

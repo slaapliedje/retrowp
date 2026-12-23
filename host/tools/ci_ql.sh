@@ -21,6 +21,12 @@
 #       Minerva_1.98a1.bin and TK236.rom in its roms/ or SQLUX_ROMS; MAME,
 #       QLTOOLS and MAME_ROMS (ql.zip, ql_trump512.zip) likewise; Xvfb.
 #       A missing emulator skips its half.)
+# The emulators draw on this gate's own Xvfb: SDL prefers Wayland when the
+# session has one, and then MAME opens on the desktop, unseen, and idles
+# until the timeout (2026-12-22).
+unset WAYLAND_DISPLAY
+export SDL_VIDEODRIVER=x11
+
 set -u
 here=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$here"
@@ -106,6 +112,8 @@ skip=""
 [ -n "$MAME" ] && [ -x "$MAME" ] || skip="no MAME"
 [ -n "$QLTOOLS" ] && [ -x "$QLTOOLS" ] || skip="${skip:-no qltools}"
 command -v Xvfb >/dev/null 2>&1 || skip="${skip:-no Xvfb}"
+command -v xdotool >/dev/null 2>&1 || skip="${skip:-no xdotool}"
+command -v import >/dev/null 2>&1 || skip="${skip:-no ImageMagick import}"
 for z in ql ql_trump512; do
     [ -f "$roms/$z.zip" ] || [ -d "$roms/$z" ] || skip="${skip:-no $z ROM set in $roms}"
 done
@@ -162,12 +170,29 @@ LUA
     xpid=$!
     trap 'kill $xpid 2>/dev/null' EXIT
     sleep 2
+    # The Trump Card's ROMs are marked never properly dumped, so MAME opens
+    # on a "known problems" box that waits for a key, and skip_warnings
+    # cannot pass a box it has not seen in this (fresh) cfg folder. Press
+    # Return while the box -- its flat (15,15,45) inside -- is on the screen,
+    # and only then, so the QL itself is never sent a key from here.
+    (
+        i=0
+        while [ $i -lt 45 ]; do
+            sleep 2; i=$((i + 1))
+            px=$(DISPLAY=$d import -window root -crop 1x1+600+410 txt:- 2>/dev/null | tail -1)
+            case "$px" in
+            *"(15,15,45)"*) DISPLAY=$d xdotool mousemove 512 384 key Return 2>/dev/null ;;
+            esac
+        done
+    ) &
+    wpid=$!
     ( cd "$run" && DISPLAY=$d timeout -k 10 900 "$MAME" ql -rompath "$roms" -exp trump512k \
         -flop "$img" -video soft -window -sound none -nothrottle -skip_gameinfo \
         -inipath "$run/ini" -cfg_directory "$run/cfg" -nvram_directory "$run/nvram" \
         -snapshot_directory "$run/snap" -seconds_to_run 360 -autoboot_script "$run/gate.lua" ) \
         > "$out/mame.log" 2>&1
     rc=$?
+    kill $wpid 2>/dev/null
     kill $xpid 2>/dev/null
     trap - EXIT
     n=0

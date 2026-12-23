@@ -3499,7 +3499,7 @@ port means one gateway process. The Pi carries a Raspberry Pi AI HAT+ 2
       on the dev PC (RETROWP_SMOKE_GATEWAY=python host/tools/
       run_ollama_smoke.sh): the July paragraph's three errors at offsets
       0, 33 and 58, eight synonyms, a chat reply; 15/15, about 41 s from a
-      cold gemma2:9b. Not yet on the Pi (T25.2).
+      cold gemma2:9b. Deployed to the Pi under T25.2.
 - [x] T25.2 The LLM on the Hailo-10H.
       AC: hailo-ollama on the Pi (a deploy: the user's yes first) serving
       a model the 10H lists (qwen2 1.5B or similar), the gateway pointed
@@ -3810,8 +3810,7 @@ file, and the layout code knows nothing about it.
       text into (the matrix's help check failed on all three machines, an
       8 KB stack no help); the help document now points into its source
       instead of copying it (docs/help.md, "Storage"), and DOS had some
-      24 KB left after it at that one point (not a measured minimum). gem4xe needed an eleventh code bank. Open: the gateway's
-      dictionary is not yet on the Pi; a reading longer than 24 kana starts
+      24 KB left after it at that one point (not a measured minimum). gem4xe needed an eleventh code bank. Open: a reading longer than 24 kana starts
       again; no candidate list beyond [k/n].
 - [x] T27.5 Japanese on DOS.
       AC: VGA's 512-character mode, its second 256 loaded each frame with the
@@ -4687,7 +4686,7 @@ it can run on a Next or an expanded QL is the last task, not a promise.
   timing. So the backend runs on an accurate QL, and the MiSTer hang is
   the core's (or its Minerva + QL-SD setup's). MAME's Trump Card 768K
   never starts; the 256K one and the Sandy Super Disk do.
-- [ ] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
+- [x] **T36.6 — RetroWP on a Next or an expanded QL.** Measure what the
   engine needs in banks (Next, 1-2 MB) or with a Gold Card (QL, 2-4 MB),
   and decide.
   *Measured 2026-12-19:* every portable file RetroWP's text version needs

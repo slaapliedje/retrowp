@@ -1185,10 +1185,15 @@ static void do_file_open(void)
        RTF, Markdown, plain text; ODT and PDF through the gateway), the
        swap, the remembered name -- is shared (actions.c). The title row
        shows the name (redraw_screen). */
-    /* No picture sink: this screen shows a picture as a one-line marker,
-       and a picture's bytes held while it is read can pass the 64 KB a
-       block may be here. A file's pictures are dropped, as always here. */
-    (void)wp_action_file_open(&g_ctx, tx_pick_path, NULL);
+    /* A picture shows here as a one-line marker, but its pixels go to the
+       picture cache as on every other machine, so a Save puts it back
+       (they were dropped until 2026-12-22, and lost at the next Save). One
+       too big for memory -- on DOS no block passes 64 KB -- is left out
+       and the rest opens (format_rtf_import.c). */
+    wp_image_sink sink;
+
+    wp_image_cache_sink(&sink, tx_format_image_cache_path, &g_tx_image_cache_counter);
+    (void)wp_action_file_open(&g_ctx, tx_pick_path, &sink);
 }
 
 static void do_file_save(wp_bool save_as)
@@ -2215,18 +2220,20 @@ void app_shell_run(void)
     {
         char saved[WP_APP_PATH_MAX];
         wp_recovery_answer ans;
+        wp_image_sink sink;   /* pictures kept, as File > Open keeps them */
 
+        wp_image_cache_sink(&sink, tx_format_image_cache_path, &g_tx_image_cache_counter);
         redraw_screen();
-        ans = wp_recovery_offer(&g_ctx, NULL, saved, (u32)sizeof(saved));
+        ans = wp_recovery_offer(&g_ctx, &sink, saved, (u32)sizeof(saved));
         if (ans == WP_RECOVERY_RECOVERED) {
             g_start_file = NULL;
         } else if (ans == WP_RECOVERY_USE_SAVED && saved[0] != '\0' &&
                    (g_start_file == NULL || g_start_file[0] == '\0')) {
-            (void)wp_action_load_file(&g_ctx, saved, NULL);
+            (void)wp_action_load_file(&g_ctx, saved, &sink);
         }
-    }
-    if (g_start_file != NULL && g_start_file[0] != '\0') {
-        (void)wp_action_load_file(&g_ctx, g_start_file, NULL);
+        if (g_start_file != NULL && g_start_file[0] != '\0') {
+            (void)wp_action_load_file(&g_ctx, g_start_file, &sink);
+        }
     }
 
     redraw_screen();
