@@ -83,8 +83,12 @@ reasons outside this repo, and both are worth knowing because they can come back
   packed `.G4A` header no longer carries the near link address, which `tools/ci_gem4xe.py`
   now takes from the ELF. If gem4xe's kit moves again, this gate is the first to notice.
 A red gate is still worth one run on the previous commit before it is read as a regression.
-Gates added since (`host/tools/ci_unix_matrix.sh`, `make dos-print-ci`, `make ql-ci`) pass as of 2026-12-22;
-the five above have no recorded run after 2026-10-28 (docs/gap-analysis.md, Appendix C).
+**Every gate was run on 2026-12-23** (docs/gap-analysis.md, "Gate run"): all pass, after
+four fixes that run found -- the ST menu count (red since T32.2), gem4xe's twelfth code
+bank, Xvfb 26's refusal of ASV's big-endian X client (`+byteswappedclients`), and a
+Unix-gate poll that took one failed `ps` for a stopped suite. `make picture-ci` opens a
+picture on the Atari, Amiga, DOS and Mac. The gem4xe gate passes but its document check
+is blind: the work-area band now catches the toolbar and ruler, and the page is empty.
 
 ## Architecture Layers
 - `engine/`   Portable C. Document model, editing, layout, formats, offload client.

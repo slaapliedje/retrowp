@@ -726,7 +726,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              7   /* Desk File Edit View Tools Format Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  51   /* About + 10 File + 6 Edit + 3 View + 12 Tools + 16 Format + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  52   /* About + 10 File + 6 Edit + 3 View + 13 Tools + 16 Format + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this

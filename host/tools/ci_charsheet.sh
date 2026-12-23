@@ -31,9 +31,10 @@ cd "$(dirname "$0")/../.."
 MAC_RETRO68_TOOLCHAIN="${MAC_RETRO68_TOOLCHAIN:-$HOME/opt/Retro68-build/toolchain/m68k-apple-macos/cmake/retro68.toolchain.cmake}"
 
 EXPECT="${CHARSHEET_EXPECT:-doc paras=87 pictures=0 drawings=2 rows=16 frames=1}"   # overridable, to prove the gate can fail
-SHEET="${CHARSHEET_FILE:-host/tests/fixtures/CHARSHT.RTF}"   # another file: its screenshots, for looking at
+SHEET="${CHARSHEET_FILE:-host/tests/fixtures/CHARSHT.RTF}"
+PRINT_WORD="${CHARSHEET_PRINT_WORD:-BACKGROUND}"   # a word the ST's printout must carry, from the file   # another file: its screenshots, for looking at
 CFG_EXTRA="${CHARSHEET_CFG:-}"   # config lines added, e.g. 'view=page\r\n': its screenshots, for looking at
-OUTDIR=build/charsheet
+OUTDIR="${CHARSHEET_OUT:-build/charsheet}"   # another, for another file (make picture-ci)
 mkdir -p "$OUTDIR"
 PASS=0
 FAIL=0
@@ -127,7 +128,7 @@ run_st() {
         if [ "$_got" != "$EXPECT" ]; then bad st "opened \"$_got\""
         elif ! not_flat "$OUTDIR/st.png"; then bad st "the screen is blank"
         elif ! grep -q "^%%Pages: 1" "$_dir/printer.out" 2>/dev/null ||
-             ! grep -q "(BACKGROUND)" "$_dir/printer.out"; then bad st "the printout lacks the sheet"
+             ! grep -q "($PRINT_WORD)" "$_dir/printer.out"; then bad st "the printout lacks the sheet"
         else ok st; fi
     fi
     kill -9 $_hp 2>/dev/null; wait $_hp 2>/dev/null

@@ -485,6 +485,17 @@ atari: $(ATARI_BIN)/RETROWP.PRG
 atari-smoke: $(ATARI_BIN)/SMOKE.PRG
 atari-bench: $(ATARI_BIN)/BENCH.PRG
 
+# The picture gate: host/tools/ci_charsheet.sh run on a small file with a
+# 16-colour bitmap in it, on the Atari, Amiga, DOS and Mac. The sheet has
+# drawings but no bitmap, so until this no machine's gate opened a picture
+# (docs/gap-analysis.md). pictures=1 is the picture read and cached.
+.PHONY: picture-ci
+picture-ci:
+	CHARSHEET_FILE=host/tests/fixtures/PICTURE.RTF \
+	CHARSHEET_EXPECT="doc paras=3 pictures=1 drawings=0 rows=0 frames=0" \
+	CHARSHEET_PRINT_WORD=paragraphs \
+	CHARSHEET_OUT=build/picture bash host/tools/ci_charsheet.sh
+
 # LAUNCH.PRG: starts RETROWP.PRG on C:\TEST.RTF, for a gate that opens a
 # document (host/tools/ci_charsheet.sh) -- Hatari's --auto takes no
 # arguments. Plain TOS calls only.
@@ -1158,13 +1169,15 @@ GEM4XE_INCLUDES = -I engine/include -I $(RETROPLAT)/include \
 # 2026-11-15, and the Chat window's transcript (chatlog.c, with the help
 # pager's streaming wrap) a tenth by 2.1 KB on 2026-11-29, and Japanese
 # input (romaji, the kana-to-Kanji dictionary and its converter, M27) an
-# eleventh by 5.9 KB on 2026-12-02.  A bank holds
+# eleventh by 5.9 KB on 2026-12-02, and M28-M36 (Motif's shared parts,
+# Atari Works parity, translation) a twelfth by some 50 KB, found
+# 2026-12-23 when the gate was next run.  A bank holds
 # just under 64 KB.  app-layout-n is
 # gemapp.scm's own mechanism for that, and gem4xe's loader has been
 # exercised on a spilled link (its test-m6).  STACK is raised from the
 # kit's 256: the shell's own frames are small, but the engine's call
 # chains are not the kit's example programs'.
-GEM4XE_CBANKS ?= 11
+GEM4XE_CBANKS ?= 12
 GEM4XE_FBANKS ?= 1
 # Raised from the kit's 2048/256: WP_AES_NEAR puts the menu tree and its
 # strings in bank $00 (they are handed to the AES, which reads only that
@@ -1178,8 +1191,10 @@ GEM4XE_FBANKS ?= 1
 # 1536 the program does not reach its first draw, and at 4096 it does
 # (the screen clears to the page's white).  6144 behaves exactly as 4096,
 # so 4096 is where the curve flattens rather than merely where it stopped
-# failing.  256 + 8192 + 3072 = 11520, inside GEM.COM's pool.
-GEM4XE_BSS    ?= 8192
+# failing.  BSS was 8192 until 2026-12-23, when the stack no longer fitted
+# beside the near data (the menu's strings, which the AES reads in bank
+# $00, had grown); 256 + 8704 + 3072 = 12032, inside GEM.COM's 14,336.
+GEM4XE_BSS    ?= 8704
 GEM4XE_BITS   ?= 3072
 GEM4XE_STACK  ?= 4096
 

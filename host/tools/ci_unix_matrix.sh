@@ -170,11 +170,21 @@ run_suite() {   # $1 target, $2 dir, $3 label
         bad "$3" "the suite would not start"; return 1; }
     _end=$(( $(date +%s) + TEST_SECS ))
     _last=""
+    _gone=0
     while [ "$(date +%s)" -lt "$_end" ]; do
         gap "$1"
         _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
         case "$_last" in *"test cases passed"*) break ;; esac
+        # Gone twice running, not once: a ps that fails (no memory to fork
+        # in, mid-suite) also counts 0. On 2026-12-23 two ASV runs of an
+        # unchanged suite that had passed that morning ended early this way,
+        # and with this check the next one ran to 856/856.
         if [ "$($TOOL run "$1" 60 "ps -e | grep -c wptests" 2>/dev/null | tail -1)" = "0" ]; then
+            _gone=$((_gone + 1))
+        else
+            _gone=0
+        fi
+        if [ "$_gone" -ge 2 ]; then
             _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
             break
         fi
@@ -471,7 +481,12 @@ run_asv() {
     _wm=""
     if make_x_fonts; then
         X_HOST="$(wp_free_display 700)"
-        Xvfb "$X_HOST" -listen tcp -ac -screen 0 1024x768x24 -fp "built-ins,$CI_DIR/x11fonts" \
+        # ASV's Xlib is big-endian; X servers from 2023 on refuse such
+        # clients unless told otherwise (this host's Xvfb 26.1, 2026-12-22).
+        # An older Xvfb has no such option and does not need it.
+        _swap=""
+        Xvfb -help 2>&1 | grep -q byteswappedclients && _swap="+byteswappedclients"
+        Xvfb "$X_HOST" -listen tcp -ac $_swap -screen 0 1024x768x24 -fp "built-ins,$CI_DIR/x11fonts" \
             >"$_w/xvfb-x.log" 2>&1 &
         _xs=$!
         sleep 1

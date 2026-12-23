@@ -473,6 +473,27 @@ Sizes: S = hours, M = a day or two, L = a milestone-sized job.
 - T34.1 Amiga hyphen at scaled sizes: no work recorded. ms:4556 (S-M)
 
 ### 4. Test / gate gaps
+**Gate run, 2026-12-23 (step 2).** Every gate in the list below was run once. All pass:
+Atari smoke + TOS matrix 8/8, ST serial, ST ODT conversion, AFROS, AFROS redraw, Amiga
+Kickstarts 3/3, Mac ROMs 2/2, DOS machines 3/3, DOS printing, charsheet 4/4, the new
+`make picture-ci` 4/4, the Unix matrix (ASV and AMIX, terminal, package and Motif),
+`make ql-ci`, gem4xe. Four needed fixing first:
+- **ST menu self-check:** T32.2 added Tools > Translate without raising the dispatched-leaf
+  count (51 -> 52), so the smoke and TOS matrix had failed since 2026-12-15.
+- **gem4xe:** M28-M36 outgrew eleven code banks (12 now) and the stack no longer fitted
+  beside the near data (BSS 8192 -> 8704).
+- **ASV Motif:** Xvfb 26.1 (installed 2026-12-22) refuses big-endian clients by default;
+  the gate now passes `+byteswappedclients` where Xvfb knows it.
+- **Unix suite poll:** one `ps` that counted 0 ended a run early; it now needs two.
+And one the run exposed rather than fixed:
+- **ST pictures in Medium and mono** drew only an outline: with fewer spare pens than the
+  picture's colours the blit cut the palette short and drew the rest as entry 0 (Medium),
+  or refused (mono). retroplat now dithers such a picture to black and white.
+- **gem4xe draws an empty page** where docs/gem4xe-port.md says the sample text was laid
+  out. Its gate's "document ink" band (rows 24-200) now takes in the toolbar and ruler, so
+  the check passes on an empty page. Not yet bisected: it needs an older build against an
+  older gem4xe kit. (M, open)
+
 Gates (not run). retrowp host/tools: ci_atari, ci_atari_matrix, ci_atari_serial, ci_atari_convert_serial, ci_afros, ci_afros_redraw, ci_amiga, ci_amiga_matrix, ci_mac, ci_mac_matrix, ci_dos, ci_dos_matrix, ci_dos_print, ci_charsheet, ci_unix_matrix, ci_ql; Makefile: *-smoke, *-engine-check, gem4xe-check (tools/ci_gem4xe.py), dos-print-ci, ql-ci, ollama-smoke, seam-check-all. retroplat: tools/ql/ci_ql{,_mame,_serial}.sh, tools/zx/ci_zx{,_esxdos,_next,_serial}.sh; Makefile check-* (atari amiga dos mac gem4xe iigs ql zx zx-esp unix x11 motif qt reaction gadtools), ql-ci, ql-mame-ci, ql-serial-ci, zx-ci, zx-esxdos-ci, zx-next-ci, zx-serial-ci.
 - CLAUDE.md's "all five emulator gates green as of 2026-10-28" is the last *global* record. Added since, with their last recorded state:
   - ci_charsheet (2026-11-11): 4/4 on 2026-12-15 (ms:4408). CLAUDE.md does describe it.
