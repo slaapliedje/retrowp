@@ -128,6 +128,29 @@ u32 wp_pageview_cursor_page(wp_document *doc, const wp_pos *cursor, u32 *page_co
     return page;
 }
 
+wp_bool wp_pageview_page_start(wp_document *doc, u32 page, wp_pos *out)
+{
+    u32 si, pi, li;
+
+    if (page == 0) return WP_FALSE;
+    for (si = 0; si < doc->section_count; si++) {
+        const wp_section *sec = &doc->sections[si];
+        for (pi = 0; pi < sec->para_count; pi++) {
+            const wp_paragraph_layout *l = (const wp_paragraph_layout *)sec->paras[pi].layout;
+            if (l == NULL) continue;
+            for (li = 0; li < l->line_count; li++) {
+                if (l->lines[li].page + 1u < page) continue;
+                out->section = si;
+                out->paragraph = pi;
+                out->run = l->lines[li].start_run;
+                out->offset = l->lines[li].start_offset;
+                return WP_TRUE;
+            }
+        }
+    }
+    return WP_FALSE;
+}
+
 void wp_pageview_draw_break(plat_gc *gc, i32 x, i32 y, i32 w)
 {
     i32 at;

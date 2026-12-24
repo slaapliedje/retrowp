@@ -682,10 +682,15 @@ static const wp_ml_binding ml_atariworks[] = {
     OP('c', SCTRL, WP_MLOP_CASE_CAPITAL),
     OP('u', SCTRL, WP_MLOP_CASE_UPPER),
     OP('l', SCTRL, WP_MLOP_CASE_LOWER),
-    /* RetroWP's own, on keys Atari Works leaves free: Insert Image and
-       Dictate, as every other layout has them (actions.c). */
-    ACT('g', WP_MSACTION_INSERT_IMAGE),
-    ACT('d', WP_MSACTION_DICTATE),
+    /* Search > Go to page (3-9). ^D, Atari Works' Draw Pattern, has no
+       counterpart here and is left unbound. */
+    ACT('g', WP_MSACTION_GOTO_PAGE),
+    /* RetroWP's own, which take ^G and ^D in the other layouts
+       (actions.c). Here they go to Shift+Control keys Atari Works leaves
+       free: Shift^G for Insert Image, and Shift^V (voice) for Dictate,
+       since Shift^D is Atari Works' insert date. */
+    SACT('g', WP_MSACTION_INSERT_IMAGE),
+    SACT('v', WP_MSACTION_DICTATE),
     /* Font/Style/Size macros 1-20 (3-14): F1-F10, then Shift+F1-F10. */
     { WP_KEY_F1, 0, 0,     WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 0), 0 },
     { WP_KEY_F1, 0, SHIFT, WP_MLOP_ACTION, (u8)(WP_MSACTION_MACRO_FIRST + 10), 0 },

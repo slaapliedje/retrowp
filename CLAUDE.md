@@ -48,7 +48,7 @@ analysis (what in `platform/` was genuinely app-independent and what was the wor
 processor) and the verification protocol the move was held to.
 
 ## Testing Baseline (know this before you refactor)
-`make test` on a clean tree gives a full sweep (**956/956** on 2026-12-22) where Pillow is
+`make test` on a clean tree gives a full sweep (**961/961** on 2026-12-23) where Pillow is
 available to the offload gateway, and three short where it is not. Those three are all in
 `host/tests/test_image_convert.c` — pre-existing and environment-dependent. Take your own
 baseline before changing anything rather than trusting either number, or you will hunt a

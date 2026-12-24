@@ -21,6 +21,7 @@
 #include "mem_atari.h"
 #include "spell.h"
 #include "grammar.h"
+#include "tools.h"
 #include "offload.h"
 #include "endian.h"
 #include "keyevent.h"
@@ -175,10 +176,10 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_FILE_OPEN_FROM_PI, -1,                  -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_FILE_SAVE_AS,  -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 3, 18, 1 },
     { WP_MENU_OBJ_FILE_BOX,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 9, 18, 1 },
-    { WP_MENU_OBJ_VIEW_BOX,      WP_MENU_OBJ_EDIT_UNDO,   WP_MENU_OBJ_EDIT_ARRANGE, G_BOX,    OF_NONE    , OS_NORMAL,   OB_SPEC_ZERO, 12, 0, 12, 6 },
-    { WP_MENU_OBJ_EDIT_COPY,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  1, 12, 1 },
-    { WP_MENU_OBJ_EDIT_PASTE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 12, 1 },
-    { WP_MENU_OBJ_EDIT_NEXTNOTE, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  3, 12, 1 },
+    { WP_MENU_OBJ_VIEW_BOX,      WP_MENU_OBJ_EDIT_UNDO,   WP_MENU_OBJ_EDIT_GOTOPAGE, G_BOX,    OF_NONE    , OS_NORMAL,   OB_SPEC_ZERO, 12, 0, 16, 7 },
+    { WP_MENU_OBJ_EDIT_COPY,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  1, 16, 1 },
+    { WP_MENU_OBJ_EDIT_PASTE,    -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  2, 16, 1 },
+    { WP_MENU_OBJ_EDIT_NEXTNOTE, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  3, 16, 1 },
     { WP_MENU_OBJ_FORMAT_BOX,    WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_TRANSLATE, G_BOX, OF_NONE    , OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 13 },
     { WP_MENU_OBJ_TOOLS_THESAURUS, -1,                    -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 0, 18, 1 },
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1,                 -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 1, 18, 1 },
@@ -213,7 +214,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        array position is nothing to the AES, and renumbering is what has
        broken this tree twice. First child of the Edit box, so its
        ob_next is Cut. OF_LASTOB lives here now. */
-    { WP_MENU_OBJ_EDIT_CUT,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  0, 12, 1 },
+    { WP_MENU_OBJ_EDIT_CUT,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  0, 16, 1 },
     /* File > Save As, appended for the same reason as New above: the
        AES walks ob_next, not array order. Third in the File chain, so
        its ob_next was Quit (y 3; the box went to twelve columns for the
@@ -291,14 +292,19 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        last in the Tools chain (y 11; the box to twelve rows). */
     { WP_MENU_OBJ_TOOLS_TRANSLATE, -1,                    -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 11, 18, 1 },
     /* Edit > Next Note (M30 T30.8), appended: after Paste (y 4). */
-    { WP_MENU_OBJ_EDIT_ARRANGE,  -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  4, 12, 1 },
+    { WP_MENU_OBJ_EDIT_ARRANGE,  -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  4, 16, 1 },
     /* Edit > Arrange... (M30 T30.9), appended: after Next Note, last in
-       the Edit chain (y 5; the box to six rows); last in the array until
-       Translate. */
-    { WP_MENU_OBJ_EDIT_BOX,      -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 12, 1 },
+       the Edit chain until Go to Page (y 5; the box to six rows); last in
+       the array until Translate. */
+    { WP_MENU_OBJ_EDIT_GOTOPAGE, -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0,  5, 16, 1 },
     /* Tools > Translate... (M32 T32.2), appended: after Margin Note, last
-       in the Tools chain (y 12; the box to thirteen rows). OF_LASTOB here. */
-    { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0, 12, 18, 1 }
+       in the Tools chain (y 12; the box to thirteen rows). OF_LASTOB here
+       until Go to Page. */
+    { WP_MENU_OBJ_TOOLS_BOX,     -1,                      -1,                     G_STRING, OF_NONE,     OS_NORMAL,   OB_SPEC_ZERO, 0, 12, 18, 1 },
+    /* Edit > Go to Page... (gap analysis step 3, Atari Works' ^G),
+       appended: after Arrange, last in the Edit chain (y 6; the box to
+       seven rows, and sixteen columns for its name). OF_LASTOB here. */
+    { WP_MENU_OBJ_EDIT_BOX,      -1,                      -1,                     G_STRING, OF_LASTOB,   OS_NORMAL,   OB_SPEC_ZERO, 0,  6, 16, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -341,6 +347,7 @@ static WP_AES_NEAR char g_text_margin_note[] = "  Margin Note...";
 static WP_AES_NEAR char g_text_translate[] = "  Translate...";
 static WP_AES_NEAR char g_text_next_note[] = "  Next Note";
 static WP_AES_NEAR char g_text_arrange[] = "  Arrange...";
+static WP_AES_NEAR char g_text_goto_page[] = "  Go to Page...";
 static WP_AES_NEAR char g_text_type_macros[] = "  Type Macros...";
 static WP_AES_NEAR char g_text_style_sheet[] = "  Style Sheet...";
 static WP_AES_NEAR char g_text_undo[]  = "  Undo";
@@ -548,6 +555,7 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE], g_text_translate);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE], g_text_next_note);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE], g_text_arrange);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE], g_text_goto_page);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_TYPEMACROS], g_text_type_macros);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_STYLESHEET], g_text_style_sheet);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO],  g_text_undo);
@@ -726,7 +734,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              7   /* Desk File Edit View Tools Format Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  52   /* About + 10 File + 6 Edit + 3 View + 13 Tools + 16 Format + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  53   /* About + 10 File + 7 Edit + 3 View + 13 Tools + 16 Format + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this
@@ -1019,7 +1027,7 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_head != WP_MENU_OBJ_EDIT_UNDO) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO].ob_next != WP_MENU_OBJ_EDIT_CUT) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO], g_text_undo)) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_tail != WP_MENU_OBJ_EDIT_ARRANGE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_tail != WP_MENU_OBJ_EDIT_GOTOPAGE) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_type != G_BOX) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_flags & OF_HIDETREE) != 0) TREE_FAIL();
     if (!menu_box_placed_ok(WP_MENU_OBJ_EDIT_TITLE, WP_MENU_OBJ_EDIT_BOX)) TREE_FAIL();
@@ -1032,7 +1040,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE].ob_next != WP_MENU_OBJ_EDIT_ARRANGE) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE], g_text_next_note)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE].ob_type != G_STRING) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_next != WP_MENU_OBJ_EDIT_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_next != WP_MENU_OBJ_EDIT_GOTOPAGE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE].ob_next != WP_MENU_OBJ_EDIT_BOX) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE], g_text_goto_page)) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE].ob_type != G_STRING) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE], g_text_arrange)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_type != G_STRING) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_PASTE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
@@ -1181,8 +1192,9 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_MARGINNOTE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_NEXTNOTE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Arrange was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Translate was appended */
-    if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_TOOLS_TRANSLATE != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_TOOLS_TRANSLATE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Go to Page was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_EDIT_GOTOPAGE != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_type != G_STRING) TREE_FAIL();
@@ -2577,7 +2589,6 @@ static void do_file_save(wp_bool save_as)
    a real miss, not a crash). */
 #define WP_ATARI_SPELL_DICT_NAME "WPSPELL.DIC"
 static char g_spell_dict_path[160];   /* atari_find_file, at start-up */
-#define WP_ATARI_SPELL_MAX_SUGGESTIONS 3
 
 /* M10: found the same way as the dictionary (atari_find_file) --
    a user who wants a non-default keybinding layout drops a plain-text
@@ -2640,52 +2651,6 @@ static wp_bool ascii_is_alpha(u8 c)
     return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
 
-/* Scans the whole document for the first word the dictionary doesn't
-   recognize. Tokenizes WITHIN each run only -- a word split across a
-   style boundary (e.g. "wo" bold + "rld" plain) is checked as two
-   separate fragments, not reassembled into "world" first. A real gap,
-   same class as the existing "whole document, no selection model"
-   narrowing, documented rather than silently accepted. Returns WP_TRUE
-   and fills out_word/out_word_len (both out-params) if one was found. */
-static wp_bool find_first_misspelling(spell_dict *dict, u8 *out_word, u32 *out_word_len)
-{
-    u32 si, pi;
-
-    for (si = 0; si < g_doc.section_count; si++) {
-        wp_section *sec = wp_document_section_get(&g_doc, si);
-
-        for (pi = 0; pi < sec->para_count; pi++) {
-            wp_paragraph *para = wp_section_paragraph_get(sec, pi);
-            u32 r;
-
-            for (r = 0; r < para->run_count; r++) {
-                wp_run *run = wp_paragraph_run_get(para, (u16)r);
-                const u8 *bytes = wp_strpool_get(&g_doc.strings, run->text);
-                u32 k = 0;
-
-                while (k < run->text.length) {
-                    u32 start;
-                    u32 wlen;
-                    wp_bool known;
-
-                    while (k < run->text.length && !ascii_is_alpha(bytes[k])) k++;
-                    start = k;
-                    while (k < run->text.length && ascii_is_alpha(bytes[k])) k++;
-                    wlen = k - start;
-                    if (wlen == 0 || wlen >= SPELL_MAX_WORD_LEN) continue;
-
-                    if (spell_check_word(dict, bytes + start, wlen, &known) == WP_OK && !known) {
-                        memcpy(out_word, bytes + start, wlen);
-                        *out_word_len = wlen;
-                        return WP_TRUE;
-                    }
-                }
-            }
-        }
-    }
-    return WP_FALSE;
-}
-
 /* Appends s to buf (NUL-terminated, capacity cap), truncating rather
    than overflowing if it doesn't fit -- form_alert's own internal
    line-length limits are a real vintage-AES constraint this doesn't
@@ -2698,11 +2663,20 @@ static void append_str(char *buf, u32 cap, u32 *pos, const char *s)
     buf[*pos] = '\0';
 }
 
+/* Check Spelling: the shared pass (platform/common/tools.h), word by
+   word with Change, Skip, Skip every time and Add to my words, over the
+   dictionary this shell opened. */
+static void atari_tools_show(wp_app_ctx *ctx, const char *title, const char *msg)
+{
+    (void)title;
+    wp_action_tell(ctx, msg);
+}
+
 static void do_spell_check(void)
 {
     spell_dict *dict;
-    u8 word[SPELL_MAX_WORD_LEN];
-    u32 word_len;
+    char in_data[160];
+    const char *path = g_spell_dict_path;
 
     if (!g_ctx.doc_loaded) return;
 
@@ -2711,40 +2685,9 @@ static void do_spell_check(void)
         form_alert(1, FA_ERROR "[Spell-check dictionary not found.|Put " WP_ATARI_SPELL_DICT_NAME " beside|RETROWP.PRG, or name its|folder in Settings.][ OK ]");
         return;
     }
-
-    if (!find_first_misspelling(dict, word, &word_len)) {
-        form_alert(1, FA_INFO "[No misspellings found.][ OK ]");
-        return;
-    }
-
-    {
-        char word_buf[SPELL_MAX_WORD_LEN];
-        char suggestions[WP_ATARI_SPELL_MAX_SUGGESTIONS][SPELL_MAX_WORD_LEN];
-        u32 sugg_count = 0;
-        char msg[200];
-        u32 pos = 0;
-
-        memcpy(word_buf, word, word_len);
-        word_buf[word_len] = '\0';
-
-        spell_suggest(dict, word, word_len, suggestions, WP_ATARI_SPELL_MAX_SUGGESTIONS, &sugg_count);
-
-        append_str(msg, (u32)sizeof(msg), &pos, FA_INFO "[Unknown word: ");
-        append_str(msg, (u32)sizeof(msg), &pos, word_buf);
-        if (sugg_count > 0) {
-            u32 i;
-            append_str(msg, (u32)sizeof(msg), &pos, "|Suggestions: ");
-            for (i = 0; i < sugg_count; i++) {
-                if (i > 0) append_str(msg, (u32)sizeof(msg), &pos, ", ");
-                append_str(msg, (u32)sizeof(msg), &pos, suggestions[i]);
-            }
-        } else {
-            append_str(msg, (u32)sizeof(msg), &pos, "|(no suggestions)");
-        }
-        append_str(msg, (u32)sizeof(msg), &pos, "][ OK ]");
-
-        form_alert(1, msg);
-    }
+    if (wp_settings_data_file(&g_ctx, WP_ATARI_SPELL_DICT_NAME, in_data, (u32)sizeof(in_data))) path = in_data;
+    (void)wp_tools_spell_with(&g_ctx, dict, path, atari_tools_show);
+    if (g_ctx.repaint != NULL) g_ctx.repaint(&g_ctx);
 }
 
 /* Thesaurus (post-M6): the first real menu action to use the offload
@@ -6107,6 +6050,7 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_TOOLS_MARGINNOTE,   WP_ACT_TOOLS_NOTE },
     { WP_MENU_OBJ_EDIT_NEXTNOTE,      WP_ACT_TOOLS_NOTE_NEXT },
     { WP_MENU_OBJ_EDIT_ARRANGE,       WP_ACT_EDIT_ARRANGE },
+    { WP_MENU_OBJ_EDIT_GOTOPAGE,      WP_ACT_EDIT_GOTO_PAGE },
     { WP_MENU_OBJ_TOOLS_TRANSLATE,    WP_ACT_TOOLS_TRANSLATE },
     { WP_MENU_OBJ_HELP_CONTENTS,      WP_ACT_HELP_CONTENTS },
     { WP_MENU_OBJ_HELP_KEYS,          WP_ACT_HELP_KEYS },

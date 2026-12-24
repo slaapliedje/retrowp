@@ -240,6 +240,23 @@ void test_actions_format_size_uses_dialog_choice(void)
     ASSERT_TRUE(a->handler(&ctx) == WP_OK);
     ASSERT_EQ_U32(ctx.current_size_twips, 240); /* host's plat_dialog_choice stub always keeps the default */
 
+    /* Other size...: any size from 1 to 144 points, halves too (Atari
+       Works' Fonts dialog); offered back as Other next time. */
+    window_host_next_choice(7);
+    window_host_form_edit(0, "10.5", -1);
+    ASSERT_TRUE(a->handler(&ctx) == WP_OK);
+    ASSERT_EQ_U32(ctx.current_size_twips, 210);
+    window_host_form_edit(0, " 144 pt", -1);
+    ASSERT_TRUE(a->handler(&ctx) == WP_OK);   /* the default is Other now */
+    ASSERT_EQ_U32(ctx.current_size_twips, 2880);
+    window_host_form_edit(0, "145", -1);
+    ASSERT_TRUE(a->handler(&ctx) == WP_OK);
+    ASSERT_EQ_U32(ctx.current_size_twips, 2880);
+    ASSERT_EQ_STR(window_host_last_title(), "Give a size from 1 to 144 points, as 11 or 10.5");
+    window_host_form_edit(0, "0", -1);
+    ASSERT_TRUE(a->handler(&ctx) == WP_OK);
+    ASSERT_EQ_U32(ctx.current_size_twips, 2880);
+
     wp_keymap_free(&ctx);
     wp_undo_journal_free(&journal);
     wp_document_free(&doc);

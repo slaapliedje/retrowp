@@ -90,6 +90,12 @@ void wp_booklet_side(u32 pages, u32 side, u32 *left, u32 *right);
    device's paper (a GDOS printer in portrait). */
 wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_out);
 
+/* The pages wp_pageprint prints from now on: from..to, 1-based and as
+   the status line numbers them, either 0 for no limit that way; 0, 0 is
+   every page. A page outside is skipped, not drawn; headers and footers
+   keep the page's own number. A booklet prints every page. */
+void wp_pageprint_range(u32 from, u32 to);
+
 /* One page drawn onto a screen, for page view (pagecanvas.h): page
    `page` (0-based, as wp_line.page) with its paper's top-left corner at
    (x, y) on dev->gc, at `zoom` percent -- dev's conversions are the

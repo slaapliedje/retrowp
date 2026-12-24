@@ -179,6 +179,8 @@ typedef enum {
     /* M32 T32.2: Tools > Translate... -- the document into another
        language on the Pi (translate_ui.c, wp_action_translate). */
     WP_ACT_TOOLS_TRANSLATE,
+    /* Gap analysis step 3: Edit > Go to Page... -- Atari Works' ^G. */
+    WP_ACT_EDIT_GOTO_PAGE,
     WP_ACT_COUNT
 } wp_action_id;
 

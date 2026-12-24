@@ -185,11 +185,19 @@ The Atari's keys are Atari Works'. ^ is Control.
 The arrows move, Control+Left/Right by word, Control+Up/Down
 by paragraph, Clr Home to the start and Control+Clr Home to
 the end; with Shift they select (Shift+Up/Down page). Also
-^Q quit, ^G insert image, ^D dictate. Not here yet: ^K copy
+^Q quit, ^G go to page, Shift^G insert image, Shift^V
+dictate. Not here yet: ^K copy
 format, and the date and time keys.
 
 In Find, Tab steps through match case, whole word, both and
 neither; the Find line says which are on.
+
+Spelling (^J) goes word by word from the caret's paragraph,
+then from the top if you say so. For each word it does not
+know: Change to one of its suggestions, Type a change, Skip,
+Skip every time, Add to my words (kept in WPUSER.DIC beside
+the dictionary) or Cancel. Return skips. Each change is one
+Undo.
 
 {Back to Main|Main}
 @endnode
@@ -319,7 +327,8 @@ yet, a click goes to the text rather than into a frame (the
 arrow keys reach it), and a dot-matrix printer in its own fonts
 prints a frame's text where it comes in the document.
 
-Insert Image (Ctrl+G) puts a picture or a drawing at the caret.
+Insert Image (Ctrl+G; Shift+Ctrl+G with the Atari Works keys)
+puts a picture or a drawing at the caret.
 A drawing -- a GEM metafile (.GEM, from GEM Draw, Easy-Draw,
 Kandinsky and the like) or a Windows metafile (.WMF) -- is read
 here, with no gateway, and stays sharp at any size: on screen it
@@ -565,6 +574,13 @@ prints the document, on one of two printers:
   ones at the end. GDOS needs a printer driver set up for
   landscape paper. The setting lasts until RetroWP is closed.
 
+  Copies, last in that list, prints more than one copy, or only
+  some pages: From page and To page, as the status line numbers
+  them (leave either empty for the first or the last). Headers
+  and footers keep each page's own number. It is for one print
+  only: the next is one copy of every page again. A booklet
+  prints every page.
+
 When both are there you are asked which; the gateway's is
 picked first. The Mac and gem4xe print on the gateway's only.
 
@@ -611,7 +627,8 @@ sends every save; it says nothing unless a copy fails.
 File > Settings changes, in one dialog:
 
   Documents folder   where Open and Save start for a new document
-  Dictionary folder  where WPSPELL.DIC and the CLIPART folder are
+  Dictionary folder  where WPSPELL.DIC, your own words
+                     (WPUSER.DIC) and the CLIPART folder are
   Recovery file      where unsaved work is kept (see Saving)
   Autosave           how often that copy is made, or Off
   Backups            Keep NAME.BAK: each save keeps the copy it

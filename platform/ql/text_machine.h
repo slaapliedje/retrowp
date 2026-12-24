@@ -20,6 +20,12 @@
 #define TEXT_SYS_PRINTER          "ser1h"
 #define TEXT_SYS_PRINTER_CODEPAGE 1252
 #define TEXT_SYS_HELP_KEY         "F1"
+/* The manual is a file in the data directory, read when Help opens, as
+   DOS's RETROWP.HLP: carried in the program it was 30 KB of a 640K QL,
+   and one more feature's worth stopped the program starting there in
+   MAME (2026-12-23). */
+#define TEXT_SYS_HELP_FILE        "retrowp_hlp"
+#define TEXT_SYS_HELP_MISSING     "Help is in retrowp_hlp, which isn't in the data directory."
 #define TEXT_SYS_MAX_COLS         80
 #define TEXT_SYS_SAMPLE_WHERE \
     "a Sinclair QL, built with C68. Word wrap and on-screen " \

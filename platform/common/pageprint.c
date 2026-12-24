@@ -774,6 +774,23 @@ static wp_status print_booklet(wp_document *doc, const wp_page_device *dev, u32 
     return st;
 }
 
+static u32 g_range_from, g_range_to;
+
+void wp_pageprint_range(u32 from, u32 to)
+{
+    g_range_from = from;
+    g_range_to = to;
+}
+
+/* *at past page `page`'s lines, drawing nothing. */
+static void skip_page(wp_document *doc, u32 page, line_at *at)
+{
+    wp_section *sec;
+    u32 p;
+
+    while (first_line(doc, at, &sec, &p) && p == page) at->li++;
+}
+
 wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_out)
 {
     u32 page = 0, pages = 0;
@@ -800,6 +817,11 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
     }
     at.si = at.pi = at.li = 0;
     while (st == WP_OK && first_line(doc, &at, &sec, &page)) {
+        if (g_range_to != 0 && page + 1u > g_range_to) break;
+        if (page + 1u < g_range_from) {
+            skip_page(doc, page, &at);
+            continue;
+        }
         if (pages > 0 && dev->end_page != NULL) {
             st = dev->end_page(dev->user);
             if (st != WP_OK) break;
@@ -810,7 +832,7 @@ wp_status wp_pageprint(wp_document *doc, const wp_page_device *dev, u32 *pages_o
             st = dev->begin_page(dev->user, sec, pages);
             if (st != WP_OK) break;
         }
-        begin_page(doc, &fr, sec, page, pages);
+        begin_page(doc, &fr, sec, page, page + 1u);   /* the page's own number, a range or not */
         draw_page(doc, &fr, page, &at, WP_FALSE, &font, &cached, &have_font, &ascent, &descent);
     }
     if (font != NULL) plat_font_close(font);

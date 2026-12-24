@@ -34,6 +34,7 @@ RETROPLAT=${RETROPLAT:-../retroplat}
 qlctl=$(cd "$RETROPLAT" && pwd)/tools/ql/qlctl.py
 out=$here/build/ql-ci
 prog=$here/bin/ql/retrowp
+hlp=$here/bin/ql/retrowp_hlp   # the manual, which Help reads from the data directory
 sheet=$here/host/tests/fixtures/CHARSHT.RTF
 EXPECT="${QL_EXPECT:-doc paras=87 pictures=0 drawings=2 rows=16 frames=1}"   # overridable, to prove the gate can fail
 rm -rf "$out"
@@ -53,6 +54,7 @@ else
     run=$out/sqlux
     mkdir -p "$run/win1"
     cp "$prog" "$run/win1/retrowp"
+    cp "$hlp" "$run/win1/retrowp_hlp"
     cp "$sheet" "$run/win1/charsht_rtf"
     : > "$run/win1/retrowp_ci"
     cat > "$run/sqlux.ini" <<INI
@@ -127,18 +129,20 @@ else
     trailer=$(tail -c 8 "$prog" | od -An -tx1 | tr -d ' \n')
     [ "${trailer:0:8}" = "58546363" ] || { echo "ci_ql: FAIL: $prog has no XTcc trailer"; exit 1; }
     head -c -8 "$prog" > "$run/stage/retrowp"
+    cp "$hlp" "$run/stage/retrowp_hlp"
     : > "$run/stage/retrowp_ci"
     img=$run/flp.img
     dd if=/dev/zero of="$img" bs=1024 count=720 status=none
     "$QLTOOLS" "$img" -fdd RETROWP > /dev/null &&
-        ( cd "$run/stage" && "$QLTOOLS" "$img" -W retrowp retrowp_ci > /dev/null ) &&
+        ( cd "$run/stage" && "$QLTOOLS" "$img" -W retrowp retrowp_hlp retrowp_ci > /dev/null ) &&
         "$QLTOOLS" "$img" -x retrowp $((16#${trailer:8:8})) > /dev/null ||
         { echo "ci_ql: FAIL: qltools"; exit 1; }
     printf 'skip_warnings 1\n' > "$run/ini/ui.ini"
     # Keyed by emulated seconds: F1 (monitor) once the Trump Card has
     # started, Toolkit 2 switched on (TK2_EXT), then EW. 514K from a
-    # floppy takes the QL about three minutes; then one key, so the
-    # marker is written.
+    # floppy took the QL about three minutes, and 520K more than five
+    # (2026-12-23), so it is given eight; then one key, so the marker is
+    # written.
     cat > "$run/gate.lua" <<'LUA'
 local k = manager.machine.natkeyboard
 local down = nil
@@ -149,11 +153,11 @@ local plan = {
   { 14,  function() k:post_coded("{F1}") end },
   { 24,  function() k:post("tk2_ext\ndata_use flp1_\n") end },
   { 27,  function() k:post("ew flp1_retrowp\n") end },
-  { 330, function() manager.machine.video:snapshot() end },
-  { 332, function() down:set_value(1) end },
-  { 333, function() down:clear_value() end },
-  { 345, function() manager.machine.video:snapshot() end },
-  { 347, function() manager.machine:exit() end },
+  { 480, function() manager.machine.video:snapshot() end },
+  { 482, function() down:set_value(1) end },
+  { 483, function() down:clear_value() end },
+  { 495, function() manager.machine.video:snapshot() end },
+  { 497, function() manager.machine:exit() end },
 }
 local i = 1
 emu.register_frame_done(function()
@@ -174,12 +178,14 @@ LUA
     # on a "known problems" box that waits for a key, and skip_warnings
     # cannot pass a box it has not seen in this (fresh) cfg folder. Press
     # Return while the box -- its flat (15,15,45) inside -- is on the screen,
-    # and only then, so the QL itself is never sent a key from here.
+    # and only then, so the QL itself is never sent a key from here. The
+    # point is between the box's lines of text: its top edge has come out
+    # at y 410 and at 411 (2026-12-23), so a point near it can miss.
     (
         i=0
-        while [ $i -lt 45 ]; do
+        while [ $i -lt 120 ]; do
             sleep 2; i=$((i + 1))
-            px=$(DISPLAY=$d import -window root -crop 1x1+600+410 txt:- 2>/dev/null | tail -1)
+            px=$(DISPLAY=$d import -window root -crop 1x1+600+465 txt:- 2>/dev/null | tail -1)
             case "$px" in
             *"(15,15,45)"*) DISPLAY=$d xdotool mousemove 512 384 key Return 2>/dev/null ;;
             esac
@@ -189,7 +195,7 @@ LUA
     ( cd "$run" && DISPLAY=$d timeout -k 10 900 "$MAME" ql -rompath "$roms" -exp trump512k \
         -flop "$img" -video soft -window -sound none -nothrottle -skip_gameinfo \
         -inipath "$run/ini" -cfg_directory "$run/cfg" -nvram_directory "$run/nvram" \
-        -snapshot_directory "$run/snap" -seconds_to_run 360 -autoboot_script "$run/gate.lua" ) \
+        -snapshot_directory "$run/snap" -seconds_to_run 510 -autoboot_script "$run/gate.lua" ) \
         > "$out/mame.log" 2>&1
     rc=$?
     kill $wpid 2>/dev/null

@@ -99,11 +99,11 @@ M37, M22, M23.
 
 ## Decisions for you
 
-- **Atari Works' keys that RetroWP has given other jobs:** ^G (Go to page;
-  Insert Image here) and ^D (Draw Pattern; Dictate here). Also unbound:
-  ^Z Select Picture, ^Y Paste Format, ^K Copy Format, Shift^H
-  Header/Footer, Shift^E Export. Follow Atari Works, and move Insert Image
-  and Dictate?
+- **Atari Works' keys that RetroWP has given other jobs:** decided
+  2026-12-23, follow Atari Works: ^G is Go to page, ^D is left unbound,
+  Insert Image and Dictate are Shift^G and Shift^V. Still unbound: ^Z
+  Select Picture, ^Y Paste Format, ^K Copy Format, Shift^H Header/Footer,
+  Shift^E Export.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** nothing since v0.21.0 is released.
@@ -278,7 +278,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Header/Footer Shift^H: text, font, size, style, distance from top/bottom | partial | PAGE_HEADER/FOOTER: one plain-text line, `\|` for parts, `#` for the page number. No font, size or style, no distance setting. ST: ruler bar only. Shift^H unbound |
 | Page Setup Shift^P: Letter/A4/Legal/other W×H, 4 margins, portrait/landscape | has | act_page_setup (actions.c:1124) plus more paper kinds. No "Set size to current printer". ST: ruler bar and Shift^P, not in the menu |
 | Label Setup: labels per row/column, enable, print grids, show label #s | partial | labels.c Avery sheet list through Mail Merge > Labels. No free rows×cols, grid print or label-number display |
-| Print ^P: copies, page range From/To, paper feed auto/manual | partial | wp_action_file_print (actions.c:4360) has no copies, page range or manual feed (copies only per merge record). Booklet is extra |
+| Print ^P: copies, page range From/To, paper feed auto/manual | partial | Copies and From/To on this machine's printer since step 3 (2026-12-23), the Print summary's last line, every printer language and GDOS; still no manual feed, no range on the gateway's printer (its own copies), none where the printer is not chosen (Amiga). Booklet is extra |
 | Print progress: copy/page/label counters, ^C cancels | partial | status-line messages only; no ^C cancel found |
 | Print Labels / Print Merge | has / partial | FILE_MERGE (letters, labels, one at a time) from a CSV/tab text file. Cannot read an Atari Works database (.STD/.DBF), which AW's merges use |
 | Quit ^Q | has | FILE_QUIT |
@@ -306,7 +306,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Preferences: Imperial/Metric | partial | inputs accept cm/mm. Display and default units are inches |
 | Preferences: currency, number punctuation, short-date format | missing | (feeds date insertion, also missing) |
 | Preferences: ASCII line ends CR/LF, LF, CR; "line ends only after paragraphs" | partial | reads all three. No write choice |
-| Spelling prefs: language, user dictionary, ignore 1-letter words, ignore words with digits, hyphen parts separately | missing | services/spell: open/check/suggest only. No user dictionary or options |
+| Spelling prefs: language, user dictionary, ignore 1-letter words, ignore words with digits, hyphen parts separately | partial | A user dictionary since step 3 (WPUSER.DIC, Add to my words). Words are letters only, so digits and hyphens already split them; no language choice or one-letter option |
 | Activate Document (several open documents) | missing | one document per session |
 | Show/Hide Ruler | missing | the ruler bar is always on |
 | Show/Hide Tools (drawing palette) | missing | no drawing palette. RetroWP's toolbar is the ruler-bar buttons |
@@ -316,9 +316,9 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 |---|---|---|
 | Find ^F: Match Whole Words, Check Case, Hide GEM Pictures | partial | ^F status-line prompt (msword.c ms_find). The engine supports case and whole-word (search.c) but this keymap passes FALSE for both. No menu item on the ST |
 | Replace ^R: Replace, Replace & Find, Next, Replace All | has | msword.c confirm loop (r / n / a). Same options gap as Find |
-| Go to page ^G | missing | no go-to-page anywhere. ^G is RetroWP's Insert Image |
+| Go to page ^G | has | Edit > Go to Page... on every machine (step 3, 2026-12-23); ^G under these keys, Insert Image and Dictate moved to Shift^G and Shift^V |
 | Thesaurus Shift^J: meanings, synonyms, antonyms, related | partial | TOOLS_THESAURUS through the Pi only, word before the caret. AW's was local (USA91RCF.THS, 545 KB on Disk 3) |
-| Check Spelling ^J: Replace, Ignore, Ignore All, Add/Delete Word, Suggest, % progress | partial | ST do_spell_check (app_shell.c:2701) shows the first unknown word and its suggestions in an alert. Cannot replace, ignore, continue or add a word |
+| Check Spelling ^J: Replace, Ignore, Ignore All, Add/Delete Word, Suggest, % progress | partial | Every machine since step 3 (2026-12-23): word by word from the caret, Change to (3 suggestions), Type a change, Skip, Skip every time, Add to my words (WPUSER.DIC), Cancel, one Undo a change (tools.c spell_pass). No Delete Word or % progress |
 
 ### Format
 | Item | RetroWP | Where / what differs |
@@ -352,10 +352,10 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 
 ### Missing or partial, ranked (most-used first)
 
-1. **Spell check on the ST**: one alert, no Replace/Ignore/Next/Add. The everyday AW feature with the biggest gap.
-2. **Find options**: whole word and case are in search.c but the Atari Works keymap never passes them. Small fix.
-3. **Print copies and page range** (and manual feed). Every AW print dialog has them.
-4. **Go to page ^G**, and ^G is taken by Insert Image. Fixing it also means freeing the key.
+1. **Spell check on the ST**: one alert, no Replace/Ignore/Next/Add. The everyday AW feature with the biggest gap. *Done in step 3, on every machine.*
+2. **Find options**: whole word and case are in search.c but the Atari Works keymap never passes them. Small fix. *Done in step 1.*
+3. **Print copies and page range** (and manual feed). Every AW print dialog has them. *Copies and range done in step 3; manual feed not.*
+4. **Go to page ^G**, and ^G is taken by Insert Image. Fixing it also means freeing the key. *Done in step 3.*
 5. **Font size 1-144 typed**, not a 7-entry list.
 6. **Superscript/Subscript** as Style items. The model already has them.
 7. **Header/Footer font, size, style and distance**: RetroWP's are plain one-liners.

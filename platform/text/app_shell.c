@@ -1781,7 +1781,7 @@ static wp_bool help_doc_ensure(void)
     if (!g_help_doc_loaded) {
         help_source_free();
 #ifdef TEXT_SYS_HELP_FILE
-        if (st == WP_ERR) { tx_show_message("Help is in RETROWP.HLP, which isn't beside RETROWP.EXE."); return WP_FALSE; }
+        if (st == WP_ERR) { tx_show_message(TEXT_SYS_HELP_MISSING); return WP_FALSE; }
 #endif
         tx_show_message("Not enough memory to open Help.");
     }

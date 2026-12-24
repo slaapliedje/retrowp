@@ -530,7 +530,9 @@ Manual* (Atari Corp. 1993; chapter-page in brackets) unless marked
 | ^Left/Right, ^Up/Down | word, paragraph | convention |
 | Clr Home, ^Clr Home | document start, end | convention (the spreadsheet's Clr Home, 5-6) |
 | ^Q | Quit | convention (GEM) |
-| ^G, ^D | Insert Image, Dictate | RetroWP's (Atari Works has Go To Page and Draw Pattern there; see docs/gap-analysis.md) |
+| ^G | Go to Page (Edit > Go to Page...) | Search menu |
+| ^D | nothing: Draw Pattern has no counterpart | Format menu |
+| Shift^G, Shift^V | Insert Image, Dictate | RetroWP's, on keys Atari Works leaves free (^G and ^D in the other layouts; Shift^D is its insert date) |
 
 Shift+Control is matched exactly here (Shift^S is not ^S), which needed
 `atari_translate_key` to carry Shift on a control code; it beeps where

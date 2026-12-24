@@ -57,6 +57,10 @@ typedef struct {
     u8  driver;     /* wp_prn_driver */
     u8  sides;      /* wp_prn_sides; PCL and PostScript act on it */
     u8  _pad;
+    /* The pages to print, 1-based, either 0 for no limit that way (0, 0:
+       all). A page outside is laid out and numbered but sends nothing.
+       PostScript prints every page. */
+    u16 from_page, to_page;
 } wp_prn_options;
 
 /* Takes the printout as it is made, a line or less per call. A non-OK
@@ -64,7 +68,7 @@ typedef struct {
 typedef wp_status (*wp_prn_write_fn)(void *user, const u8 *bytes, u32 len);
 
 /* Lays doc out and sends it to `write`. *out_pages (when not NULL) is
-   the number of pages sent -- 0 for a document with no paragraphs, which
+   the number of pages sent (those in opt's range) -- 0 for a document with no paragraphs, which
    sends nothing. WP_NOMEM if a working buffer cannot be had. */
 wp_status format_prn_export(const wp_document *doc, const wp_prn_options *opt,
                             wp_prn_write_fn write, void *user, u32 *out_pages);

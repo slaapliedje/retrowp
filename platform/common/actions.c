@@ -438,32 +438,80 @@ static wp_status act_format_font(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+/* A typed size: whole points or a half, 1 to 144 (Atari Works'
+   Fonts dialog takes 1-144), as twips; 0 for anything else. */
+static i32 typed_size_twips(const char *t)
+{
+    i32 v = 0, half = 0;
+    u32 digits = 0;
+
+    while (*t == ' ') t++;
+    for (; *t >= '0' && *t <= '9'; t++, digits++) if (v < 1000) v = v * 10 + (*t - '0');
+    if (*t == '.' || *t == ',') {
+        t++;
+        if (*t == '5') { half = 10; t++; } else if (*t == '0') t++;
+    }
+    while (*t == ' ') t++;
+    if (t[0] == 'p' && t[1] == 't') t += 2;
+    while (*t == ' ') t++;
+    if (*t != '\0' || digits == 0 || v < 1 || v > 144 || (v == 144 && half != 0)) return 0;
+    return v * 20 + half;
+}
+
 static wp_status act_format_size(wp_app_ctx *ctx)
 {
-    static const char *const labels[] = { "8 pt", "10 pt", "12 pt", "14 pt", "18 pt", "24 pt", "36 pt" };
+    static const char *const labels[] = { "8 pt", "10 pt", "12 pt", "14 pt", "18 pt", "24 pt", "36 pt", "Other size..." };
     static const i32 sizes[] = { 160, 200, 240, 280, 360, 480, 720 };
     const u32 count = (u32)(sizeof(sizes) / sizeof(sizes[0]));
-    const u8 *label_ptrs[7];
-    u32 label_lens[7];
+    const u8 *label_ptrs[8];
+    u32 label_lens[8];
     u32 default_index = 2; /* 12pt, matches the document default (see docmodel.c) */
     u32 chosen;
     wp_bool cancelled;
     u32 i;
+    i32 size;
     wp_status st;
 
-    for (i = 0; i < count; i++) {
+    for (i = 0; i <= count; i++) {
         label_ptrs[i] = (const u8 *)labels[i];
         label_lens[i] = (u32)strlen(labels[i]);
-        if (sizes[i] == ctx->current_size_twips) default_index = i;
+        if (i < count && sizes[i] == ctx->current_size_twips) default_index = i;
     }
+    if (default_index == 2 && ctx->current_size_twips != 240) default_index = count;   /* an odd size: Other */
 
     st = plat_dialog_choice(ctx->window, (const u8 *)"Font Size", 9,
-                             label_ptrs, label_lens, count, default_index,
+                             label_ptrs, label_lens, count + 1, default_index,
                              &cancelled, &chosen);
     if (st != WP_OK) return st;
     if (cancelled) return WP_OK;
-    if (restyle_selection(ctx, sizes[chosen], WP_FALSE, 0)) return WP_OK;
-    ctx->current_size_twips = sizes[chosen];
+    if (chosen < count) {
+        size = sizes[chosen];
+    } else {
+        static char text[8];
+        plat_form_field f[1];
+        i32 cur = ctx->current_size_twips > 0 ? ctx->current_size_twips : 240;
+        u32 n = 0;
+        char d[6];
+        i32 v = cur / 20;
+        u32 k = 0;
+
+        do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v != 0 && k < 5);
+        while (k > 0) text[n++] = d[--k];
+        if (cur % 20 >= 10) { text[n++] = '.'; text[n++] = '5'; }
+        text[n] = '\0';
+        memset(f, 0, sizeof(f));
+        f[0].kind = PLAT_FORM_TEXT; f[0].label = "Size (1-144 pt)"; f[0].text = text; f[0].text_cap = (u32)sizeof(text);
+        cancelled = WP_FALSE;
+        st = plat_dialog_form(ctx->window, (const u8 *)"Font Size", 9, f, 1, &cancelled);
+        if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+        size = typed_size_twips(text);
+        if (size == 0) {
+            wp_action_tell(ctx, "Give a size from 1 to 144 points, as 11 or 10.5");
+            return WP_OK;
+        }
+    }
+    if (restyle_selection(ctx, size, WP_FALSE, 0)) return WP_OK;
+    ctx->current_size_twips = size;
     wp_action_arm_input_style(ctx);
     return WP_OK;
 }
@@ -1649,6 +1697,47 @@ static wp_status act_tools_note(wp_app_ctx *ctx)
 
 /* Tools > Next Note: the next note's words selected, and what it says
    on the status line; round to the first after the last. */
+/* Edit > Go to Page... (Atari Works' ^G, Search menu): the caret to the
+   first line of a page, as the status line numbers pages. Offered: the
+   caret's own page. */
+static wp_status act_edit_goto_page(wp_app_ctx *ctx)
+{
+    static char num[8];
+    char label[24];
+    plat_form_field f[1];
+    wp_bool cancelled = WP_FALSE;
+    wp_status st;
+    wp_pos at;
+    u32 pages = 1, page, n, k, v;
+    const char *p;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    (void)wp_document_mark_pages(ctx->doc);   /* the window's own layouts, as its status line counts */
+    page = wp_pageview_cursor_page(ctx->doc, wp_keymap_cursor(ctx), &pages);
+    n = 0; v = page; k = 0;
+    { char d[10]; do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 10);
+      while (k > 0 && n + 1 < (u32)sizeof(num)) num[n++] = d[--k]; }
+    num[n] = '\0';
+    memcpy(label, "Page (1-", 8); n = 8; v = pages; k = 0;
+    { char d[10]; do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 10);
+      while (k > 0) label[n++] = d[--k]; }
+    label[n++] = ')'; label[n] = '\0';
+    memset(f, 0, sizeof(f));
+    f[0].kind = PLAT_FORM_TEXT; f[0].label = label; f[0].text = num; f[0].text_cap = (u32)sizeof(num);
+    st = plat_dialog_form(ctx->window, (const u8 *)"Go to Page", 10, f, 1, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+    page = 0;
+    for (p = num; *p == ' '; p++) { }
+    for (; *p >= '0' && *p <= '9' && page < 100000u; p++) page = page * 10u + (u32)(*p - '0');
+    while (*p == ' ') p++;
+    if (*p != '\0' || page == 0 || page > pages || !wp_pageview_page_start(ctx->doc, page, &at)) {
+        wp_action_tell(ctx, pages == 1 ? "This document has one page" : "No such page");
+        return WP_OK;
+    }
+    wp_keymap_set_selection(ctx, at, at);
+    return WP_OK;
+}
+
 static wp_status act_tools_note_next(wp_app_ctx *ctx)
 {
     wp_pos start, end;
@@ -2494,12 +2583,21 @@ typedef struct {
 } merge_print;
 static merge_print *g_merge_print;
 
-static u32 print_copies(void) { return g_merge_print != NULL ? g_merge_print->data->records : 1u; }
+/* This print job's copies and pages (the Print summary's "Copies"
+   line, Atari Works' Print dialog): set for one job, back to one copy of
+   every page after it. Pages are 1-based, 0 for no limit that way. */
+static u32 g_job_copies = 1;
+static u16 g_job_from, g_job_to;
 
+static u32 merge_records(void) { return g_merge_print != NULL ? g_merge_print->data->records : 1u; }
+static u32 print_copies(void) { return merge_records() * g_job_copies; }
+
+/* Copy i: with a merge, each record in turn, the whole set again for
+   each copy asked for. */
 static wp_status print_copy_begin(wp_app_ctx *ctx, u32 i)
 {
     if (g_merge_print == NULL) return WP_OK;
-    return wp_merge_apply(ctx->doc, g_merge_print->data, i, &g_merge_print->mark);
+    return wp_merge_apply(ctx->doc, g_merge_print->data, i % merge_records(), &g_merge_print->mark);
 }
 
 static void print_copy_end(wp_app_ctx *ctx)
@@ -3571,7 +3669,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_TOOLS_NOTE_NEXT,   WP_MENU_EDIT,   "Next Note",      0,       0,    act_tools_note_next, NULL },
     { WP_ACT_EDIT_ARRANGE,    WP_MENU_EDIT,   "Arrange...",     0,       0,    act_edit_arrange, NULL },
     /* M32 T32.2: on the Pi, a paragraph at a time (translate_ui.c). */
-    { WP_ACT_TOOLS_TRANSLATE, WP_MENU_TOOLS,  "Translate...",   0,       0,    wp_action_translate, NULL }
+    { WP_ACT_TOOLS_TRANSLATE, WP_MENU_TOOLS,  "Translate...",   0,       0,    wp_action_translate, NULL },
+    { WP_ACT_EDIT_GOTO_PAGE,  WP_MENU_EDIT,   "Go to Page...",  0,       0,    act_edit_goto_page, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -4148,6 +4247,81 @@ static const char *printer_name(const wp_app_ctx *ctx, u8 driver)
     return drivers[driver < 5 ? driver : 0];
 }
 
+static u32 put_dec(u8 *out, u32 n, u32 v)
+{
+    char d[10];
+    u32 k = 0;
+    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 10);
+    while (k > 0) out[n++] = (u8)d[--k];
+    return n;
+}
+
+/* "Copies: 1, pages: all", "Copies: 2, pages: 3-5", "... 3-end". */
+static u32 job_label(u8 *out)
+{
+    u32 n = append_bytes(out, 0, 39, "Copies: ", 8);
+    n = put_dec(out, n, g_job_copies);
+    n = append_bytes(out, n, 39, ", pages: ", 9);
+    if (g_job_from == 0 && g_job_to == 0) return append_bytes(out, n, 39, "all", 3);
+    n = put_dec(out, n, g_job_from != 0 ? g_job_from : 1u);
+    out[n++] = '-';
+    if (g_job_to == 0) return append_bytes(out, n, 39, "end", 3);
+    return put_dec(out, n, g_job_to);
+}
+
+/* A field's number: digits with spaces round them, 0 for an empty one,
+   WP_FALSE for anything else. */
+static wp_bool field_number(const char *t, u32 *out)
+{
+    u32 v = 0, digits = 0;
+
+    while (*t == ' ') t++;
+    for (; *t >= '0' && *t <= '9'; t++, digits++) if (v < 100000u) v = v * 10u + (u32)(*t - '0');
+    while (*t == ' ') t++;
+    if (*t != '\0') return WP_FALSE;
+    *out = digits != 0 ? v : 0u;
+    return WP_TRUE;
+}
+
+/* Copies and the page range, Atari Works' Print dialog's: From and To
+   left empty are the first and last page. */
+static void job_form(wp_app_ctx *ctx)
+{
+    static char copies[4], from[8], to[8];
+    plat_form_field f[3];
+    wp_bool cancelled = WP_FALSE;
+    u32 c, a, b, pages;
+    u8 tmp[12];
+    u32 n;
+
+    n = put_dec(tmp, 0, g_job_copies); memcpy(copies, tmp, n); copies[n] = '\0';
+    from[0] = to[0] = '\0';
+    if (g_job_from != 0) { n = put_dec(tmp, 0, g_job_from); memcpy(from, tmp, n); from[n] = '\0'; }
+    if (g_job_to != 0) { n = put_dec(tmp, 0, g_job_to); memcpy(to, tmp, n); to[n] = '\0'; }
+    memset(f, 0, sizeof(f));
+    f[0].kind = PLAT_FORM_TEXT; f[0].label = "Copies";    f[0].text = copies; f[0].text_cap = (u32)sizeof(copies);
+    f[1].kind = PLAT_FORM_TEXT; f[1].label = "From page"; f[1].text = from;   f[1].text_cap = (u32)sizeof(from);
+    f[2].kind = PLAT_FORM_TEXT; f[2].label = "To page";   f[2].text = to;     f[2].text_cap = (u32)sizeof(to);
+    if (plat_dialog_form(ctx->window, (const u8 *)"Copies and Pages", 16, f, 3, &cancelled) != WP_OK || cancelled) return;
+    /* Counted as they will print: laid out as paper, then left for the
+       window to lay out its own way again. */
+    contents_all_dirty(ctx->doc);
+    pages = wp_pageview_relayout(ctx->doc, 0);
+    contents_all_dirty(ctx->doc);
+    if (!field_number(copies, &c) || c < 1 || c > 99) {
+        wp_action_tell(ctx, "Copies: 1 to 99");
+        return;
+    }
+    if (!field_number(from, &a) || !field_number(to, &b) || a > pages || b > pages ||
+        (a != 0 && b != 0 && a > b)) {
+        wp_action_tell(ctx, "No such pages");
+        return;
+    }
+    g_job_copies = c;
+    g_job_from = (u16)(a <= 1u ? 0u : a);
+    g_job_to = (u16)(b == pages ? 0u : b);
+}
+
 /* The machine's own printer's settings, where the writer chooses them
    (ctx->printer_choosable): a summary -- Print, the printer, and
    two-sided for the ones that can (PCL, PostScript) -- each change saved
@@ -4170,11 +4344,11 @@ static wp_bool choose_printer(wp_app_ctx *ctx)
     for (;;) {
         /* The list's lines: Print, the printer, then two-sided and the
            booklet where the printer has them. what[i] says which. */
-        enum { L_PRINT, L_PRINTER, L_SIDES, L_BOOKLET };
-        u8 labels[4][40];
-        const u8 *ptrs[4];
-        u8 what[4];
-        u32 lens[4], count = 2, picked = 0, n;
+        enum { L_PRINT, L_PRINTER, L_SIDES, L_BOOKLET, L_JOB };
+        u8 labels[5][40];
+        const u8 *ptrs[5];
+        u8 what[5];
+        u32 lens[5], count = 2, picked = 0, n;
         wp_bool cancelled = WP_TRUE;
         wp_bool can_duplex = (wp_bool)(ctx->printer_driver == WP_PRN_PCL ||
                                        ctx->printer_driver == WP_PRN_POSTSCRIPT);
@@ -4210,11 +4384,21 @@ static wp_bool choose_printer(wp_app_ctx *ctx)
             what[count] = L_BOOKLET;
             count++;
         }
+        n = job_label(labels[count]);
+        ptrs[count] = labels[count];
+        lens[count] = n;
+        what[count] = L_JOB;
+        count++;
         if (plat_dialog_choice(ctx->window, (const u8 *)"Print", 5, ptrs, lens, count, 0,
                                &cancelled, &picked) != WP_OK || cancelled) {
             return WP_FALSE;
         }
         if (picked >= count || what[picked] == L_PRINT) return WP_TRUE;
+        if (what[picked] == L_JOB) {
+            job_form(ctx);
+            if (ctx->repaint != NULL) ctx->repaint(ctx);
+            continue;
+        }
         if (what[picked] == L_BOOKLET) {
             const u8 *bptrs[4];
             u32 blens[4], i, c = 0;
@@ -4290,15 +4474,30 @@ static void tell_printed(wp_app_ctx *ctx, u32 pages)
 
 /* The machine's own printer: its page printing (GDOS) when that is the
    printer chosen, else format_prn's printout in the printer's language. */
+static wp_status print_here_job(wp_app_ctx *ctx);
+
 static wp_status print_here(wp_app_ctx *ctx)
+{
+    wp_status st;
+
+    g_job_copies = 1;
+    g_job_from = g_job_to = 0;
+    if (ctx->printer_choosable && !choose_printer(ctx)) return WP_OK;
+    if (ctx->repaint != NULL) ctx->repaint(ctx);   /* the dialogs gone before the job starts */
+    wp_pageprint_range(g_job_from, g_job_to);
+    st = print_here_job(ctx);
+    wp_pageprint_range(0, 0);
+    g_job_copies = 1;
+    g_job_from = g_job_to = 0;
+    return st;
+}
+
+static wp_status print_here_job(wp_app_ctx *ctx)
 {
     wp_prn_options opt;
     plat_file *prn;
     u32 pages = 0;
     wp_status st;
-
-    if (ctx->printer_choosable && !choose_printer(ctx)) return WP_OK;
-    if (ctx->repaint != NULL) ctx->repaint(ctx);   /* the dialogs gone before the job starts */
 
     if (ctx->printer_driver == WP_PRINTER_PAGES && ctx->print_pages != NULL) {
         u32 copy, total = 0;
@@ -4322,6 +4521,8 @@ static wp_status print_here(wp_app_ctx *ctx)
     opt.crlf = WP_TRUE;
     opt.driver = ctx->printer_driver;
     opt.sides = ctx->printer_sides;
+    opt.from_page = g_job_from;
+    opt.to_page = g_job_to;
     {
         /* Every copy one job, one after another down the same port:
            PostScript's prolog once and its trailer once (psdev.h, which

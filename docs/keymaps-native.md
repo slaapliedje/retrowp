@@ -54,7 +54,10 @@ From the manual:
   Close, Shift^P Page Setup, ^P Print (2-1 to 2-8). Quit has no key.
 - **Edit:** the Undo key, ^X Cut, ^C Copy, ^V Paste, ^A Select All (3-4 to
   3-8). ^C also cancels printing, Find and Replace in progress.
-- **Search:** ^F Find, ^R Replace, ^J Spelling, Shift^J Thesaurus (3-9 to 3-28).
+- **Search:** ^F Find, ^R Replace, ^G Go to page, ^J Spelling, Shift^J Thesaurus
+  (3-9 to 3-28). RetroWP: Go to page is Edit > Go to Page... on every keymap,
+  and Insert Image and Dictate, ^G and ^D elsewhere, are Shift^G and Shift^V
+  here. ^D, Draw Pattern, has no counterpart and is left unbound.
 - **Style:** ^H Fonts, ^L Normal, ^B Bold, ^I Italic, ^U Underline, ^E
   Outline (3-12, 3-13). Superscript and subscript have no keys. RetroWP: ^E
   is Format > Outline (M30 T30.3), in the Format menu on every keymap.

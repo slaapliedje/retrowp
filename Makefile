@@ -1171,13 +1171,14 @@ GEM4XE_INCLUDES = -I engine/include -I $(RETROPLAT)/include \
 # input (romaji, the kana-to-Kanji dictionary and its converter, M27) an
 # eleventh by 5.9 KB on 2026-12-02, and M28-M36 (Motif's shared parts,
 # Atari Works parity, translation) a twelfth by some 50 KB, found
-# 2026-12-23 when the gate was next run.  A bank holds
+# 2026-12-23 when the gate was next run, and Go to Page a thirteenth by
+# 2 KB the same day (the twelfth had been left all but full).  A bank holds
 # just under 64 KB.  app-layout-n is
 # gemapp.scm's own mechanism for that, and gem4xe's loader has been
 # exercised on a spilled link (its test-m6).  STACK is raised from the
 # kit's 256: the shell's own frames are small, but the engine's call
 # chains are not the kit's example programs'.
-GEM4XE_CBANKS ?= 12
+GEM4XE_CBANKS ?= 13
 GEM4XE_FBANKS ?= 1
 # Raised from the kit's 2048/256: WP_AES_NEAR puts the menu tree and its
 # strings in bank $00 (they are handed to the AES, which reads only that
@@ -1584,7 +1585,10 @@ QL_BIN    = $(BIN)/ql
 QL_DIRS   = engine/src $(RETROPLAT)/src platform/common offload/transport \
             services/spell services/grammar platform/text platform/ql \
             $(RETROPLAT)/backends/textcell $(RETROPLAT)/backends/ql
-QL_SRC    = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+# Less pagecanvas.c, as DOS: the text shells have no page view, and a 640K
+# QL had no room for it (2026-12-23); app_ctx.c skips its one call under
+# WP_NO_PAGE_CANVAS.
+QL_SRC    = $(ENGINE_SRC) $(filter-out platform/common/pagecanvas.c,$(wildcard platform/common/*.c)) $(wildcard offload/transport/*.c) \
             $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(wildcard platform/ql/*.c) \
             $(wildcard $(RETROPLAT)/backends/textcell/*.c) $(wildcard $(RETROPLAT)/backends/ql/*.c)
 QL_INC    = $(addprefix -I,$(abspath engine/include $(RETROPLAT)/include $(RETROPLAT)/backends/textcell \
@@ -1593,7 +1597,12 @@ QL_INC    = $(addprefix -I,$(abspath engine/include $(RETROPLAT)/include $(RETRO
 QL_OBJ    = $(addprefix $(QL_BUILD)/,$(addsuffix .o,$(basename $(notdir $(QL_SRC)))))
 
 .PHONY: ql ql-ci
-ql: $(QL_BIN)/retrowp
+ql: $(QL_BIN)/retrowp $(QL_BIN)/retrowp_hlp
+# The manual, read from the data directory when Help opens
+# (TEXT_SYS_HELP_FILE), as DOS's RETROWP.HLP.
+$(QL_BIN)/retrowp_hlp: docs/help/retrowp.help
+	@mkdir -p $(QL_BIN)
+	cp $< $@
 $(QL_BIN)/retrowp: $(QL_OBJ)
 	@mkdir -p $(QL_BIN)
 	cd $(QL_BUILD) && $(QL_PATH) qcc -o $(abspath $@) $(notdir $(QL_OBJ))
@@ -1603,7 +1612,7 @@ define ql_rule
 $$(QL_BUILD)/%.o: $(1)/%.c
 	@mkdir -p $$(QL_BUILD)
 	@rm -f $$@
-	cd $$(QL_BUILD) && $$(QL_PATH) qcc -O $$(QL_INC) -c $$(abspath $$<) -o $$(notdir $$@)
+	cd $$(QL_BUILD) && $$(QL_PATH) qcc -O -DWP_NO_PAGE_CANVAS $$(QL_INC) -c $$(abspath $$<) -o $$(notdir $$@)
 	@test -s $$@ || { echo "ql: qcc wrote no $$@"; exit 1; }
 endef
 $(foreach d,$(QL_DIRS),$(eval $(call ql_rule,$(d))))

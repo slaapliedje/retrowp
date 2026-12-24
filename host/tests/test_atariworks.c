@@ -104,8 +104,10 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'i', CTRL, WP_MSACTION_FORMAT_ITALIC },
         { 'u', CTRL, WP_MSACTION_FORMAT_UNDERLINE },
         { 'q', CTRL, WP_MSACTION_QUIT },          /* GEM convention */
-        { 'g', CTRL, WP_MSACTION_INSERT_IMAGE },  /* RetroWP's own */
-        { 'd', CTRL, WP_MSACTION_DICTATE },
+        { 'g', CTRL, WP_MSACTION_GOTO_PAGE },     /* Search > Go to page, 3-9 */
+        { 'd', CTRL, WP_MSACTION_BEEP },          /* Draw Pattern: no counterpart */
+        { 'G', SCTRL, WP_MSACTION_INSERT_IMAGE }, /* RetroWP's own, on free keys */
+        { 'V', SCTRL, WP_MSACTION_DICTATE },
         { 'e', CTRL, WP_MSACTION_FORMAT_OUTLINE }, /* M30 T30.3 */
         { 'k', CTRL, WP_MSACTION_BEEP },          /* Copy Format: not built */
         { 'D', SCTRL, WP_MSACTION_BEEP },         /* the date: no clock yet */

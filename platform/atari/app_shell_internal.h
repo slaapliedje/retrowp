@@ -274,7 +274,9 @@
 #define WP_MENU_OBJ_EDIT_ARRANGE            75
 /* Tools > Translate... (M32 T32.2), appended last in the Tools chain. */
 #define WP_MENU_OBJ_TOOLS_TRANSLATE         76
-#define WP_MENU_OBJ_COUNT        77
+/* Edit > Go to Page... (gap analysis step 3), appended last in the Edit chain. */
+#define WP_MENU_OBJ_EDIT_GOTOPAGE           77
+#define WP_MENU_OBJ_COUNT        78
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

@@ -409,7 +409,8 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_DICTATE,          WP_ACT_TOOLS_DICTATE },
     { WP_MSACTION_UNDO,             WP_ACT_EDIT_UNDO },
     { WP_MSACTION_PAGE_BREAK,       WP_ACT_PARA_PAGE_BREAK },
-    { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN }
+    { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN },
+    { WP_MSACTION_GOTO_PAGE,        WP_ACT_EDIT_GOTO_PAGE }
 };
 
 static const wp_ml_layout *mw_layout_of(wp_keymap_id id)

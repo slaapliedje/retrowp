@@ -22,6 +22,7 @@
 /* The manual is read from this file when Help opens, not carried in the
    program: 30 KB of a 640 KB machine (M30, 2026-12-13; dos-platform.md). */
 #define TEXT_SYS_HELP_FILE        "C:\\RETROWP.HLP"
+#define TEXT_SYS_HELP_MISSING     "Help is in RETROWP.HLP, which isn't beside RETROWP.EXE."
 #define TEXT_SYS_MAX_COLS         80
 /* The CI marker carries the free memory (text_sys_heap, sys_dos.c), the
    number M31 watches. */

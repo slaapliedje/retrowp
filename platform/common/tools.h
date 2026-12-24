@@ -40,10 +40,21 @@ wp_status wp_tools_chat(struct wp_app_ctx *ctx, wp_tools_show_fn show);
    the gateway when connected, else from the local grammar-lite check. */
 wp_status wp_tools_grammar_check(struct wp_app_ctx *ctx, wp_tools_show_fn show);
 
-/* The first word the dictionary at dict_path does not know, with up to
-   three suggestions. The dictionary stays open until wp_tools_shutdown;
-   a missing file is reported, once per attempt. */
+/* Check Spelling (Atari Works' ^J): every word the dictionary at
+   dict_path does not know, from the caret's paragraph on, then from the
+   top if asked, each selected in turn with up to three suggestions to
+   change it to, a change typed, Skip, Skip every time (this run), Add to
+   my words (WPUSER.DIC beside the dictionary), or Cancel; then a count.
+   The dictionary stays open until wp_tools_shutdown; a missing file is
+   reported, once per attempt. Where the shell has no choice dialog the
+   first unknown word is shown with `show`. */
 wp_status wp_tools_spell_check(struct wp_app_ctx *ctx, const char *dict_path, wp_tools_show_fn show);
+
+/* The same pass with a dictionary the shell opened itself (the ST keeps
+   its own); dict_path names its file, whose folder holds WPUSER.DIC. */
+struct spell_dict;
+wp_status wp_tools_spell_with(struct wp_app_ctx *ctx, struct spell_dict *dict, const char *dict_path,
+                              wp_tools_show_fn show);
 
 /* Closes the dictionary, if one was opened. Safe without one. */
 void wp_tools_shutdown(void);

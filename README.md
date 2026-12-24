@@ -329,12 +329,14 @@ size of the character sheet, so a Gold Card or a Trump Card 768K.
 Start it with `EW`, not `EX`, so SuperBASIC lets it have the keyboard:
 
 ```sh
-make ql                     # -> bin/ql/retrowp
+make ql                     # -> bin/ql/retrowp and retrowp_hlp
 make ql-ci                  # in sQLux (2 MB) and MAME's QL (640K)
 ```
 
 In QDOS: `EW win1_retrowp;"win1_sheet_rtf"`. Its own files (settings,
-the CI marker) go in the data directory, `DATA_USE`.
+the CI marker) go in the data directory, `DATA_USE`, and so does the
+manual, `retrowp_hlp`, which Help reads when it opens (as DOS reads
+RETROWP.HLP): copy it there with the program.
 
 ### Offload gateway
 

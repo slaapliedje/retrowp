@@ -44,6 +44,14 @@ typedef struct {
     wp_ps_wide wide;         /* PostScript: Japanese glyphs written */
     i32     sent_w, sent_h;  /* the paper size last sent to the printer */
     u32     page_no;         /* pages begun so far, the document through */
+    u32     printed;         /* of them, pages sent: those in the range */
+    /* A page outside opt's range (wp_prn_options.from_page): nothing is
+       sent, and the printer's state as this code knows it is put back
+       after, as it was before the page. */
+    wp_bool muted;
+    u8      kept_attr;
+    wp_bool kept_greek, kept_cyr;
+    i32     kept_w, kept_h;
     u32     sec_pages;       /* pages begun so far in this section */
     wp_bool bare;            /* this page: a title page, no header or footer */
     u32     pending;         /* blank lines owed to spacing */
@@ -150,7 +158,7 @@ static u8 cyr_over_at(u8 code, u8 index)
 
 static void put(prn_state *s, const u8 *bytes, u32 len)
 {
-    if (s->st != WP_OK || len == 0) return;
+    if (s->st != WP_OK || len == 0 || s->muted) return;
     s->st = s->write(s->user, bytes, len);
 }
 
@@ -896,6 +904,18 @@ static void begin_page(prn_state *s)
 
     if (s->page_no == 0) drv_begin_doc(s);   /* with the first page: no pages, no bytes */
     s->page_no++;
+    s->muted = (wp_bool)(s->opt->driver != WP_PRN_POSTSCRIPT &&
+                         ((s->opt->from_page != 0 && s->page_no < s->opt->from_page) ||
+                          (s->opt->to_page != 0 && s->page_no > s->opt->to_page)));
+    if (s->muted) {
+        s->kept_attr = s->cur_attr;
+        s->kept_greek = s->greek_assigned;
+        s->kept_cyr = s->cyr_assigned;
+        s->kept_w = s->sent_w;
+        s->kept_h = s->sent_h;
+    } else {
+        s->printed++;
+    }
     s->sec_pages++;
     s->bare = (wp_bool)(s->sec->title_page && s->sec_pages == 1);
     s->page_open = WP_TRUE;
@@ -919,6 +939,14 @@ static void end_page(prn_state *s)
         put_margin_line(s, s->sec->footer);
     }
     drv_end_page(s);
+    if (s->muted) {
+        s->cur_attr = s->kept_attr;
+        s->greek_assigned = s->kept_greek;
+        s->cyr_assigned = s->kept_cyr;
+        s->sent_w = s->kept_w;
+        s->sent_h = s->kept_h;
+        s->muted = WP_FALSE;
+    }
     s->page_open = WP_FALSE;
     s->pending = 0;
     s->space_acc = 0;
@@ -1514,7 +1542,7 @@ wp_status format_prn_export(const wp_document *doc, const wp_prn_options *opt_in
     if (s->page_no > 0) drv_end_doc(s);
 
     st = s->st;
-    if (out_pages != NULL && st == WP_OK) *out_pages = s->page_no;
+    if (out_pages != NULL && st == WP_OK) *out_pages = s->printed;
     if (s->cap_text != NULL) mem_free(s->cap_text);
     if (s->cap_attr != NULL) mem_free(s->cap_attr);
     wp_ps_wide_free(&s->wide);

@@ -40,6 +40,9 @@ void test_tableader_fill(void);
 void test_tableader_layout_fragment(void);
 void test_tableader_dot_matrix(void);
 void test_tableader_tab_marks_action(void);
+void test_gotopage_moves_to_the_page_start(void);
+void test_printjob_character_printer_range(void);
+void test_printjob_copies_and_pages_action(void);
 void test_tableader_stop_past_the_line_end(void);
 void test_toc_build_and_undo(void);
 void test_toc_update_in_place(void);
@@ -372,7 +375,9 @@ void test_viewport_click_moves_or_extends_under_every_scheme(void);
 void test_tools_grammar_check_reports_locally_without_a_gateway(void);
 void test_tools_grammar_and_chat_want_a_paragraph_with_text(void);
 void test_tools_gateway_tools_say_when_there_is_no_device(void);
-void test_tools_spell_check_names_the_first_unknown_word(void);
+void test_tools_spell_check_walks_every_unknown_word(void);
+void test_tools_spell_check_changes_a_word(void);
+void test_tools_spell_check_skips_adds_and_wraps(void);
 void test_format_md_headings_become_big_bold_paragraphs(void);
 void test_format_md_emphasis_makes_styled_runs(void);
 void test_format_md_joins_wrapped_lines_and_splits_blocks(void);
@@ -1092,6 +1097,9 @@ static const test_case g_cases[] = {
     { "tableader_layout_fragment", test_tableader_layout_fragment },
     { "tableader_dot_matrix", test_tableader_dot_matrix },
     { "tableader_tab_marks_action", test_tableader_tab_marks_action },
+    { "gotopage_moves_to_the_page_start", test_gotopage_moves_to_the_page_start },
+    { "printjob_character_printer_range", test_printjob_character_printer_range },
+    { "printjob_copies_and_pages_action", test_printjob_copies_and_pages_action },
     { "tableader_stop_past_the_line_end", test_tableader_stop_past_the_line_end },
     { "toc_build_and_undo", test_toc_build_and_undo },
     { "toc_update_in_place", test_toc_update_in_place },
@@ -1409,7 +1417,9 @@ static const test_case g_cases[] = {
     { "tools_grammar_check_reports_locally_without_a_gateway", test_tools_grammar_check_reports_locally_without_a_gateway },
     { "tools_grammar_and_chat_want_a_paragraph_with_text", test_tools_grammar_and_chat_want_a_paragraph_with_text },
     { "tools_gateway_tools_say_when_there_is_no_device", test_tools_gateway_tools_say_when_there_is_no_device },
-    { "tools_spell_check_names_the_first_unknown_word", test_tools_spell_check_names_the_first_unknown_word },
+    { "tools_spell_check_walks_every_unknown_word", test_tools_spell_check_walks_every_unknown_word },
+    { "tools_spell_check_changes_a_word", test_tools_spell_check_changes_a_word },
+    { "tools_spell_check_skips_adds_and_wraps", test_tools_spell_check_skips_adds_and_wraps },
     { "format_md_headings_become_big_bold_paragraphs", test_format_md_headings_become_big_bold_paragraphs },
     { "format_md_emphasis_makes_styled_runs", test_format_md_emphasis_makes_styled_runs },
     { "format_md_joins_wrapped_lines_and_splits_blocks", test_format_md_joins_wrapped_lines_and_splits_blocks },

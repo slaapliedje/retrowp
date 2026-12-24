@@ -84,6 +84,12 @@ wp_bool wp_pageview_screen_face_wider(void);
    document. */
 u32 wp_pageview_cursor_page(wp_document *doc, const wp_pos *cursor, u32 *page_count_out);
 
+/* Where 1-based page `page` starts: the first laid-out line marked on it,
+   or on a later page when nothing lands on it. Counts pages the way
+   wp_pageview_cursor_page does, so Go to page and the status line agree.
+   WP_FALSE when page is 0 or past the last page. */
+wp_bool wp_pageview_page_start(wp_document *doc, u32 page, wp_pos *out);
+
 /* A page break as the screen shows it: a dashed rule across the text
    area, w pixels from x, at y (the top of the line that starts the new
    page; it sits in that line's own top pixel row, so nothing moves).
