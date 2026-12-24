@@ -2110,7 +2110,7 @@ wp_bool amiga_core_bar_moved(wp_bool vertical, LONG first)
 wp_menu_group amiga_menu_group(u32 index)
 {
     static const wp_menu_group groups[AMIGA_MENU_GROUP_COUNT] = {
-        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
     };
     return groups[index < AMIGA_MENU_GROUP_COUNT ? index : 0];
 }
@@ -2122,6 +2122,7 @@ const char *amiga_menu_group_title(wp_menu_group group)
     case WP_MENU_EDIT:   return "Edit";
     case WP_MENU_VIEW:   return "View";
     case WP_MENU_FORMAT: return "Format";
+    case WP_MENU_STYLE:  return "Style";
     case WP_MENU_TOOLS:  return "Tools";
     case WP_MENU_HELP:   return "Help";
     default: return NULL;
@@ -2885,6 +2886,7 @@ wp_bool wp_amiga_menu_selfcheck(void)
     if (amiga_menu_group_title(WP_MENU_EDIT) == (const char *)0) return WP_FALSE;
     if (amiga_menu_group_title(WP_MENU_VIEW) == (const char *)0) return WP_FALSE;
     if (amiga_menu_group_title(WP_MENU_FORMAT) == (const char *)0) return WP_FALSE;
+    if (amiga_menu_group_title(WP_MENU_STYLE) == (const char *)0) return WP_FALSE;
     if (amiga_menu_group_title(WP_MENU_TOOLS) == (const char *)0) return WP_FALSE;
     if (amiga_menu_group_title(WP_MENU_HELP) == (const char *)0) return WP_FALSE;
     if (amiga_menu_group_title(WP_MENU_NONE) != (const char *)0) return WP_FALSE;

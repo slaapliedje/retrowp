@@ -918,9 +918,9 @@ static void invoke_action(const wp_action *act)
 /* ---- The menu bar -------------------------------------------------------- */
 static wp_menubar g_menubar;
 static const u8 k_groups[] = {
-    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
 };
-static const char *const k_titles[] = { "File", "Edit", "View", "Format", "Tools", "Help" };
+static const char *const k_titles[] = { "File", "Edit", "View", "Format", "Style", "Tools", "Help" };
 
 /* Quit is Exit, as in a Motif program's File menu. */
 static const char *menu_label(wp_action_id id)

@@ -903,6 +903,7 @@ static const char *group_title(wp_menu_group group)
     case WP_MENU_EDIT:   return "Edit";
     case WP_MENU_VIEW:   return "View";
     case WP_MENU_FORMAT: return "Format";
+    case WP_MENU_STYLE:  return "Style";
     case WP_MENU_TOOLS:  return "Tools";
     case WP_MENU_HELP:   return "Help";
     default: return NULL;
@@ -912,7 +913,7 @@ static const char *group_title(wp_menu_group group)
 static void build_action_menus(void)
 {
     static const wp_menu_group groups[] = {
-        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
     };
     u32 gi, ai;
 
@@ -2787,7 +2788,7 @@ wp_bool wp_mac_config_selfcheck(void)
 wp_bool wp_mac_menu_selfcheck(void)
 {
     static const wp_menu_group groups[] = {
-        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+        WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
     };
     const u32 group_count = (u32)(sizeof(groups) / sizeof(groups[0]));
     unsigned char pbuf[256];

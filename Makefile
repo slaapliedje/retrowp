@@ -1195,7 +1195,10 @@ GEM4XE_FBANKS ?= 1
 # failing.  BSS was 8192 until 2026-12-23, when the stack no longer fitted
 # beside the near data (the menu's strings, which the AES reads in bank
 # $00, had grown); 256 + 8704 + 3072 = 12032, inside GEM.COM's 14,336.
-GEM4XE_BSS    ?= 8704
+# 9216 since the Style menu (gap analysis step 4: a title, a box and
+# three items, with their strings, 73 bytes past 8704's room):
+# 256 + 9216 + 3072 = 12544.
+GEM4XE_BSS    ?= 9216
 GEM4XE_BITS   ?= 3072
 GEM4XE_STACK  ?= 4096
 

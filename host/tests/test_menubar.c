@@ -6,9 +6,9 @@
 #include "menubar.h"
 
 static const u8 k_groups[] = {
-    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
 };
-static const char *const k_titles[] = { "File", "Edit", "View", "Format", "Tools", "Help" };
+static const char *const k_titles[] = { "File", "Edit", "View", "Format", "Style", "Tools", "Help" };
 
 static const char *dos_label(wp_action_id id)
 {
@@ -24,7 +24,7 @@ static const char *dos_hint(wp_action_id id)
 
 static void build(wp_menubar *mb)
 {
-    wp_menubar_build(mb, k_groups, k_titles, 6u, dos_label);
+    wp_menubar_build(mb, k_groups, k_titles, 7u, dos_label);
 }
 
 static wp_key_event special(wp_special_key k)
@@ -56,15 +56,16 @@ void test_menubar_has_every_menu_action_once(void)
     const wp_menubar_item *last;
 
     build(&mb);
-    ASSERT_EQ_U32(mb.title_count, 6u);
+    ASSERT_EQ_U32(mb.title_count, 7u);
     ASSERT_TRUE(wp_menubar_selfcheck(&mb, dos_hint, 80u, 25u));
     /* Letters: the first free one, so Format takes its o. */
     ASSERT_TRUE(title_letter(&mb, 0) == 'F');
     ASSERT_TRUE(title_letter(&mb, 1) == 'E');
     ASSERT_TRUE(title_letter(&mb, 2) == 'V');
     ASSERT_TRUE(title_letter(&mb, 3) == 'o');
-    ASSERT_TRUE(title_letter(&mb, 4) == 'T');
-    ASSERT_TRUE(title_letter(&mb, 5) == 'H');
+    ASSERT_TRUE(title_letter(&mb, 4) == 'S');
+    ASSERT_TRUE(title_letter(&mb, 5) == 'T');
+    ASSERT_TRUE(title_letter(&mb, 6) == 'H');
     /* Exit last in File, under a rule, by the shell's own name. */
     file = &mb.titles[0];
     last = &mb.items[file->first + file->count - 1u];
@@ -85,7 +86,7 @@ void test_menubar_keys_walk_and_choose(void)
     wp_menubar_toggle(&mb);                       /* Alt let go, or F10 */
     ASSERT_EQ_U32(mb.mode, (u32)WP_MENUBAR_BAR);
     ASSERT_EQ_U32(wp_menubar_feed(&mb, special(WP_KEY_LEFT)).result, (u32)WP_MENUBAR_REDRAW);
-    ASSERT_EQ_U32(mb.title, 5u);                  /* wraps to Help */
+    ASSERT_EQ_U32(mb.title, 6u);                  /* wraps to Help */
     (void)wp_menubar_feed(&mb, special(WP_KEY_RIGHT));
     (void)wp_menubar_feed(&mb, special(WP_KEY_RIGHT));
     ASSERT_EQ_U32(mb.title, 1u);                  /* Edit */

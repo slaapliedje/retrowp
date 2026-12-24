@@ -59,8 +59,10 @@ From the manual:
   and Insert Image and Dictate, ^G and ^D elsewhere, are Shift^G and Shift^V
   here. ^D, Draw Pattern, has no counterpart and is left unbound.
 - **Style:** ^H Fonts, ^L Normal, ^B Bold, ^I Italic, ^U Underline, ^E
-  Outline (3-12, 3-13). Superscript and subscript have no keys. RetroWP: ^E
-  is Format > Outline (M30 T30.3), in the Format menu on every keymap.
+  Outline (3-12, 3-13). Superscript and subscript have no keys. RetroWP has
+  Atari Works' Style menu on every machine (gap analysis step 4): Plain Text
+  (^L here), Bold, Italic, Underline, Outline (^E, M30 T30.3), Superscript,
+  Subscript, then Size, Font and Type Macros.
 - **Format:** ^K Copy Format (3-24). Alignment and line spacing have no keys.
 - **Keyboard only:** ^T swap the two characters before the cursor, ^M merge the
   selected paragraphs, Shift^C capitalise, Shift^U upper case, Shift^L lower case,

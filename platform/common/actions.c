@@ -345,6 +345,64 @@ static wp_status act_format_outline(wp_app_ctx *ctx)
     return WP_OK;
 }
 
+#define LETTER_STYLES ((u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE | \
+                             WP_STYLE_STRIKE | WP_STYLE_SUPER | WP_STYLE_SUB | WP_STYLE_OUTLINE))
+
+/* Style > Plain Text: every letter style off, over the selection as one
+   undoable step, or for what is typed next. Face and size stay. */
+static wp_status act_style_plain(wp_app_ctx *ctx)
+{
+    wp_selection sel;
+    wp_style_delta delta;
+
+    if (ctx->doc != NULL && ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
+        memset(&delta, 0, sizeof(delta));
+        delta.flags_clear = LETTER_STYLES;
+        wp_edit_style_range(ctx->doc, ctx->journal, sel.anchor, sel.caret, &delta);
+        return WP_OK;
+    }
+    ctx->style_flags = (u16)(ctx->style_flags & ~LETTER_STYLES);
+    wp_action_arm_input_style(ctx);
+    return WP_OK;
+}
+
+/* Superscript and Subscript: one on turns the other off, as a letter
+   cannot be both. On a selection already all `flag`, it goes off. */
+static wp_status style_raise(wp_app_ctx *ctx, u16 flag, u16 other)
+{
+    wp_selection sel;
+    wp_style_delta delta;
+
+    if (ctx->doc != NULL && ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
+        memset(&delta, 0, sizeof(delta));
+        if (wp_document_range_has_flags(ctx->doc, sel.anchor, sel.caret, flag)) {
+            delta.flags_clear = flag;
+        } else {
+            delta.flags_set = flag;
+            delta.flags_clear = other;
+        }
+        wp_edit_style_range(ctx->doc, ctx->journal, sel.anchor, sel.caret, &delta);
+        return WP_OK;
+    }
+    if (ctx->style_flags & flag) {
+        ctx->style_flags = (u16)(ctx->style_flags & ~flag);
+    } else {
+        ctx->style_flags = (u16)((ctx->style_flags | flag) & ~other);
+    }
+    wp_action_arm_input_style(ctx);
+    return WP_OK;
+}
+
+static wp_status act_style_super(wp_app_ctx *ctx)
+{
+    return style_raise(ctx, WP_STYLE_SUPER, WP_STYLE_SUB);
+}
+
+static wp_status act_style_sub(wp_app_ctx *ctx)
+{
+    return style_raise(ctx, WP_STYLE_SUB, WP_STYLE_SUPER);
+}
+
 /* A size or a face over the selection, as one undoable step; WP_FALSE
    when nothing is selected. */
 static wp_bool restyle_selection(wp_app_ctx *ctx, i32 size_twips, wp_bool set_font, wp_font font)
@@ -3579,10 +3637,10 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_EDIT_COPY,         WP_MENU_EDIT,   "Copy",           "Ctrl+C", 0x03, act_edit_copy, NULL },
     { WP_ACT_EDIT_PASTE,        WP_MENU_EDIT,   "Paste",          "Ctrl+V", 0x16, act_edit_paste, NULL },
     { WP_ACT_EDIT_UNDO,       WP_MENU_EDIT,   "Undo",           0,        0,    act_edit_undo, NULL },
-    { WP_ACT_FORMAT_BOLD,       WP_MENU_FORMAT, "Bold",           "Ctrl+B", 0x02, act_format_bold, NULL },
-    { WP_ACT_FORMAT_ITALIC,     WP_MENU_FORMAT, "Italic",         "Ctrl+I", 0x09, act_format_italic, NULL },
-    { WP_ACT_FORMAT_UNDERLINE,  WP_MENU_FORMAT, "Underline",      "Ctrl+U", 0x15, act_format_underline, NULL },
-    { WP_ACT_FORMAT_SIZE,       WP_MENU_FORMAT, "Size...",        0,        0x1D, act_format_size, NULL },
+    { WP_ACT_FORMAT_BOLD,       WP_MENU_STYLE,  "Bold",           "Ctrl+B", 0x02, act_format_bold, NULL },
+    { WP_ACT_FORMAT_ITALIC,     WP_MENU_STYLE,  "Italic",         "Ctrl+I", 0x09, act_format_italic, NULL },
+    { WP_ACT_FORMAT_UNDERLINE,  WP_MENU_STYLE,  "Underline",      "Ctrl+U", 0x15, act_format_underline, NULL },
+    { WP_ACT_FORMAT_SIZE,       WP_MENU_STYLE,  "Size...",        0,        0x1D, act_format_size, NULL },
     { WP_ACT_FORMAT_ALIGN,      WP_MENU_FORMAT, "Alignment...",   0,        0x0C, act_format_align, NULL },
     { WP_ACT_TOOLS_SPELLCHECK,  WP_MENU_TOOLS,  "Spell Check",    0,        0,    NULL, NULL },
     { WP_ACT_TOOLS_THESAURUS,   WP_MENU_TOOLS,  "Thesaurus",      0,        0,    NULL, NULL },
@@ -3635,7 +3693,7 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_PARA_PAGE_BREAK,   WP_MENU_NONE,   "Page Break",     0,        0,    act_para_page_break, NULL },
     { WP_ACT_PAGE_HEADER,       WP_MENU_FORMAT, "Header...",      0,        0,    act_page_header, NULL },
     { WP_ACT_PAGE_FOOTER,       WP_MENU_FORMAT, "Footer...",      0,        0,    act_page_footer, NULL },
-    { WP_ACT_FORMAT_FONT,       WP_MENU_FORMAT, "Font...",        0,        0,    act_format_font, NULL },
+    { WP_ACT_FORMAT_FONT,       WP_MENU_STYLE,  "Font...",        0,        0,    act_format_font, NULL },
     { WP_ACT_PAGE_SETUP,        WP_MENU_FILE,   "Page Setup...",  0,        0,    act_page_setup, NULL },
     { WP_ACT_SECTION_BREAK,     WP_MENU_FORMAT, "Section Break",  0,        0,    act_section_break, NULL },
     { WP_ACT_FILE_PRINT,        WP_MENU_FILE,   "Print...",       "Ctrl+P", 0x10, wp_action_file_print, NULL },
@@ -3657,9 +3715,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FILE_OPEN_FROM_PI,  WP_MENU_FILE,   "Open from Pi...", 0,      0,    NULL, NULL },
     { WP_ACT_TOOLS_KEYBOARD,     WP_MENU_TOOLS,  "Keyboard...",     0,      0,    act_tools_keyboard, NULL },
     { WP_ACT_TOOLS_KBD_SWITCH,   WP_MENU_NONE,   "Switch Keyboard", 0,      0,    act_tools_kbd_switch, NULL },
-    { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_FORMAT, "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
+    { WP_ACT_FORMAT_TYPEMACROS, WP_MENU_STYLE,  "Type Macros...", 0,       0,    wp_type_macros_dialog, NULL },
     { WP_ACT_FORMAT_STYLESHEET, WP_MENU_FORMAT, "Style Sheet...", 0,       0,    wp_style_sheet_dialog, NULL },
-    { WP_ACT_FORMAT_OUTLINE,    WP_MENU_FORMAT, "Outline",        0,       0,    act_format_outline, NULL },
+    { WP_ACT_FORMAT_OUTLINE,    WP_MENU_STYLE,  "Outline",        0,       0,    act_format_outline, NULL },
     { WP_ACT_FORMAT_TITLEPAGE,  WP_MENU_FORMAT, "Title Page",     0,       0,    act_format_title_page, NULL },
     { WP_ACT_FORMAT_TABMARKS,   WP_MENU_FORMAT, "Tab Marks...",   0,       0,    act_format_tab_marks, NULL },
     { WP_ACT_TOOLS_CONTENTS,    WP_MENU_TOOLS,  "Contents",       0,       0,    act_tools_contents, NULL },
@@ -3670,7 +3728,10 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_EDIT_ARRANGE,    WP_MENU_EDIT,   "Arrange...",     0,       0,    act_edit_arrange, NULL },
     /* M32 T32.2: on the Pi, a paragraph at a time (translate_ui.c). */
     { WP_ACT_TOOLS_TRANSLATE, WP_MENU_TOOLS,  "Translate...",   0,       0,    wp_action_translate, NULL },
-    { WP_ACT_EDIT_GOTO_PAGE,  WP_MENU_EDIT,   "Go to Page...",  0,       0,    act_edit_goto_page, NULL }
+    { WP_ACT_EDIT_GOTO_PAGE,  WP_MENU_EDIT,   "Go to Page...",  0,       0,    act_edit_goto_page, NULL },
+    { WP_ACT_STYLE_PLAIN,     WP_MENU_STYLE,  "Plain Text",     0,       0,    act_style_plain, NULL },
+    { WP_ACT_STYLE_SUPER,     WP_MENU_STYLE,  "Superscript",    0,       0,    act_style_super, NULL },
+    { WP_ACT_STYLE_SUB,       WP_MENU_STYLE,  "Subscript",      0,       0,    act_style_sub, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -3708,9 +3769,17 @@ const wp_action *wp_action_menu_order(u32 i)
         u32 a, n = 0;
         for (a = 0; a < (u32)WP_ACT_COUNT; a++) {
             if (a == (u32)WP_ACT_FILE_SAVE_TO_PI || a == (u32)WP_ACT_FILE_OPEN_FROM_PI ||
-                a == (u32)WP_ACT_FORMAT_OUTLINE) continue;
+                a == (u32)WP_ACT_FORMAT_OUTLINE || a == (u32)WP_ACT_STYLE_PLAIN ||
+                a == (u32)WP_ACT_STYLE_SUPER || a == (u32)WP_ACT_STYLE_SUB) continue;
+            /* The Style menu reads as Atari Works' does: Plain Text, the
+               letter styles, then Font, Size and Type Macros. */
+            if (a == (u32)WP_ACT_FORMAT_BOLD) order[n++] = (u8)WP_ACT_STYLE_PLAIN;
             order[n++] = (u8)a;
-            if (a == (u32)WP_ACT_FORMAT_UNDERLINE) order[n++] = (u8)WP_ACT_FORMAT_OUTLINE;
+            if (a == (u32)WP_ACT_FORMAT_UNDERLINE) {
+                order[n++] = (u8)WP_ACT_FORMAT_OUTLINE;
+                order[n++] = (u8)WP_ACT_STYLE_SUPER;
+                order[n++] = (u8)WP_ACT_STYLE_SUB;
+            }
             if (a == (u32)WP_ACT_FILE_OPEN) order[n++] = (u8)WP_ACT_FILE_OPEN_FROM_PI;
             if (a == (u32)WP_ACT_FILE_SAVE_AS) order[n++] = (u8)WP_ACT_FILE_SAVE_TO_PI;
         }

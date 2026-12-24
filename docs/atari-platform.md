@@ -57,6 +57,22 @@ non-resource objects. C89 has no designated initializers, so the union in
 the static `OBJECT[]` literal is left `{0}` and `.free_string` is patched at
 runtime (`wp_menu_tree_init()`) before `menu_bar()` is called.
 
+### The Style menu (gap analysis step 4)
+
+The eighth title, Style, sits between Format and Help, as Atari Works has
+it. Its title was inserted at index 9, so the titles stay contiguous, and
+every object from Help's title on moved up one (the same renumbering View
+needed). Its box and its three new items (Plain Text, Superscript,
+Subscript) are appended. Bold, Italic, Underline, Outline, Size +/- and
+Type Macros moved from Format's box into Style's by link, keeping their
+`WP_MENU_OBJ_FORMAT_*` names. The tree was relinked by a script, and then
+checked in Hatari by opening Format, Style and Help in turn: each opened
+its own box and closed cleanly.
+
+Eight padded titles need 52 columns. Trimmed, they need 44, which is still
+too wide for ST Low's 40. So in ST Low Desk also loses its leading space
+and Format becomes "Fmt" (`wp_menu_titles_fit`), giving exactly 40.
+
 ## Native Features (NF_STDERR / NF_EXIT) gotcha
 
 The CI smoke test (`host/tools/atari_smoke.c`) uses Hatari/ARAnyM's Native

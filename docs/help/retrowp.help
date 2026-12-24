@@ -238,10 +238,13 @@ available choices.
   Ctrl+]   choose a font size
   Ctrl+L   choose left / center / right alignment
 
-The Format menu also lists Bold, Italic, Underline, Outline,
-Size, and Alignment directly. Outline draws hollow letters; a
-DOS or Unix text screen shows them plain, but they print and
-save outlined.
+The Style menu lists Plain Text, Bold, Italic, Underline,
+Outline, Superscript and Subscript, then Size, Font and Type
+Macros, as Atari Works' Style menu does; Alignment is in Format.
+Plain Text turns every letter style off. Superscript and
+Subscript raise or lower the letters and make them smaller; each
+turns the other off. Outline draws hollow letters; a DOS or Unix
+text screen shows them plain, but they print and save outlined.
 
 The ruler bar across the top of the window does the same with
 the mouse. Its buttons, left to right:
@@ -349,8 +352,8 @@ potion and a scroll for a game's character sheet. Choose a kind,
 then a piece; it goes in at the caret like any drawing. They are
 kept in the CLIPART folder beside RetroWP.
 
-Styles give paragraphs a look by name. Style (Format menu; Alt+S
-on DOS) puts the paragraphs you have selected, or the one the
+Styles give paragraphs a look by name. Style... (Format menu)
+puts the paragraphs you have selected, or the one the
 caret is in, in a style: Normal, Title, Heading 1, 2 or 3,
 Quotation, or one of the document's own. Define Style (Format;
 Alt+Y on DOS) keeps the caret paragraph's look -- its alignment,
@@ -362,7 +365,7 @@ the RTF, which Word reads as its own.
 
 Type macros are Atari Works' font, size and style macros: twenty
 named settings, each a font, a size and its emphasis. Type Macros
-(Format menu) lists yours; choose one to give it to the selection,
+(Style menu) lists yours; choose one to give it to the selection,
 or to what you type next. Define... sets one up: pick its key,
 then its name, font (blank keeps the text's own), size and
 emphasis. With Atari Works' keys they are on F1-F10 and

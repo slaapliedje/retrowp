@@ -181,6 +181,11 @@ typedef enum {
     WP_ACT_TOOLS_TRANSLATE,
     /* Gap analysis step 3: Edit > Go to Page... -- Atari Works' ^G. */
     WP_ACT_EDIT_GOTO_PAGE,
+    /* Gap analysis step 4: Style > Plain Text (every letter style off),
+       Superscript and Subscript (each turns the other off). */
+    WP_ACT_STYLE_PLAIN,
+    WP_ACT_STYLE_SUPER,
+    WP_ACT_STYLE_SUB,
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -191,7 +196,10 @@ typedef enum {
     WP_MENU_FORMAT,
     WP_MENU_TOOLS,
     WP_MENU_HELP,
-    WP_MENU_VIEW     /* M19: Page View, Zoom, Grid -- placed after Edit by each shell */
+    WP_MENU_VIEW,    /* M19: Page View, Zoom, Grid -- placed after Edit by each shell */
+    WP_MENU_STYLE    /* gap analysis step 4: Atari Works' Style menu -- the letters
+                        (Plain Text, Bold ... Subscript, Font, Size, Type Macros),
+                        placed after Format by each shell */
 } wp_menu_group;
 
 typedef wp_status (*wp_action_fn)(struct wp_app_ctx *ctx);

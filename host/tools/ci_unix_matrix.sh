@@ -173,19 +173,26 @@ run_suite() {   # $1 target, $2 dir, $3 label
     _gone=0
     while [ "$(date +%s)" -lt "$_end" ]; do
         gap "$1"
+        _prev="$_last"
         _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
         case "$_last" in *"test cases passed"*) break ;; esac
-        # Gone twice running, not once: a ps that fails (no memory to fork
-        # in, mid-suite) also counts 0. On 2026-12-23 two ASV runs of an
-        # unchanged suite that had passed that morning ended early this way,
-        # and with this check the next one ran to 856/856.
-        if [ "$($TOOL run "$1" 60 "ps -e | grep -c wptests" 2>/dev/null | tail -1)" = "0" ]; then
+        # Gone twice running, not once, and only while out.txt has stopped
+        # growing: a ps that fails (no memory to fork in, mid-suite) also
+        # counts 0. On 2026-12-23 two ASV runs of an unchanged suite ended
+        # early this way; on 2026-12-24 two more did even with the
+        # twice-running rule, both at the same test, each reading a PASS
+        # line of a suite that was still running. So ps's listing must now
+        # be written whole before it counts: a ps that could not run says
+        # nothing, not 0.
+        if [ "$_last" = "$_prev" ] &&
+           [ "$($TOOL run "$1" 60 "ps -e > /tmp/wpps 2>/dev/null && test -s /tmp/wpps && grep -c wptests /tmp/wpps; rm -f /tmp/wpps" 2>/dev/null | tail -1)" = "0" ]; then
             _gone=$((_gone + 1))
         else
             _gone=0
         fi
         if [ "$_gone" -ge 2 ]; then
             _last="$($TOOL run "$1" 60 "tail -1 $2/out.txt" 2>/dev/null | tail -1)"
+            echo "$3: wptests not running, and out.txt unchanged, twice"
             break
         fi
     done

@@ -368,26 +368,8 @@ static wp_keymap_outcome feed_key_wp5(wp_app_ctx *ctx, wp_key_event ev)
    wp_action_id it wants to expose (Ctrl-B/I/U/S/O/C/X/V), and its own
    bare printable-key dispatch already claims the entire non-modified
    keyboard for typing. */
-static void set_plain(wp_app_ctx *ctx)
-{
-    const u16 all = (u16)(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE |
-                          WP_STYLE_STRIKE | WP_STYLE_OUTLINE | WP_STYLE_SUPER | WP_STYLE_SUB);
-    wp_selection sel;
-
-    if (ctx->doc != NULL && ctx->journal != NULL && wp_keymap_selection(ctx, &sel)) {
-        wp_style_delta delta;
-
-        memset(&delta, 0, sizeof(delta));
-        delta.flags_clear = all;
-        wp_edit_style_range(ctx->doc, ctx->journal, sel.anchor, sel.caret, &delta);
-        return;
-    }
-    ctx->style_flags = (u16)(ctx->style_flags & ~all);
-    wp_action_arm_input_style(ctx);
-}
-
 /* Which registry action each of the modeless layouts' actions is.
-   Quit, Normal and Beep are not here: they are not registry actions. */
+   Quit and Beep are not here: they are not registry actions. */
 static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_SAVE,             WP_ACT_FILE_SAVE },
     { WP_MSACTION_OPEN,             WP_ACT_FILE_OPEN },
@@ -398,6 +380,8 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_FORMAT_ITALIC,    WP_ACT_FORMAT_ITALIC },
     { WP_MSACTION_FORMAT_UNDERLINE, WP_ACT_FORMAT_UNDERLINE },
     { WP_MSACTION_FORMAT_OUTLINE,   WP_ACT_FORMAT_OUTLINE },
+    /* Atari Works' Normal (^L) is Style > Plain Text. */
+    { WP_MSACTION_PLAIN,            WP_ACT_STYLE_PLAIN },
     { WP_MSACTION_PRINT,            WP_ACT_FILE_PRINT },
     { WP_MSACTION_NEW,              WP_ACT_FILE_NEW },
     { WP_MSACTION_SAVE_AS,          WP_ACT_FILE_SAVE_AS },
@@ -472,13 +456,6 @@ static wp_keymap_outcome feed_key_mw(wp_app_ctx *ctx, wp_key_event ev)
     switch (action) {
     case WP_MSACTION_QUIT:
         outcome.kind = (u8)WP_KEYMAP_RESULT_QUIT;
-        break;
-    case WP_MSACTION_PLAIN:
-        /* Atari Works' Normal: no action of its own in the registry (a
-           menu item on every port for one layout's key would be wrong),
-           so it is done here -- the selection's character styles off, or
-           with none, the styles the next typing gets. */
-        set_plain(ctx);
         break;
     case WP_MSACTION_BEEP:
         outcome.kind = (u8)WP_KEYMAP_RESULT_BEEP;

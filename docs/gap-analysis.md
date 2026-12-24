@@ -336,9 +336,9 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 ### Style
 | Item | RetroWP | Where / what differs |
 |---|---|---|
-| Normal ^L | has | ml_atariworks `l` -> PLAIN |
-| Bold ^B, Italic ^I, Underline ^U, Outline ^E | has | FORMAT_BOLD/ITALIC/UNDERLINE/OUTLINE |
-| Superscript, Subscript | partial | WP_STYLE_SUPER/SUB in the model and RTF. Reachable only through a type macro's "position". No toggle action |
+| Normal ^L | has | Style > Plain Text (WP_ACT_STYLE_PLAIN, step 4); ml_atariworks `l` |
+| Bold ^B, Italic ^I, Underline ^U, Outline ^E | has | FORMAT_BOLD/ITALIC/UNDERLINE/OUTLINE, in the Style menu since step 4 |
+| Superscript, Subscript | has | Style > Superscript and Subscript (WP_ACT_STYLE_SUPER/SUB, step 4); each turns the other off. No keys, as in Atari Works |
 | Fonts... ^H (face, size 1-144 typed) | partial | FORMAT_FONT (^H). FORMAT_SIZE is a fixed list of 8/10/12/14/18/24/36 pt (actions.c ~443). ST: Font and Size dialog on the ruler bar, Size +/- in the menu |
 | Macro... (20 font/size/style macros, F1-F10, Shift+F1-F10) | has | FORMAT_TYPEMACROS, typemacro.c (T30.1) |
 
@@ -356,8 +356,8 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 2. **Find options**: whole word and case are in search.c but the Atari Works keymap never passes them. Small fix. *Done in step 1.*
 3. **Print copies and page range** (and manual feed). Every AW print dialog has them. *Copies and range done in step 3; manual feed not.*
 4. **Go to page ^G**, and ^G is taken by Insert Image. Fixing it also means freeing the key. *Done in step 3.*
-5. **Font size 1-144 typed**, not a 7-entry list.
-6. **Superscript/Subscript** as Style items. The model already has them.
+5. **Font size 1-144 typed**, not a 7-entry list. *Done in step 3 (Size > Other size...).*
+6. **Superscript/Subscript** as Style items. The model already has them. *Done in step 4: a Style menu on every machine.*
 7. **Header/Footer font, size, style and distance**: RetroWP's are plain one-liners.
 8. **Set Page #**: starting page number per document or section.
 9. **User-defined line spacing** (extra points).

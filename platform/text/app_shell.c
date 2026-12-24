@@ -833,9 +833,9 @@ static const char *quit_key_hint(void)
    in a menu is in one here. */
 static wp_menubar g_menubar;
 static const u8 k_dos_menu_groups[] = {
-    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_TOOLS, WP_MENU_HELP
+    WP_MENU_FILE, WP_MENU_EDIT, WP_MENU_VIEW, WP_MENU_FORMAT, WP_MENU_STYLE, WP_MENU_TOOLS, WP_MENU_HELP
 };
-static const char *const k_dos_menu_titles[] = { "File", "Edit", "View", "Format", "Tools", "Help" };
+static const char *const k_dos_menu_titles[] = { "File", "Edit", "View", "Format", "Style", "Tools", "Help" };
 #define DOS_MENU_TITLE_COUNT ((u32)(sizeof(k_dos_menu_groups) / sizeof(k_dos_menu_groups[0])))
 
 #define TX_ATTR_LETTER     0x7F  /* a menu's letter: bright white on grey */
@@ -874,7 +874,6 @@ static const char *tx_menu_hint(wp_action_id id)
     case WP_ACT_TOOLS_INSERTCLIPART:  return "Alt+K";
     case WP_ACT_FILE_MERGE:           return "Alt+M";
     case WP_ACT_TOOLS_INSERTFIELD:    return "Alt+I";
-    case WP_ACT_FORMAT_STYLE:         return "Alt+S";
     case WP_ACT_FORMAT_DEFINESTYLE:   return "Alt+Y";
     case WP_ACT_TOOLS_INSERTFOOTNOTE: return "Alt+N";
     case WP_ACT_FORMAT_COLUMNS:       return "Alt+L";
@@ -1980,18 +1979,17 @@ static wp_bool tx_dispatch_key(void)
        w, <, >, {, }, %), should Alt ever be wired to meta. */
     if (!g_help_active && ascii == 0 && (shift & 0x08) &&
         (scan == 0x13 || scan == 0x25 || scan == 0x32 || scan == 0x17 ||
-         scan == 0x1F || scan == 0x15 || scan == 0x31 || scan == 0x26)) {
+         scan == 0x15 || scan == 0x31 || scan == 0x26)) {
         /* Alt+K, Insert Clipart; Alt+M, Mail Merge; Alt+I, Insert Field;
-           Alt+S, Style; Alt+Y, Define Style; Alt+N, Insert Footnote;
-           Alt+L, Columns -- keys from before the menu bar, kept because
-           they are quicker than a menu and no title's letter is one of
-           them (none is an Emacs meta key either). Table (Alt+T),
-           Envelope (Alt+E) and Settings (Alt+O) gave theirs up to the
-           Tools, Edit and Format menus' letters, and are on those menus. */
+           Alt+Y, Define Style; Alt+N, Insert Footnote; Alt+L, Columns --
+           keys from before the menu bar, kept because they are quicker
+           than a menu and no title's letter is one of them (none is an
+           Emacs meta key either). Table (Alt+T), Envelope (Alt+E),
+           Settings (Alt+O) and Style... (Alt+S) gave theirs up to the
+           Tools, Edit, Format and Style menus' letters, and are on menus. */
         const wp_action *act = wp_action_find(scan == 0x13 ? WP_ACT_FORMAT_BORDERS :
                                               scan == 0x32 ? WP_ACT_FILE_MERGE :
                                               scan == 0x17 ? WP_ACT_TOOLS_INSERTFIELD :
-                                              scan == 0x1F ? WP_ACT_FORMAT_STYLE :
                                               scan == 0x15 ? WP_ACT_FORMAT_DEFINESTYLE :
                                               scan == 0x31 ? WP_ACT_TOOLS_INSERTFOOTNOTE :
                                               scan == 0x26 ? WP_ACT_FORMAT_COLUMNS : WP_ACT_TOOLS_INSERTCLIPART);

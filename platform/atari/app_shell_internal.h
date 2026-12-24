@@ -142,6 +142,13 @@
 #define WP_MENU_OBJ_VIEW_TITLE         6
 #define WP_MENU_OBJ_TOOLS_TITLE        7
 #define WP_MENU_OBJ_FORMAT_TITLE       8
+/* Style (gap analysis step 4), Atari Works' letters menu, between
+   Format and Help: inserted at 9 so the titles stay contiguous, and
+   everything from Help's title on moved up one, as View did before
+   it. Its box and its new items are appended; Bold, Italic,
+   Underline, Outline, Size +/- and Type Macros moved into it from
+   Format by link, keeping their names. */
+#define WP_MENU_OBJ_STYLE_TITLE        9
 /* Help's title. It MUST live here, immediately after Format, and every
    title MUST stay contiguous from WP_MENU_OBJ_DESK_TITLE -- this is not
    tidiness, it is the AES's own addressing scheme. This header already
@@ -160,39 +167,39 @@
    of a cursor traverse, and an A/B against the pre-change binary, to
    catch and attribute. At index 8 the arithmetic gives 8 - 2 - 1 = 5,
    the sixth child of DROPDOWNS, which is Help's box. */
-#define WP_MENU_OBJ_HELP_TITLE         9
-#define WP_MENU_OBJ_DROPDOWNS          10
-#define WP_MENU_OBJ_DESK_BOX           11
-#define WP_MENU_OBJ_DESK_ABOUT         12
-#define WP_MENU_OBJ_DESK_SEP           13
-#define WP_MENU_OBJ_DESK_DUMMY1        14
-#define WP_MENU_OBJ_DESK_DUMMY2        15
-#define WP_MENU_OBJ_DESK_DUMMY3        16
-#define WP_MENU_OBJ_DESK_DUMMY4        17
-#define WP_MENU_OBJ_DESK_DUMMY5        18
-#define WP_MENU_OBJ_DESK_DUMMY6        19
-#define WP_MENU_OBJ_FILE_BOX           20
-#define WP_MENU_OBJ_FILE_OPEN          21
-#define WP_MENU_OBJ_FILE_SAVE          22
-#define WP_MENU_OBJ_FILE_QUIT          23
-#define WP_MENU_OBJ_EDIT_BOX           24
-#define WP_MENU_OBJ_EDIT_CUT           25
-#define WP_MENU_OBJ_EDIT_COPY          26
-#define WP_MENU_OBJ_EDIT_PASTE         27
-#define WP_MENU_OBJ_TOOLS_BOX          28
-#define WP_MENU_OBJ_TOOLS_SPELLCHECK   29
-#define WP_MENU_OBJ_TOOLS_THESAURUS    30
-#define WP_MENU_OBJ_TOOLS_GRAMMARCHECK 31
-#define WP_MENU_OBJ_TOOLS_CHAT         32
-#define WP_MENU_OBJ_FORMAT_BOX         33
-#define WP_MENU_OBJ_FORMAT_BOLD        34
-#define WP_MENU_OBJ_FORMAT_ITALIC      35
-#define WP_MENU_OBJ_FORMAT_UNDERLINE   36
-#define WP_MENU_OBJ_FORMAT_SIZE_UP     37
-#define WP_MENU_OBJ_FORMAT_SIZE_DOWN   38
-#define WP_MENU_OBJ_FORMAT_ALIGN_LEFT    39
-#define WP_MENU_OBJ_FORMAT_ALIGN_CENTER  40
-#define WP_MENU_OBJ_FORMAT_ALIGN_RIGHT   41
+#define WP_MENU_OBJ_HELP_TITLE         10
+#define WP_MENU_OBJ_DROPDOWNS          11
+#define WP_MENU_OBJ_DESK_BOX           12
+#define WP_MENU_OBJ_DESK_ABOUT         13
+#define WP_MENU_OBJ_DESK_SEP           14
+#define WP_MENU_OBJ_DESK_DUMMY1        15
+#define WP_MENU_OBJ_DESK_DUMMY2        16
+#define WP_MENU_OBJ_DESK_DUMMY3        17
+#define WP_MENU_OBJ_DESK_DUMMY4        18
+#define WP_MENU_OBJ_DESK_DUMMY5        19
+#define WP_MENU_OBJ_DESK_DUMMY6        20
+#define WP_MENU_OBJ_FILE_BOX           21
+#define WP_MENU_OBJ_FILE_OPEN          22
+#define WP_MENU_OBJ_FILE_SAVE          23
+#define WP_MENU_OBJ_FILE_QUIT          24
+#define WP_MENU_OBJ_EDIT_BOX           25
+#define WP_MENU_OBJ_EDIT_CUT           26
+#define WP_MENU_OBJ_EDIT_COPY          27
+#define WP_MENU_OBJ_EDIT_PASTE         28
+#define WP_MENU_OBJ_TOOLS_BOX          29
+#define WP_MENU_OBJ_TOOLS_SPELLCHECK   30
+#define WP_MENU_OBJ_TOOLS_THESAURUS    31
+#define WP_MENU_OBJ_TOOLS_GRAMMARCHECK 32
+#define WP_MENU_OBJ_TOOLS_CHAT         33
+#define WP_MENU_OBJ_FORMAT_BOX         34
+#define WP_MENU_OBJ_FORMAT_BOLD        35
+#define WP_MENU_OBJ_FORMAT_ITALIC      36
+#define WP_MENU_OBJ_FORMAT_UNDERLINE   37
+#define WP_MENU_OBJ_FORMAT_SIZE_UP     38
+#define WP_MENU_OBJ_FORMAT_SIZE_DOWN   39
+#define WP_MENU_OBJ_FORMAT_ALIGN_LEFT    40
+#define WP_MENU_OBJ_FORMAT_ALIGN_CENTER  41
+#define WP_MENU_OBJ_FORMAT_ALIGN_RIGHT   42
 /* Help (M8.5's action registry finally reaching this backend's own menu
    bar). APPENDED at the end rather than inserted in on-screen order:
    nothing in the AES cares about array position -- it walks ob_next/
@@ -203,10 +210,10 @@
    one real contiguity rule applies only to the AES-reserved Desk block
    at 10..17, far above anything touched here. So: array order no longer
    matches menu-bar order, deliberately. */
-#define WP_MENU_OBJ_HELP_BOX             42
-#define WP_MENU_OBJ_HELP_CONTENTS        43
-#define WP_MENU_OBJ_HELP_KEYS            44
-#define WP_MENU_OBJ_HELP_FORMAT          45
+#define WP_MENU_OBJ_HELP_BOX             43
+#define WP_MENU_OBJ_HELP_CONTENTS        44
+#define WP_MENU_OBJ_HELP_KEYS            45
+#define WP_MENU_OBJ_HELP_FORMAT          46
 /* File > New (T170). APPENDED for exactly the reason Help's block above
    was: array position is nothing to the AES -- it walks ob_next/ob_head/
    ob_tail indices -- while renumbering the 44 entries above is the
@@ -218,65 +225,69 @@
 
    Only the File dropdown's own sibling chain and item y-positions
    change, and wp_menu_tree_selfcheck walks that chain. */
-#define WP_MENU_OBJ_FILE_NEW             46
-#define WP_MENU_OBJ_EDIT_UNDO            47
+#define WP_MENU_OBJ_FILE_NEW             47
+#define WP_MENU_OBJ_EDIT_UNDO            48
 /* File > Save As. Appended, like New and Undo: array order is nothing
    to the AES. OF_LASTOB moves to this final object. */
-#define WP_MENU_OBJ_FILE_SAVE_AS         48
+#define WP_MENU_OBJ_FILE_SAVE_AS         49
 /* File > Print..., appended the same way; OF_LASTOB moves here. */
-#define WP_MENU_OBJ_FILE_PRINT           49
+#define WP_MENU_OBJ_FILE_PRINT           50
 /* File > Mail Merge... and Tools > Insert Field... (M18), appended the
    same way; OF_LASTOB moves to the last. */
-#define WP_MENU_OBJ_FILE_MERGE           50
-#define WP_MENU_OBJ_TOOLS_INSERTFIELD    51
+#define WP_MENU_OBJ_FILE_MERGE           51
+#define WP_MENU_OBJ_TOOLS_INSERTFIELD    52
 /* Format > Style... and Define Style... (M19), appended the same way. */
-#define WP_MENU_OBJ_FORMAT_STYLE         52
-#define WP_MENU_OBJ_FORMAT_DEFINESTYLE   53
+#define WP_MENU_OBJ_FORMAT_STYLE         53
+#define WP_MENU_OBJ_FORMAT_DEFINESTYLE   54
 /* Tools > Insert Footnote (M19), appended likewise. */
-#define WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE 54
-#define WP_MENU_OBJ_VIEW_BOX             55
-#define WP_MENU_OBJ_VIEW_PAGE            56
-#define WP_MENU_OBJ_VIEW_ZOOM            57
-#define WP_MENU_OBJ_VIEW_GRID            58
+#define WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE 55
+#define WP_MENU_OBJ_VIEW_BOX             56
+#define WP_MENU_OBJ_VIEW_PAGE            57
+#define WP_MENU_OBJ_VIEW_ZOOM            58
+#define WP_MENU_OBJ_VIEW_GRID            59
 /* Format > Columns... (M19), appended last in the Format chain. */
-#define WP_MENU_OBJ_FORMAT_COLUMNS       59
+#define WP_MENU_OBJ_FORMAT_COLUMNS       60
 /* Tools > Envelope... (M19), appended last in the Tools chain. */
-#define WP_MENU_OBJ_TOOLS_ENVELOPE       60
+#define WP_MENU_OBJ_TOOLS_ENVELOPE       61
 /* File > Settings... (M21 T21.4), appended: after Mail Merge in the
    File chain, before Quit. */
-#define WP_MENU_OBJ_FILE_SETTINGS        61
+#define WP_MENU_OBJ_FILE_SETTINGS        62
 /* File > Save to Pi and Open from Pi... (M21 T21.6), appended: after
    Settings in the File chain, before Quit. */
-#define WP_MENU_OBJ_FILE_SAVE_TO_PI      62
-#define WP_MENU_OBJ_FILE_OPEN_FROM_PI    63
-#define WP_MENU_OBJ_TOOLS_KEYBOARD          64
+#define WP_MENU_OBJ_FILE_SAVE_TO_PI      63
+#define WP_MENU_OBJ_FILE_OPEN_FROM_PI    64
+#define WP_MENU_OBJ_TOOLS_KEYBOARD          65
 /* Format > Type Macros... (M30 T30.1), appended last in the Format chain. */
-#define WP_MENU_OBJ_FORMAT_TYPEMACROS       65
-#define WP_MENU_OBJ_FORMAT_STYLESHEET       66
+#define WP_MENU_OBJ_FORMAT_TYPEMACROS       66
+#define WP_MENU_OBJ_FORMAT_STYLESHEET       67
 /* Format > Outline (M30 T30.3), appended to the array, linked in after Underline. */
-#define WP_MENU_OBJ_FORMAT_OUTLINE          67
+#define WP_MENU_OBJ_FORMAT_OUTLINE          68
 /* Format > Title Page (M30 T30.4), appended last in the Format chain. */
-#define WP_MENU_OBJ_FORMAT_TITLEPAGE        68
+#define WP_MENU_OBJ_FORMAT_TITLEPAGE        69
 /* Format > Tab Marks... (M30 T30.5), appended last in the Format chain. */
-#define WP_MENU_OBJ_FORMAT_TABMARKS         69
+#define WP_MENU_OBJ_FORMAT_TABMARKS         70
 /* Tools > Contents (M30 T30.6), appended last in the Tools chain. */
-#define WP_MENU_OBJ_TOOLS_CONTENTS          70
+#define WP_MENU_OBJ_TOOLS_CONTENTS          71
 /* Tools > Index Entry... and Build Index (M30 T30.7), appended last in
    the Tools chain. */
-#define WP_MENU_OBJ_TOOLS_INDEXENTRY        71
-#define WP_MENU_OBJ_TOOLS_BUILDINDEX        72
+#define WP_MENU_OBJ_TOOLS_INDEXENTRY        72
+#define WP_MENU_OBJ_TOOLS_BUILDINDEX        73
 /* Tools > Margin Note... (M30 T30.8), appended last in the Tools chain;
    Edit > Next Note, appended last in the Edit chain (the box to twelve
    columns for it). */
-#define WP_MENU_OBJ_TOOLS_MARGINNOTE        73
-#define WP_MENU_OBJ_EDIT_NEXTNOTE           74
+#define WP_MENU_OBJ_TOOLS_MARGINNOTE        74
+#define WP_MENU_OBJ_EDIT_NEXTNOTE           75
 /* Edit > Arrange... (M30 T30.9), appended last in the Edit chain. */
-#define WP_MENU_OBJ_EDIT_ARRANGE            75
+#define WP_MENU_OBJ_EDIT_ARRANGE            76
 /* Tools > Translate... (M32 T32.2), appended last in the Tools chain. */
-#define WP_MENU_OBJ_TOOLS_TRANSLATE         76
+#define WP_MENU_OBJ_TOOLS_TRANSLATE         77
 /* Edit > Go to Page... (gap analysis step 3), appended last in the Edit chain. */
-#define WP_MENU_OBJ_EDIT_GOTOPAGE           77
-#define WP_MENU_OBJ_COUNT        78
+#define WP_MENU_OBJ_EDIT_GOTOPAGE           78
+#define WP_MENU_OBJ_STYLE_BOX              79
+#define WP_MENU_OBJ_STYLE_PLAIN            80
+#define WP_MENU_OBJ_STYLE_SUPER            81
+#define WP_MENU_OBJ_STYLE_SUB              82
+#define WP_MENU_OBJ_COUNT        83
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

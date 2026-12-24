@@ -124,5 +124,5 @@ void test_outline_menu_follows_underline(void)
     ASSERT_EQ_U32(1, seen);
     ASSERT_EQ_U32(under + 1, outl);
     a = wp_action_find(WP_ACT_FORMAT_OUTLINE);
-    ASSERT_TRUE(a != NULL && a->group == WP_MENU_FORMAT && a->handler != NULL);
+    ASSERT_TRUE(a != NULL && a->group == WP_MENU_STYLE && a->handler != NULL);
 }

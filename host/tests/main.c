@@ -33,6 +33,11 @@ void test_outline_rtf_round_trip(void);
 void test_outline_style_sheet_letter(void);
 void test_outline_control_e_in_atari_works(void);
 void test_outline_menu_follows_underline(void);
+void test_stylemenu_order(void);
+void test_stylemenu_super_and_sub_exclude_each_other(void);
+void test_stylemenu_plain_text_clears_the_letters(void);
+void test_stylemenu_without_a_selection_sets_what_is_typed(void);
+void test_stylemenu_control_l_is_plain_text(void);
 void test_titlepage_rtf_round_trip(void);
 void test_tableader_rtf_round_trip(void);
 void test_tableader_style_sheet(void);
@@ -1090,6 +1095,11 @@ static const test_case g_cases[] = {
     { "outline_style_sheet_letter", test_outline_style_sheet_letter },
     { "outline_control_e_in_atari_works", test_outline_control_e_in_atari_works },
     { "outline_menu_follows_underline", test_outline_menu_follows_underline },
+    { "stylemenu_order", test_stylemenu_order },
+    { "stylemenu_super_and_sub_exclude_each_other", test_stylemenu_super_and_sub_exclude_each_other },
+    { "stylemenu_plain_text_clears_the_letters", test_stylemenu_plain_text_clears_the_letters },
+    { "stylemenu_without_a_selection_sets_what_is_typed", test_stylemenu_without_a_selection_sets_what_is_typed },
+    { "stylemenu_control_l_is_plain_text", test_stylemenu_control_l_is_plain_text },
     { "titlepage_rtf_round_trip", test_titlepage_rtf_round_trip },
     { "tableader_rtf_round_trip", test_tableader_rtf_round_trip },
     { "tableader_style_sheet", test_tableader_style_sheet },

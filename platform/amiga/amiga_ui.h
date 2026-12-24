@@ -71,7 +71,7 @@ ULONG amiga_core_alarm_signal(void);
 /* The menu strip, as every toolkit builds it: the titles in order, and
    each action's Amiga-key letter (NULL for none) -- process-lifetime
    storage, since a toolkit may keep the pointer. */
-#define AMIGA_MENU_GROUP_COUNT 6
+#define AMIGA_MENU_GROUP_COUNT 7
 wp_menu_group amiga_menu_group(u32 index);
 const char *amiga_menu_group_title(wp_menu_group group);
 const char *amiga_menu_shortcut(const wp_action *act);
