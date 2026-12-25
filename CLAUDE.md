@@ -108,6 +108,8 @@ is blind: the work-area band now catches the toolbar and ruler, and the page is 
               `platform/ql` each give (`sys_<machine>.c`,
               `text_machine.h`, `main.c`).
 - `platform/motif/` The Unix window version, `xretrowp` (M28 T28.4).
+- `platform/efl/` The Enlightenment (EFL) version, `eretrowp` (M39,
+              docs/efl-platform.md; `make efl-ci` is its gate, in a container).
 - `platform/<target>/` The application shell for one target: `app_shell*.c` and
               `main.c`, using that target's native headers freely. Owns the UI.
               The BACKEND it calls through `platform.h` is not here — it is

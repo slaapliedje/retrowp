@@ -1,0 +1,7 @@
+# What the EFL gate (host/tools/ci_efl.sh) builds and runs in: EFL and its
+# headers, a window manager, and an X server with nothing behind it.
+FROM docker.io/library/archlinux:latest
+RUN pacman -Syu --noconfirm --needed efl gcc make pkgconf python \
+        xorg-server-xvfb xdotool xorg-xprop imagemagick openbox dbus \
+        ttf-dejavu ttf-liberation fontconfig freetype2 \
+    && pacman -Scc --noconfirm

@@ -4810,6 +4810,20 @@ boundaries and the resident core's size budget.
 
 ---
 
+## M39 — RetroWP on the Enlightenment libraries
+
+A window version for a Linux desktop built on EFL, ResurrectionE first
+(docs/efl-platform.md).
+
+- [x] **T39.1 The backends.** retroplat `backends/ft` (FreeType and
+  fontconfig into a pixel buffer, for any toolkit; `make check-ft` runs it)
+  and `backends/efl` (dialogs, file selector, clipboard; `make check-efl`).
+- [x] **T39.2 The shell and its gate.** `platform/efl`, `make efl`, and
+  `make efl-ci`, which builds and drives it in a container. Seen under E13
+  with two of its themes.
+- [ ] **T39.3 On a real desktop.** Wayland, a scaled screen, printing and
+  the Pi link from it; a desktop file, an icon and a package.
+
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).
 - [ ] Platform-free logic unit-tested on host.

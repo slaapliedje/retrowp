@@ -1692,6 +1692,49 @@ $(MOTIFAPP_BUILD)/mem_host.o: $(RETROPLAT)/backends/host/mem_host.c
 	$(UNIX_CC) $(MOTIFAPP_CFLAGS) -c $< -o $@
 -include $(wildcard $(MOTIFAPP_BUILD)/*.d)
 
+# ---- RetroWP on the Enlightenment libraries (M39) ------------------------
+# platform/efl's shell on retroplat's FreeType backend (drawing and font
+# metrics into a pixel buffer) and EFL backend (dialogs, file selector,
+# clipboard), with the Unix backend's files, timer and transport. For a
+# Linux desktop; needs elementary, freetype2 and fontconfig (pkg-config).
+#   make efl          bin/efl/eretrowp
+#   make efl-ci       build it and drive it, in a container (needs podman)
+#                     (docs/efl-platform.md)
+EFL_PKGS   = elementary freetype2 fontconfig
+EFL_BUILD ?= $(BUILD)/efl
+EFL_DIRS   = engine/src $(RETROPLAT)/src platform/common offload/transport \
+             services/spell services/grammar platform/efl \
+             $(RETROPLAT)/backends/ft $(RETROPLAT)/backends/efl $(RETROPLAT)/backends/unix
+EFL_SRC    = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
+             $(wildcard services/*/*.c) $(wildcard platform/efl/*.c) \
+             $(wildcard $(RETROPLAT)/backends/ft/*.c) $(wildcard $(RETROPLAT)/backends/efl/*.c) \
+             $(RETROPLAT)/backends/unix/file_unix.c $(RETROPLAT)/backends/unix/timer_unix.c \
+             $(RETROPLAT)/backends/unix/transport_unix.c $(RETROPLAT)/backends/host/mem_host.c
+EFL_OBJ    = $(addprefix $(EFL_BUILD)/,$(addsuffix .o,$(basename $(notdir $(EFL_SRC)))))
+EFL_INC    = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/ft \
+             -I$(RETROPLAT)/backends/efl -I$(RETROPLAT)/backends/host -Iplatform/efl \
+             -Iplatform/common -Ioffload/transport -I$(GENERATED) -Iservices/spell -Iservices/grammar
+EFL_CFLAGS = -O2 -g -std=gnu99 -Wall -Wextra -Werror -MMD $(EFL_INC) \
+             $(patsubst -I%,-isystem %,$(shell pkg-config --cflags $(EFL_PKGS) 2>/dev/null))
+.PHONY: efl efl-ci
+efl-ci:
+	host/tools/ci_efl.sh
+efl: $(BIN)/efl/eretrowp
+$(BIN)/efl/eretrowp: $(EFL_OBJ)
+	@mkdir -p $(BIN)/efl
+	$(CC) -o $@ $^ $(shell pkg-config --libs $(EFL_PKGS) 2>/dev/null)
+$(EFL_OBJ): | $(GENERATED)/help_retrowp.h
+define efl_rule
+$$(EFL_BUILD)/%.o: $(1)/%.c
+	@mkdir -p $$(EFL_BUILD)
+	$$(CC) $$(EFL_CFLAGS) -c $$< -o $$@
+endef
+$(foreach d,$(EFL_DIRS),$(eval $(call efl_rule,$(d))))
+$(EFL_BUILD)/mem_host.o: $(RETROPLAT)/backends/host/mem_host.c
+	@mkdir -p $(EFL_BUILD)
+	$(CC) $(EFL_CFLAGS) -c $< -o $@
+-include $(wildcard $(EFL_BUILD)/*.d)
+
 # The program and the tests as one relocatable object each (ld -r): ours,
 # manx's run-time pieces and the gcc helpers they call, with nothing of
 # the system's. The machine's own ld finishes them against its own start-

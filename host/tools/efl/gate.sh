@@ -1,0 +1,74 @@
+#!/bin/bash
+# Run by host/tools/ci_efl.sh, in its container: builds RetroWP for EFL and
+# drives it with the mouse and the keyboard, under openbox on Xvfb.
+set -uo pipefail
+RP=$1 OUT=$2
+make -C "$RP" check-efl || exit 1
+FLAGS=(RETROPLAT="$RP" EFL_BUILD=build/efl)
+BIN=bin/efl/eretrowp
+if [[ -n $EFL_ASAN ]]; then
+    FLAGS=(RETROPLAT="$RP" EFL_BUILD=build/efl-asan BIN=build/efl-asan/bin CC="gcc -fsanitize=address,undefined")
+    BIN=build/efl-asan/bin/efl/eretrowp
+    export ASAN_OPTIONS=detect_leaks=0   # EFL and fontconfig keep theirs
+fi
+make -j"$(nproc)" "${FLAGS[@]}" efl >"$OUT/build.log" 2>&1 || { tail -30 "$OUT/build.log"; echo "EFL: FAILED (build)"; exit 1; }
+
+export DISPLAY=:7 LANG=C.UTF-8 ELM_ACCEL=none ELM_ENGINE=x11 HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/run
+mkdir -p $HOME $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+dbus-daemon --session --nofork --address=$DBUS_SESSION_BUS_ADDRESS >/dev/null 2>&1 &
+Xvfb $DISPLAY -screen 0 1024x768x24 -nolisten tcp >/dev/null 2>&1 &
+sleep 1
+openbox >/dev/null 2>&1 &
+sleep 1
+export RETROWP_HOME=$HOME/rwp; mkdir -p $RETROWP_HOME; touch $RETROWP_HOME/retrowp.ci
+
+bad=0
+check() { if [[ $2 == 0 ]]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
+shot() { import -window root "$OUT/$1.png"; }
+key() { xdotool key --delay 60 "$@"; sleep 0.5; }
+type_() { xdotool type --delay 30 "$1"; sleep 0.5; }
+click() { xdotool mousemove $((X + $1)) $((Y + $2)) click 1; sleep 0.7; }
+doc() { sed -n 2p $RETROWP_HOME/retrowp.alv 2>/dev/null; }
+start() {
+    rm -f $RETROWP_HOME/retrowp.alv
+    "$BIN" "$@" >>"$OUT/app.log" 2>&1 & A=$!
+    for _ in $(seq 60); do [[ -s $RETROWP_HOME/retrowp.alv ]] && break; sleep 0.25; done
+    sleep 1
+    W=$(xdotool search --name '^RetroWP' | tail -1)
+    eval "$(xdotool getwindowgeometry --shell "$W")"
+}
+quits() { for _ in $(seq 20); do kill -0 $A 2>/dev/null || { wait $A; return; }; sleep 0.25; done; kill $A; return 1; }
+
+cp host/tests/fixtures/CHARSHT.RTF $HOME/
+start $HOME/CHARSHT.RTF
+[[ $(doc) == "doc paras=87 pictures=0 drawings=2 rows=16 frames=1" ]]; check "the character sheet opens: $(doc)" $?
+shot 1-sheet
+click 40 12; shot 2-menu                       # File, by mouse
+key Escape
+key alt+v Down Return; shot 3-message          # View, Page View, by keyboard
+key Return; shot 4-pageview
+xdotool windowsize $W 560 500; sleep 1; shot 5-small
+xdotool windowsize $W 740 600; sleep 1
+key ctrl+q; quits; check "Ctrl+Q leaves, with nothing to save" $?
+
+printf 'One\n' >$HOME/a.txt
+start $HOME/a.txt
+key ctrl+End; type_ 'Two & <3>'; key eacute Greek_alpha
+key shift+Home ctrl+c End ctrl+v
+key ctrl+o; shot 6-unsaved                     # "Unsaved changes will be lost."
+key Escape
+click 40 12; key s                             # the menu still answers after a dialog; its S is Save
+# (the line's own letters: Shift+Home takes them all, and paste doubles them)
+grep -q '<3>éα.*<3>éα' $HOME/a.txt; check "typed, copied, pasted, saved from the menu: $(tr '\n' '|' <$HOME/a.txt)" $?
+key ctrl+o; sleep 1.5; shot 7-open
+[[ -n $(xdotool search --name '^Open$') ]]; check "the file selector opens" $?
+key Escape
+type_ x; key ctrl+q; key Escape; kill -0 $A 2>/dev/null; check "Escape at the question stays" $?
+xdotool search --name '^RetroWP' >/dev/null; key ctrl+z ctrl+s ctrl+q; quits; check "and Ctrl+Q leaves once saved" $?
+
+if grep -qE 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; then
+    grep -E -m5 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; bad=1
+fi
+if [[ $bad == 0 ]]; then echo "EFL: PASSED"; else echo "EFL: FAILED (see build/eflgate)"; tail -5 "$OUT/app.log"; fi
+exit $bad

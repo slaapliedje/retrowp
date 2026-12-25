@@ -11,7 +11,8 @@ for the menus, Ctrl and Alt with the arrows to move further (see
 Final Writer Keys). On DOS it starts with WordStar's keys (^S
 ^D ^E ^X move, ^KB/^KK mark a block); on a Unix terminal with
 WordPerfect's (F10 saves, F7 leaves, Alt+F4 marks a block, F3 is
-Help). On the Mac it starts in a
+Help); on a Linux desktop with Word's (^S saves, ^C copies, ^Z
+undoes). On the Mac it starts in a
 vi-style modal editor: most keys are commands, not typed text,
 until you press "i" to start typing. RETROWP.CFG's keymap= line
 chooses any of them, or WordPerfect, Emacs or Word keys.
