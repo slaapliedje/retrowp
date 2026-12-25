@@ -777,6 +777,7 @@ void test_layout_japanese_breaks_between_characters(void);
 void test_layout_japanese_kinsoku(void);
 void test_layout_japanese_with_latin_and_spaces(void);
 void test_layout_japanese_long_paragraph_whole(void);
+void test_layout_long_paragraph_whole(void);
 void test_layout_failed_relayout_stays_dirty(void);
 void test_pageview_short_news_once_per_shortage(void);
 void test_layout_empty_paragraph_gets_one_zero_width_line(void);
@@ -1794,6 +1795,7 @@ static const test_case g_cases[] = {
     { "layout_japanese_kinsoku", test_layout_japanese_kinsoku },
     { "layout_japanese_with_latin_and_spaces", test_layout_japanese_with_latin_and_spaces },
     { "layout_japanese_long_paragraph_whole", test_layout_japanese_long_paragraph_whole },
+    { "layout_long_paragraph_whole", test_layout_long_paragraph_whole },
     { "layout_failed_relayout_stays_dirty", test_layout_failed_relayout_stays_dirty },
     { "pageview_short_news_once_per_shortage", test_pageview_short_news_once_per_shortage },
     { "layout_empty_paragraph_gets_one_zero_width_line", test_layout_empty_paragraph_gets_one_zero_width_line },

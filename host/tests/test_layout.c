@@ -361,3 +361,49 @@ void test_layout_japanese_long_paragraph_whole(void)
     ASSERT_EQ_U32(ja_line(&doc, n - 1)->end_offset, 900 * 3);
     wp_document_free(&doc);
 }
+
+/* A paragraph far past the 512 tokens laid out at a time -- in one run,
+   and in runs that change mid-word -- is laid out to its end, each line
+   just as it is in a paragraph that starts there. */
+void test_layout_long_paragraph_whole(void)
+{
+    static char text[24002];
+    static const u32 lens[4] = { 1530, 1540, 9000, 24000 };
+    wp_document doc;
+    const wp_paragraph_layout *l;
+    u32 k, i, n;
+
+    for (k = 0; k < 8; k++) {
+        u32 len = lens[k % 4];
+        for (i = 0; i < len; i++) text[i] = (char)(i % 6 == 5 ? ' ' : 'x');
+        text[len - 1] = 'x';
+        text[len] = '\n';
+        text[len + 1] = '\0';
+        ASSERT_TRUE(format_txt_import((const u8 *)text, len + 1, &doc) == WP_OK);
+        if (k >= 4) {
+            wp_undo_journal j;
+            wp_style_delta d;
+            memset(&d, 0, sizeof(d));
+            d.flags_set = WP_STYLE_UNDERLINE;
+            wp_undo_journal_init(&j);
+            for (i = 0; i + 70 < len; i += 70) {   /* the last run holds the rest */
+                wp_pos a, b;
+                memset(&a, 0, sizeof(a));
+                a.run = doc.sections[0].paras[0].run_count - 1u;
+                a.offset = 20;
+                b = a;
+                b.offset = 55;
+                ASSERT_TRUE(wp_edit_style_range(&doc, &j, a, b, &d) == WP_OK);
+            }
+            wp_undo_journal_free(&j);
+        }
+        ASSERT_TRUE(wp_paragraph_relayout(&doc, &doc.sections[0].paras[0], 9360) == WP_OK);
+        l = (const wp_paragraph_layout *)doc.sections[0].paras[0].layout;
+        n = l->line_count;
+        ASSERT_TRUE(n > 2);
+        ASSERT_EQ_U32(l->lines[n - 1].end_run, (u32)doc.sections[0].paras[0].run_count - 1);
+        ASSERT_EQ_U32(l->lines[n - 1].end_offset, doc.sections[0].paras[0].runs[doc.sections[0].paras[0].run_count - 1].text.length);
+        for (i = 1; i + 1 < n; i++) ASSERT_EQ_U32(l->lines[i].width_twips, l->lines[0].width_twips);
+        wp_document_free(&doc);
+    }
+}

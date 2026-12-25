@@ -171,6 +171,12 @@ and freed on every exit path. The allocation happens *after* the
 image-paragraph branch, so an image paragraph — which never tokenizes —
 pays nothing.
 
+A paragraph with more than 512 tokens (some 256 words and the gaps between
+them) is laid out a bufferful at a time: when the buffer is used up with
+text left, `tokenize()` fills it again from the start of the line in hand.
+The memory stays the same however long the paragraph. Until 2026-12-25 the
+text past the buffer was neither shown nor printed, though it was saved.
+
 The general rule this establishes for `engine/`: **large buffers do not
 go on the stack**, because the engine's stack frames are shared by every
 backend and the tightest target sets the budget for all of them.

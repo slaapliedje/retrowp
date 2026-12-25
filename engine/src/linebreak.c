@@ -177,37 +177,40 @@ static u8 has_wide(const u8 *bytes, u32 len)
     return 0;
 }
 
-/* Tokenizes para's concatenated text into word/space/tab tokens (see
-   docs/layout.md for the merge-across-run-boundaries rule). Returns the
-   token count, or 0 for an empty paragraph. A fixed-size token buffer
-   is used rather than a growable one -- 512 tokens (words+gaps) is far
-   beyond any single paragraph this engine is realistic for at the 1MB
-   tier; exceeding it truncates rather than erroring, since running out
-   of buffer space to describe wrap points is not worth failing the
-   whole relayout over. A tab's width here is only its height carrier:
-   where it ends depends on where it starts, which only the line breaker
-   knows. */
-static wp_status tokenize(wp_document *doc, const wp_paragraph *para,
-                           font_cache *cache, token_t *tokens, u32 cap, u32 *out_count)
+/* Tokenizes para's concatenated text, from byte `offset` of run `r_idx`
+   on, into word/space/tab tokens (see docs/layout.md for the
+   merge-across-run-boundaries rule). Fills at most `cap` of them:
+   *more_out is WP_TRUE when text was left, which relayout_para comes back
+   for a line at a time, so a paragraph may be any length and the buffer
+   stay as small as a 1 MB machine wants it. (It was cut off there until
+   2026-12-25: past some 256 words a paragraph was neither shown nor
+   printed.) A tab's width here is only its height carrier: where it ends
+   depends on where it starts, which only the line breaker knows. */
+static wp_status tokenize(wp_document *doc, const wp_paragraph *para, u32 r_idx, u32 offset,
+                           font_cache *cache, token_t *tokens, u32 cap, u32 *out_count, wp_bool *more_out)
 {
     u32 count = 0;
-    u32 r_idx;
 
-    for (r_idx = 0; r_idx < para->run_count && count < cap; r_idx++) {
+    *more_out = WP_FALSE;
+    for (; r_idx < para->run_count; r_idx++, offset = 0) {
         const wp_run *run = &para->runs[r_idx];
         const u8 *bytes;
-        u32 offset;
 
-        if (run->text.length == 0) continue;
+        if (offset >= run->text.length) continue;
+        if (count >= cap) { *more_out = WP_TRUE; break; }
         bytes = wp_strpool_get(&doc->strings, run->text);
-        offset = 0;
 
-        while (offset < run->text.length && count < cap) {
+        while (offset < run->text.length) {
             u32 seg_start = offset;
             u8 seg_kind = byte_class(bytes[offset]);
             i32 width, asc, below;
             wp_status st;
 
+            if (count >= cap) {
+                *more_out = WP_TRUE;
+                *out_count = count;
+                return WP_OK;
+            }
             offset = utf8_next(bytes, run->text.length, offset);
             if (seg_kind != TOK_TAB) {
                 while (offset < run->text.length && byte_class(bytes[offset]) == seg_kind) {
@@ -573,6 +576,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
     para_geom g;
     wp_bool have_line_content;
     wp_bool is_first_line;
+    wp_bool more;
     u32 line_first_tok = 0, line_last_tok = 0;
     i32 line_width = 0, line_ascent = 0, line_below = 0;
     i32 pending_space_width = 0;
@@ -662,7 +666,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
     if (tokens == NULL) return WP_NOMEM;
 
     cache.count = 0;
-    st = tokenize(doc, para, &cache, tokens, token_cap, &token_count);
+    st = tokenize(doc, para, 0, 0, &cache, tokens, token_cap, &token_count, &more);
     if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
 
     if (token_count == 0) {
@@ -693,6 +697,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
        tab from wherever it starts; pass two corrects right and centre
        tabs once the text after them is known. Blanks at a line's start
        and end belong to no line, as before. */
+  wrap:
     for (i = 0; i < token_count; i++) {
         token_t *t = &tokens[i];
         i32 available;
@@ -816,6 +821,22 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
         line_last_tok = i;
     }
 
+    /* The buffer is used up and there is text left: again from the start
+       of the line in hand, whose end may be in it -- or, when that line is
+       the whole buffer, or there is none, from the last token's end. */
+    if (more && (!have_line_content || line_first_tok > 0)) {
+        u32 from_run = tokens[token_count - 1].end_run, from_offset = tokens[token_count - 1].end_offset;
+        if (have_line_content) {
+            from_run = tokens[line_first_tok].start_run;
+            from_offset = tokens[line_first_tok].start_offset;
+        }
+        st = tokenize(doc, para, from_run, from_offset, &cache, tokens, token_cap, &token_count, &more);
+        if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
+        have_line_content = WP_FALSE;
+        pending_space_width = 0;
+        goto wrap;
+    }
+
     if (have_line_content) {
         st = emit_line(layout, tokens[line_first_tok].start_run, tokens[line_first_tok].start_offset,
                         tokens[line_last_tok].end_run, tokens[line_last_tok].end_offset,
@@ -825,6 +846,17 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
                                    tokens, line_first_tok, line_last_tok, is_first_line);
         }
         if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
+        if (more) {
+            is_first_line = WP_FALSE;
+            line_first_tok = 0;
+            have_line_content = WP_FALSE;
+            i = token_count - 1;
+            st = tokenize(doc, para, tokens[i].end_run, tokens[i].end_offset, &cache, tokens, token_cap,
+                          &token_count, &more);
+            if (st != WP_OK) { font_cache_close_all(&cache); mem_free(tokens); return st; }
+            pending_space_width = 0;
+            goto wrap;
+        }
     }
 
     /* Boxes and placement, now that first and last are known. */
