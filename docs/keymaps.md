@@ -514,7 +514,7 @@ Manual* (Atari Corp. 1993; chapter-page in brackets) unless marked
 |---|---|---|
 | ^N ^O ^S, Shift^S | New, Open, Save, Save As | 2-1 to 2-8 |
 | Shift^O | Import: Open, which reads every format | 2-1 to 2-8 |
-| ^W | Close: the close box, which asks to quit | 2-1 to 2-8 |
+| ^W | Close: this document; the one before it comes back | 2-1 to 2-8 |
 | ^P, Shift^P | Print, Page Setup | 2-1 to 2-8 |
 | ^X ^C ^V ^A | Cut, Copy, Paste, Select All | 3-4 to 3-8 |
 | Undo key | Undo (the Atari shell) | 3-4 to 3-8 |

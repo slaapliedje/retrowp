@@ -48,6 +48,7 @@ Pick a topic:
 {Final Writer Keys|FinalWriter}
 {Format Menu and Shortcuts|Format}
 {Printing|Print}
+{Several Documents|Documents}
 {Saving and Recovery|Saving}
 {Settings|Settings}
 {Multilingual Support|Languages}
@@ -172,7 +173,7 @@ each undo as one step too.
 The Atari's keys are Atari Works'. ^ is Control.
 
   ^N new        ^O open       ^S save     Shift^S save as
-  ^P print      Shift^P page setup        ^W close (quit)
+  ^P print      Shift^P page setup        ^W close
   ^X cut        ^C copy       ^V paste    ^A select all
   Undo key      undo          Help key    this manual
   ^F find       ^R replace    ^J spelling Shift^J thesaurus
@@ -610,6 +611,26 @@ Print.
 {Back to Main|Main}
 @endnode
 
+@node Documents "Several Documents"
+New and Open keep the document you were in: up to eight can be
+open, one of them on the screen. File > Documents... lists them, a
+"*" before those with unsaved changes; choose one to go to it. Each
+keeps its own caret, scroll position and Undo. Opening a file that
+is already open shows it; opening the one you are in reads it from
+the disk again.
+
+What you copy or cut goes with you from one to another.
+
+File > Close leaves this document, asking first if it has unsaved
+changes, and shows the one before it. Quit asks about every one
+that has them. ^W is Close under Atari Works' keys and Word's.
+
+Each open document takes memory. If a new one will not fit, close
+one you have finished with.
+
+{Back to Main|Main}
+@endnode
+
 @node Saving "Saving and Recovery"
 A "*" before the name in the title bar means there are changes
 you have not saved.
@@ -629,7 +650,8 @@ the configuration file to change how often, or autosave=off.
 
 The recovery file is RETROWP.REC beside the program on the ST,
 C:\RETROWP.REC on DOS, RetroWP.rec beside the program on the
-Amiga and the Mac.
+Amiga and the Mac. A second open document has its own, ending in
+RE1, a third RE2 and so on, and each is offered back.
 
 With a gateway that keeps documents, File > Save to Pi saves as
 Save does and then sends the file to the Pi, which keeps the last

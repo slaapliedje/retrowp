@@ -856,6 +856,16 @@ void test_docmodel_pstyle_and_cstyle_set(void);
 /* test_image.c (M15 Phase 1) */
 void test_image_add_get_roundtrip(void);
 void test_image_merge_absorbing_a_picture_undoes_to_the_picture(void);
+void test_docs_open_keeps_the_document_it_finds(void);
+void test_docs_new_and_a_failed_open(void);
+void test_docs_caret_scroll_and_marks_go_with_the_document(void);
+void test_docs_vi_yank_crosses_to_another_document(void);
+void test_docs_close_brings_back_the_one_before(void);
+void test_docs_quit_asks_about_each(void);
+void test_docs_each_has_its_own_recovery_file(void);
+void test_docs_recover_one_and_reopen_the_other(void);
+void test_docs_eight_at_most(void);
+void test_docs_off_replaces_as_before(void);
 void test_exportstream_matches_the_buffered_export(void);
 void test_exportstream_stops_at_a_failing_write(void);
 void test_actions_save_needs_no_block_the_size_of_the_file(void);
@@ -1850,6 +1860,16 @@ static const test_case g_cases[] = {
 
     { "image_add_get_roundtrip", test_image_add_get_roundtrip },
     { "image_merge_absorbing_a_picture_undoes_to_the_picture", test_image_merge_absorbing_a_picture_undoes_to_the_picture },
+    { "docs_open_keeps_the_document_it_finds", test_docs_open_keeps_the_document_it_finds },
+    { "docs_new_and_a_failed_open", test_docs_new_and_a_failed_open },
+    { "docs_caret_scroll_and_marks_go_with_the_document", test_docs_caret_scroll_and_marks_go_with_the_document },
+    { "docs_vi_yank_crosses_to_another_document", test_docs_vi_yank_crosses_to_another_document },
+    { "docs_close_brings_back_the_one_before", test_docs_close_brings_back_the_one_before },
+    { "docs_quit_asks_about_each", test_docs_quit_asks_about_each },
+    { "docs_each_has_its_own_recovery_file", test_docs_each_has_its_own_recovery_file },
+    { "docs_recover_one_and_reopen_the_other", test_docs_recover_one_and_reopen_the_other },
+    { "docs_eight_at_most", test_docs_eight_at_most },
+    { "docs_off_replaces_as_before", test_docs_off_replaces_as_before },
     { "exportstream_matches_the_buffered_export", test_exportstream_matches_the_buffered_export },
     { "exportstream_stops_at_a_failing_write", test_exportstream_stops_at_a_failing_write },
     { "actions_save_needs_no_block_the_size_of_the_file", test_actions_save_needs_no_block_the_size_of_the_file },

@@ -601,7 +601,9 @@ static const wp_ml_binding ml_msword[] = {
     ACT('i', WP_MSACTION_FORMAT_ITALIC),
     ACT('u', WP_MSACTION_FORMAT_UNDERLINE),
     ACT('s', WP_MSACTION_SAVE),
+    ACT('n', WP_MSACTION_NEW),
     ACT('o', WP_MSACTION_OPEN),
+    ACT('w', WP_MSACTION_CLOSE),
     ACT('q', WP_MSACTION_QUIT),
     ACT('c', WP_MSACTION_COPY),
     ACT('x', WP_MSACTION_CUT),
@@ -646,8 +648,8 @@ static const wp_ml_binding ml_atariworks[] = {
        either takes a selection (3-6, 3-7, 3-10). */
     { WP_KEY_BACKSPACE, 0, 0, WP_MLOP_DEL_BACK, 0, ANYSHIFT },
     { WP_KEY_DELETE,    0, 0, WP_MLOP_DEL_FWD,  0, ANYSHIFT },
-    /* File (2-1 to 2-8). Close (^W) is the window's close box, which in
-       RetroWP's one window asks to quit. Import is Open, which reads every
+    /* File (2-1 to 2-8). Close (^W) closes the document and
+       shows the one open before it. Import is Open, which reads every
        format RetroWP knows. Atari Works has no Quit key; ^Q is the GEM
        convention. */
     ACT('n', WP_MSACTION_NEW),
@@ -655,7 +657,7 @@ static const wp_ml_binding ml_atariworks[] = {
     SACT('o', WP_MSACTION_OPEN),
     ACT('s', WP_MSACTION_SAVE),
     SACT('s', WP_MSACTION_SAVE_AS),
-    ACT('w', WP_MSACTION_QUIT),
+    ACT('w', WP_MSACTION_CLOSE),
     SACT('p', WP_MSACTION_PAGE_SETUP),
     ACT('p', WP_MSACTION_PRINT),
     ACT('q', WP_MSACTION_QUIT),

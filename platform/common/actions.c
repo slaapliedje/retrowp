@@ -154,15 +154,13 @@ wp_bool wp_action_confirm_discard(wp_app_ctx *ctx)
  * a replacement would be the worst possible failure for a word
  * processor, and on a 1MB ST an allocation failure is a real
  * possibility, not a theoretical one. */
-static wp_status act_file_new(wp_app_ctx *ctx)
+static wp_status blank_document(wp_app_ctx *ctx)
 {
     wp_document fresh;
     u32 sec_idx, para_idx;
     wp_section *sec;
 
     if (ctx == NULL || ctx->doc == NULL || ctx->journal == NULL) return WP_ERR;
-    if (!wp_action_confirm_discard(ctx)) return WP_OK;   /* the writer said no */
-
     if (wp_document_init(&fresh) != WP_OK) return WP_NOMEM;
     if (wp_document_section_add(&fresh, &sec_idx) != WP_OK) {
         wp_document_free(&fresh);
@@ -174,10 +172,35 @@ static wp_status act_file_new(wp_app_ctx *ctx)
         return WP_NOMEM;
     }
 
+    if (wp_docs_make_room(ctx) != WP_OK) {      /* it has said why */
+        wp_document_free(&fresh);
+        return WP_OK;
+    }
     /* Past this point nothing can fail, so the swap is safe to commit. */
     wp_action_replace_document(ctx, &fresh);
     wp_style_sheet_new_document(ctx);   /* the default sheet's styles (M30 T30.2) */
     return WP_OK;
+}
+
+static wp_status act_file_new(wp_app_ctx *ctx)
+{
+    if (ctx == NULL || ctx->doc == NULL) return WP_ERR;
+    return wp_docs_ask(ctx) ? blank_document(ctx) : WP_OK;
+}
+
+/* File > Close: this document, and the one used before it comes back.
+   Closing the last leaves an empty one: the program goes on, and Quit is
+   how it ends. */
+static wp_status act_file_close(wp_app_ctx *ctx)
+{
+    if (ctx == NULL || ctx->doc == NULL) return WP_ERR;
+    if (!wp_action_confirm_discard(ctx)) return WP_OK;
+    if (wp_docs_close(ctx)) return WP_OK;
+    /* Given up, on the writer's word: nothing here for blank_document's
+       wp_docs_make_room to keep. */
+    wp_document_mark_saved(ctx->doc);
+    ctx->doc_path[0] = '\0';
+    return blank_document(ctx);
 }
 
 /* One swap for every path that loads a whole document -- New, Open,
@@ -207,8 +230,7 @@ void wp_action_replace_document(wp_app_ctx *ctx, wp_document *fresh)
        exists -- reset it rather than resync it. wp_app_ctx_init already
        ran wp_keymap_init once, so there is always something valid to
        free here, even on the very first load. */
-    wp_keymap_free(ctx);
-    wp_keymap_init(ctx, (wp_keymap_id)ctx->keymap_id, ctx->doc, ctx->journal);
+    wp_keymap_renew(ctx);
     /* A new document starts at its top, however far down the old one
        was scrolled, and has no file until a load or a save gives it
        one -- so a Save after New asks for a name rather than writing
@@ -2210,8 +2232,7 @@ static wp_status act_file_quit(wp_app_ctx *ctx)
        deliberate: the writer answered, the action did what they asked
        (nothing), and reporting an error would make a backend show a
        failure message on top of a dialog they just dismissed. */
-    if (!wp_action_confirm_discard(ctx)) return WP_OK;
-    wp_recovery_settled(ctx);     /* leaving without the changes, on the writer's word */
+    if (!wp_docs_leave(ctx)) return WP_OK;
     ctx->quit_requested = WP_TRUE;
     return WP_OK;
 }
@@ -2231,6 +2252,7 @@ void wp_action_request_quit(wp_app_ctx *ctx)
 void wp_action_request_quit_after_save(wp_app_ctx *ctx)
 {
     if (ctx->doc_loaded && wp_document_is_modified(ctx->doc)) return;
+    if (!wp_docs_leave(ctx)) return;    /* another open document's changes */
     ctx->quit_requested = WP_TRUE;
 }
 
@@ -4012,7 +4034,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_PARA_SPACING,    WP_MENU_FORMAT, "Line Spacing...", 0,      0,    act_para_spacing, NULL },
     { WP_ACT_FORMAT_DELETESTYLE, WP_MENU_FORMAT, "Delete Style...", 0,   0,    act_delete_style, NULL },
     { WP_ACT_EDIT_INSERTDATE, WP_MENU_EDIT,  "Insert Date",    0,       0,    act_insert_date, NULL },
-    { WP_ACT_EDIT_INSERTTIME, WP_MENU_EDIT,  "Insert Time",    0,       0,    act_insert_time, NULL }
+    { WP_ACT_EDIT_INSERTTIME, WP_MENU_EDIT,  "Insert Time",    0,       0,    act_insert_time, NULL },
+    { WP_ACT_FILE_CLOSE,      WP_MENU_FILE,  "Close",          0,       0,    act_file_close, NULL },
+    { WP_ACT_FILE_DOCUMENTS,  WP_MENU_FILE,  "Documents...",   0,       0,    wp_docs_dialog, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -4050,6 +4074,7 @@ const wp_action *wp_action_menu_order(u32 i)
         u32 a, n = 0;
         for (a = 0; a < (u32)WP_ACT_COUNT; a++) {
             if (a == (u32)WP_ACT_FILE_SAVE_TO_PI || a == (u32)WP_ACT_FILE_OPEN_FROM_PI ||
+                a == (u32)WP_ACT_FILE_CLOSE || a == (u32)WP_ACT_FILE_DOCUMENTS ||
                 a == (u32)WP_ACT_FORMAT_OUTLINE || a == (u32)WP_ACT_STYLE_PLAIN ||
                 a == (u32)WP_ACT_STYLE_SUPER || a == (u32)WP_ACT_STYLE_SUB) continue;
             /* The Style menu reads as Atari Works' does: Plain Text, the
@@ -4061,7 +4086,11 @@ const wp_action *wp_action_menu_order(u32 i)
                 order[n++] = (u8)WP_ACT_STYLE_SUPER;
                 order[n++] = (u8)WP_ACT_STYLE_SUB;
             }
-            if (a == (u32)WP_ACT_FILE_OPEN) order[n++] = (u8)WP_ACT_FILE_OPEN_FROM_PI;
+            if (a == (u32)WP_ACT_FILE_OPEN) {
+                order[n++] = (u8)WP_ACT_FILE_OPEN_FROM_PI;
+                order[n++] = (u8)WP_ACT_FILE_CLOSE;
+                order[n++] = (u8)WP_ACT_FILE_DOCUMENTS;
+            }
             if (a == (u32)WP_ACT_FILE_SAVE_AS) order[n++] = (u8)WP_ACT_FILE_SAVE_TO_PI;
         }
         built = WP_TRUE;
@@ -4996,9 +5025,20 @@ wp_status wp_action_load_file(wp_app_ctx *ctx, const char *native_path, wp_image
     wp_bool maybe_word = (wp_bool)(wp_path_ends_with_ci(native_path, ".DOC") ||
                                    !wp_path_has_extension(native_path));
     wp_bool via_gateway = (wp_bool)(format_id != 0);
-    wp_bool as_rtf = WP_FALSE, save_as_rtf = WP_FALSE;
+    wp_bool as_rtf = WP_FALSE, save_as_rtf = WP_FALSE, again = WP_FALSE;
     wp_document fresh;
     wp_status st;
+
+    /* Already open: that one is shown, or -- the current one -- read
+       again from its file, its changes given up only if the writer says
+       so. Two copies of one file would each save over the other. */
+    if (ctx->keep_open && ctx->doc_loaded) {
+        if (wp_docs_show_path(ctx, native_path)) return WP_OK;
+        if (strcmp(ctx->doc_path, native_path) == 0) {
+            if (!wp_action_confirm_discard(ctx)) return WP_OK;
+            again = WP_TRUE;
+        }
+    }
 
     /* The link first, so a writer without one is told before any
        waiting; the file is read straight into the request, behind its
@@ -5100,6 +5140,13 @@ wp_status wp_action_load_file(wp_app_ctx *ctx, const char *native_path, wp_image
     if (st != WP_OK) {
         if (!via_gateway) wp_action_tell(ctx, "Couldn't load that file; the document is unchanged");
         return st;
+    }
+    if (!again) {
+        st = wp_docs_make_room(ctx);        /* it has said why */
+        if (st != WP_OK) {
+            wp_document_free(&fresh);
+            return st;
+        }
     }
     wp_action_replace_document(ctx, &fresh);
     if (save_as_rtf) {
@@ -5227,10 +5274,11 @@ wp_status wp_action_file_open(wp_app_ctx *ctx, wp_pick_path_fn pick, wp_image_si
 
     ctx->from_pi = WP_FALSE;
 
-    /* Opening replaces the whole document, so it asks before discarding
-       unsaved work -- BEFORE the picker, so the writer is not made to
+    /* Where opening replaces the document it asks before discarding
+       unsaved work, and where it keeps it there must be room for one
+       more (docs.h) -- BEFORE the picker, so the writer is not made to
        choose a file and only then told they cannot have it. */
-    if (!wp_action_confirm_discard(ctx)) return WP_OK;
+    if (!wp_docs_ask(ctx)) return WP_OK;
 
     /* An ex command may already have named the file (":e foo"); then
        the picker is skipped, which is the whole point: never leave the

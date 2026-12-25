@@ -151,6 +151,28 @@ void wp_keymap_init(struct wp_app_ctx *ctx, wp_keymap_id keymap_id,
    or at shutdown -- mirrors wp_vimode_free's own contract exactly. */
 void wp_keymap_free(struct wp_app_ctx *ctx);
 
+/* The text a scheme keeps for its own paste -- vi's yank, Emacs' kill,
+   WordPerfect's block. It belongs to the writer, not to a document: taken
+   out of an arm (left empty there) and given to another's, it outlives
+   New and Open and goes from one open document to the next (docs.h).
+   Schemes that use the clipboard have none: bytes is NULL. */
+typedef struct {
+    u8     *bytes;
+    u32     len, cap;
+    wp_bool linewise;
+} wp_keymap_register;
+
+void wp_keymap_take_register(wp_keymap_id id, wp_keymap_state *km, wp_keymap_register *out);
+void wp_keymap_give_register(wp_keymap_id id, wp_keymap_state *km, const wp_keymap_register *reg);
+
+/* The kana reading being typed, if any, is dropped: the caret is about
+   to be somewhere else. */
+void wp_keymap_drop_reading(struct wp_app_ctx *ctx);
+
+/* The active arm started afresh on ctx->doc and ctx->journal -- caret at
+   the top, no marks, nothing pending -- its register kept. */
+void wp_keymap_renew(struct wp_app_ctx *ctx);
+
 /* The entire input surface, generalizing wp_vimode_feed_key to whichever
    scheme is active. raw_shortcut_byte is the backend's own already-
    computed "plain ASCII byte for this keystroke, independent of any

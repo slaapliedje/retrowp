@@ -421,6 +421,8 @@ void test_msword_ctrl_q_quits(void)
     wp_msword_init(&vs, &doc, &journal);
 
     ASSERT_TRUE(feed_full(&vs, 'q', (u8)WP_MOD_CTRL) == WP_MSACTION_QUIT);
+    ASSERT_TRUE(feed_full(&vs, 'w', (u8)WP_MOD_CTRL) == WP_MSACTION_CLOSE);
+    ASSERT_TRUE(feed_full(&vs, 'n', (u8)WP_MOD_CTRL) == WP_MSACTION_NEW);
 
     wp_undo_journal_free(&journal);
     wp_document_free(&doc);

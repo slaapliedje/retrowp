@@ -190,6 +190,11 @@ typedef enum {
     WP_ACT_FORMAT_DELETESTYLE, /* Format > Delete Style...: Atari Works' Delete Format */
     WP_ACT_EDIT_INSERTDATE, /* Edit > Insert Date: today, typed at the caret (Atari Works' Shift^D) */
     WP_ACT_EDIT_INSERTTIME, /* Edit > Insert Time: the time, typed at the caret (Shift^T) */
+    /* Several open documents (docs.h): File > Close -- this one, and the
+       one before it comes back (Atari Works' ^W); File > Documents... --
+       which one to work on. Shown after Open (wp_action_menu_order). */
+    WP_ACT_FILE_CLOSE,
+    WP_ACT_FILE_DOCUMENTS,
     WP_ACT_COUNT
 } wp_action_id;
 

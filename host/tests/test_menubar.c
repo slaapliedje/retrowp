@@ -175,7 +175,7 @@ void test_menubar_pi_commands_sit_by_their_partners(void)
 {
     static const wp_action_id want[] = {
         WP_ACT_FILE_NEW, WP_ACT_FILE_OPEN, WP_ACT_FILE_OPEN_FROM_PI,
-        WP_ACT_FILE_SAVE, WP_ACT_FILE_SAVE_AS, WP_ACT_FILE_SAVE_TO_PI
+        WP_ACT_FILE_CLOSE, WP_ACT_FILE_DOCUMENTS, WP_ACT_FILE_SAVE, WP_ACT_FILE_SAVE_AS, WP_ACT_FILE_SAVE_TO_PI
     };
     u8 seen[WP_ACT_COUNT];
     wp_menubar mb;

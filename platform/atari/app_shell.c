@@ -173,10 +173,10 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_DESK_DUMMY5, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 20, 1 },
     { WP_MENU_OBJ_DESK_DUMMY6, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 20, 1 },
     { WP_MENU_OBJ_DESK_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 20, 1 },
-    { WP_MENU_OBJ_EDIT_BOX, WP_MENU_OBJ_FILE_NEW, WP_MENU_OBJ_FILE_QUIT, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 6, 0, 18, 10 },
+    { WP_MENU_OBJ_EDIT_BOX, WP_MENU_OBJ_FILE_NEW, WP_MENU_OBJ_FILE_QUIT, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 6, 0, 18, 12 },
     { WP_MENU_OBJ_FILE_OPEN_FROM_PI, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
-    { WP_MENU_OBJ_FILE_SAVE_AS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
-    { WP_MENU_OBJ_FILE_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 9, 18, 1 },
+    { WP_MENU_OBJ_FILE_SAVE_AS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 18, 1 },
+    { WP_MENU_OBJ_FILE_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 11, 18, 1 },
     { WP_MENU_OBJ_VIEW_BOX, WP_MENU_OBJ_EDIT_UNDO, WP_MENU_OBJ_EDIT_INSERTTIME, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 12, 0, 16, 9 },
     { WP_MENU_OBJ_EDIT_COPY, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 16, 1 },
     { WP_MENU_OBJ_EDIT_PASTE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 16, 1 },
@@ -220,16 +220,16 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        AES walks ob_next, not array order. Third in the File chain, so
        its ob_next was Quit (y 3; the box went to twelve columns for the
        longer label) and is Save to Pi's now (y 4). */
-    { WP_MENU_OBJ_FILE_SAVE_TO_PI, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 },
+    { WP_MENU_OBJ_FILE_SAVE_TO_PI, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 18, 1 },
     /* File > Print..., appended the same way: after Save As in the File
        chain, so its ob_next is Quit (y 4; Quit to y 5, the box to six
        rows). OF_LASTOB lives here now, on the final array entry, and
        nowhere else. */
-    { WP_MENU_OBJ_FILE_MERGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 18, 1 },
+    { WP_MENU_OBJ_FILE_MERGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 18, 1 },
     /* File > Mail Merge... (M18), appended: after Print in the File
        chain, so its ob_next is Quit (y 5; Quit to y 6, the box to seven
        rows and sixteen columns for the label). */
-    { WP_MENU_OBJ_FILE_SETTINGS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 18, 1 },
+    { WP_MENU_OBJ_FILE_SETTINGS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 9, 18, 1 },
     /* Tools > Insert Field... (M18), appended: last in the Tools chain,
        so its ob_next is the box (the box to five rows, eighteen
        columns). OF_LASTOB lives here now, on the final array entry. */
@@ -256,14 +256,14 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_TOOLS_KEYBOARD, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 18, 1 },
     /* File > Settings... (M21 T21.4), appended: after Mail Merge in the
        File chain, last before Quit (y 8). */
-    { WP_MENU_OBJ_FILE_QUIT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 18, 1 },
+    { WP_MENU_OBJ_FILE_QUIT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 },
     /* File > Save to Pi and Open from Pi... (M21 T21.6), appended to the
        array but each beside the command it extends in the File chain:
        Open, Open from Pi..., Save, Save As..., Save to Pi, then Print,
        Mail Merge, Settings and Quit (y 0-9; the box ten rows and eighteen
        columns for "Open from Pi..."). OF_LASTOB on the last. */
-    { WP_MENU_OBJ_FILE_PRINT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 18, 1 },
-    { WP_MENU_OBJ_FILE_SAVE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 18, 1 },
+    { WP_MENU_OBJ_FILE_PRINT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 18, 1 },
+    { WP_MENU_OBJ_FILE_CLOSE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 18, 1 },
     /* Tools > Keyboard (M24 T24.5 as Greek Keyboard), appended: after Envelope
        (y 7; the box to eight rows). */
     { WP_MENU_OBJ_TOOLS_CONTENTS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 18, 1 },
@@ -325,7 +325,12 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     /* Edit > Insert Date and Insert Time (gap analysis step 4), appended:
        after Go to Page, last in the Edit chain (y 7 and 8; the box to nine rows). */
     { WP_MENU_OBJ_EDIT_INSERTTIME, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 16, 1 },
-    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 16, 1 }
+    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 16, 1 },
+    /* File > Close and Documents... (docs.h), appended to the array but
+       linked in after Open from Pi (y 3 and 4; Save and the rows below it
+       down two, the box to twelve rows). OF_LASTOB on the last. */
+    { WP_MENU_OBJ_FILE_DOCUMENTS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
+    { WP_MENU_OBJ_FILE_SAVE, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -354,6 +359,8 @@ static WP_AES_NEAR char g_text_merge[] = "  Mail Merge...";
 static WP_AES_NEAR char g_text_settings[] = "  Settings...";
 static WP_AES_NEAR char g_text_save_to_pi[] = "  Save to Pi";
 static WP_AES_NEAR char g_text_open_from_pi[] = "  Open from Pi...";
+static WP_AES_NEAR char g_text_close[] = "  Close";
+static WP_AES_NEAR char g_text_documents[] = "  Documents...";
 static WP_AES_NEAR char g_text_insert_field[] = "  Insert Field...";
 static WP_AES_NEAR char g_text_insert_footnote[] = "  Insert Footnote";
 static WP_AES_NEAR char g_text_style[] = "  Style...";
@@ -583,6 +590,8 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_SETTINGS], g_text_settings);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_SAVE_TO_PI], g_text_save_to_pi);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI], g_text_open_from_pi);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE], g_text_close);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS], g_text_documents);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFIELD], g_text_insert_field);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_TOOLS_INSERTFOOTNOTE], g_text_insert_footnote);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_STYLE], g_text_style);
@@ -786,7 +795,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              8   /* Desk File Edit View Tools Format Style Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  60   /* About + 10 File + 9 Edit + 3 View + 13 Tools + 11 Format + 10 Style + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  62   /* About + 12 File + 9 Edit + 3 View + 13 Tools + 11 Format + 10 Style + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this
@@ -1054,7 +1063,11 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (!menu_box_placed_ok(WP_MENU_OBJ_FILE_TITLE, WP_MENU_OBJ_FILE_BOX)) TREE_FAIL();
 
     if (wp_menu_tree[WP_MENU_OBJ_FILE_OPEN].ob_next != WP_MENU_OBJ_FILE_OPEN_FROM_PI) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_next != WP_MENU_OBJ_FILE_SAVE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FILE_OPEN_FROM_PI].ob_next != WP_MENU_OBJ_FILE_CLOSE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE].ob_next != WP_MENU_OBJ_FILE_DOCUMENTS) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS].ob_next != WP_MENU_OBJ_FILE_SAVE) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE], g_text_close)) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS], g_text_documents)) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_OPEN], g_text_open)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FILE_SAVE].ob_next != WP_MENU_OBJ_FILE_SAVE_AS) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FILE_SAVE], g_text_save)) TREE_FAIL();
@@ -1286,8 +1299,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_SPACING].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Delete Style was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Insert Date/Time were appended */
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
-    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_EDIT_INSERTTIME != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Close and Documents were appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_FILE_DOCUMENTS != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_type != G_STRING) TREE_FAIL();
@@ -2609,7 +2624,7 @@ static void do_file_open(void)
     /* Opening replaces the whole document, so it asks before discarding
        unsaved work -- BEFORE the file picker, so the writer is not made
        to choose a file and only then told they cannot have it. */
-    if (!wp_action_confirm_discard(&g_ctx)) return;
+    if (!wp_docs_ask(&g_ctx)) return;
 
     /* An ex command may already have named the file (":e foo"); then no
        picker. The format -- WordStar by content, RTF, Markdown and ODT
@@ -6131,6 +6146,8 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_FILE_SETTINGS,      WP_ACT_FILE_SETTINGS },
     { WP_MENU_OBJ_FILE_SAVE_TO_PI,    WP_ACT_FILE_SAVE_TO_PI },
     { WP_MENU_OBJ_FILE_OPEN_FROM_PI,  WP_ACT_FILE_OPEN_FROM_PI },
+    { WP_MENU_OBJ_FILE_CLOSE,         WP_ACT_FILE_CLOSE },
+    { WP_MENU_OBJ_FILE_DOCUMENTS,     WP_ACT_FILE_DOCUMENTS },
     { WP_MENU_OBJ_TOOLS_KEYBOARD,        WP_ACT_TOOLS_KEYBOARD },
     { WP_MENU_OBJ_FORMAT_TYPEMACROS,     WP_ACT_FORMAT_TYPEMACROS },
     { WP_MENU_OBJ_FORMAT_STYLESHEET,     WP_ACT_FORMAT_STYLESHEET },
@@ -7110,6 +7127,7 @@ void app_shell_run(void)
            dereferences them (mirrors how replace_document itself
            doesn't run until load_sample_document below). */
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
+        g_ctx.keep_open = WP_TRUE;   /* New and Open keep the document they find (docs.h) */
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
         g_ctx.clipart_dir = "CLIPART\\";   /* the bundled clipart, beside the program */
         g_ctx.clipart_default = "CLIPART\\"; /* ... or in Settings' dictionary folder */
@@ -7357,6 +7375,7 @@ void app_shell_run(void)
         }
     }
 
+    wp_docs_free(&g_ctx);
     if (g_ctx.doc_loaded) {
         wp_keymap_free(&g_ctx);
         wp_undo_journal_free(&g_journal);

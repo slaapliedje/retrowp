@@ -1455,6 +1455,12 @@ void app_shell_main(int argc, char **argv)
     wp_config_load(g_config_path, &cfg);
     if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_WORDPERFECT;
     wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
+    g_ctx.keep_open = WP_TRUE;   /* New and Open keep the document they find (docs.h) */
+    {   /* a parked document's recovery copy, and a translation's save, keep their pictures */
+        static wp_image_source img_src;
+        wp_image_cache_source(&img_src, &g_doc);
+        g_ctx.image_source = &img_src;
+    }
     g_ctx.ensure_offload = ensure_offload;
     home_file("clipart/", g_clipart_path, sizeof(g_clipart_path));
     g_ctx.clipart_dir = g_clipart_path;
@@ -1577,6 +1583,7 @@ void app_shell_main(int argc, char **argv)
         if (g_ctx.quit_requested) g_quit = WP_TRUE;
     }
 
+    wp_docs_free(&g_ctx);
     if (g_ctx.doc_loaded) {
         wp_keymap_free(&g_ctx);
         wp_undo_journal_free(&g_journal);

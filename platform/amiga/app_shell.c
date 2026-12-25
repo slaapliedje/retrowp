@@ -2309,6 +2309,7 @@ wp_bool amiga_core_start(void)
     wp_config_load(WP_AMIGA_CONFIG_PATH, &cfg);
     if (!cfg.keymap_set) cfg.keymap_id = (u8)WP_KEYMAP_FINALWRITER;
     wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_amiga_doc, &g_amiga_journal);
+    g_ctx.keep_open = WP_TRUE;   /* New and Open keep the document they find (docs.h) */
     g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
     g_ctx.clipart_dir = "PROGDIR:CLIPART/";   /* the bundled clipart, beside the program */
     g_ctx.pick_path = amiga_pick_path;   /* Mail Merge asks for its data file so */
@@ -2463,6 +2464,7 @@ ULONG amiga_core_alarm_signal(void)
 void amiga_core_finish(void)
 {
     amiga_alarm_close();
+    wp_docs_free(&g_ctx);
     if (g_ctx.doc_loaded) {
         wp_keymap_free(&g_ctx);
         wp_undo_journal_free(&g_amiga_journal);

@@ -45,10 +45,79 @@ void wp_keymap_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     }
 }
 
-void wp_keymap_free(wp_app_ctx *ctx)
+void wp_keymap_take_register(wp_keymap_id id, wp_keymap_state *km, wp_keymap_register *out)
+{
+    memset(out, 0, sizeof(*out));
+    switch (id) {
+    case WP_KEYMAP_VI:
+        out->bytes = km->vi.register_bytes;
+        out->len = km->vi.register_len;
+        out->cap = km->vi.register_cap;
+        out->linewise = km->vi.register_linewise;
+        break;
+    case WP_KEYMAP_EMACS:
+        out->bytes = km->em.kill_bytes;
+        out->len = km->em.kill_len;
+        out->cap = km->em.kill_cap;
+        break;
+    case WP_KEYMAP_WORDPERFECT:
+        out->bytes = km->wp5.block_bytes;
+        out->len = km->wp5.block_len;
+        out->cap = km->wp5.block_cap;
+        break;
+    default:
+        return;
+    }
+    {
+        wp_keymap_register none;
+        memset(&none, 0, sizeof(none));
+        wp_keymap_give_register(id, km, &none);
+    }
+}
+
+void wp_keymap_give_register(wp_keymap_id id, wp_keymap_state *km, const wp_keymap_register *reg)
+{
+    switch (id) {
+    case WP_KEYMAP_VI:
+        km->vi.register_bytes = reg->bytes;
+        km->vi.register_len = reg->len;
+        km->vi.register_cap = reg->cap;
+        km->vi.register_linewise = reg->linewise;
+        break;
+    case WP_KEYMAP_EMACS:
+        km->em.kill_bytes = reg->bytes;
+        km->em.kill_len = reg->len;
+        km->em.kill_cap = reg->cap;
+        break;
+    case WP_KEYMAP_WORDPERFECT:
+        km->wp5.block_bytes = reg->bytes;
+        km->wp5.block_len = reg->len;
+        km->wp5.block_cap = reg->cap;
+        break;
+    default:
+        break;
+    }
+}
+
+void wp_keymap_drop_reading(wp_app_ctx *ctx)
 {
     if (ctx->ime != NULL) mem_free(ctx->ime);
     ctx->ime = NULL;
+}
+
+void wp_keymap_renew(wp_app_ctx *ctx)
+{
+    wp_keymap_register reg;
+
+    wp_keymap_take_register((wp_keymap_id)ctx->keymap_id, &ctx->km, &reg);
+    wp_keymap_free(ctx);
+    wp_keymap_init(ctx, (wp_keymap_id)ctx->keymap_id, ctx->doc, ctx->journal);
+    wp_keymap_give_register((wp_keymap_id)ctx->keymap_id, &ctx->km, &reg);
+}
+
+void wp_keymap_free(wp_app_ctx *ctx)
+{
+    wp_keymap_drop_reading(ctx);
     switch ((wp_keymap_id)ctx->keymap_id) {
     case WP_KEYMAP_WORDSTAR:
         /* Owns no heap memory (no register/kill-ring) -- see
@@ -401,7 +470,8 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_COPY_FORMAT,      WP_ACT_FORMAT_DEFINESTYLE },
     { WP_MSACTION_PASTE_FORMAT,     WP_ACT_FORMAT_STYLE },
     { WP_MSACTION_INSERT_DATE,      WP_ACT_EDIT_INSERTDATE },
-    { WP_MSACTION_INSERT_TIME,      WP_ACT_EDIT_INSERTTIME }
+    { WP_MSACTION_INSERT_TIME,      WP_ACT_EDIT_INSERTTIME },
+    { WP_MSACTION_CLOSE,            WP_ACT_FILE_CLOSE }
 };
 
 static const wp_ml_layout *mw_layout_of(wp_keymap_id id)

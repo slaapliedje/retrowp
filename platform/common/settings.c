@@ -421,14 +421,26 @@ static void choice_field(plat_form_field *f, const char *label,
 /* The recovery file moves: the copy this document has is written at the
    new place before the old one goes, so there is never a moment with
    none. WP_FALSE (and the old place kept) if it cannot be written. */
-static wp_bool move_recovery(wp_app_ctx *ctx, const char *old_path)
+static wp_bool move_recovery(wp_app_ctx *ctx, const char *old_base)
 {
-    if (!ctx->recovery_owned || old_path == NULL) return WP_TRUE;
-    if (wp_recovery_write(ctx, NULL) != WP_OK) return WP_FALSE;
-    if (ctx->recovery_path == NULL || strcmp(old_path, ctx->recovery_path) != 0) {
+    static char old_path[WP_APP_PATH_MAX];
+
+    if (old_base == NULL) return WP_TRUE;
+    wp_recovery_slot_name(old_base, ctx->recovery_slot, old_path, (u32)sizeof(old_path));
+    if (!ctx->recovery_owned) return WP_TRUE;
+    if (wp_recovery_write(ctx, ctx->image_source) != WP_OK) return WP_FALSE;
+    if (strcmp(old_path, wp_recovery_file(ctx)) != 0) {
         (void)plat_file_delete(old_path);
     }
     return WP_TRUE;
+}
+
+/* Global, not static: its address goes to docs.c, and DOS overlays allow
+   that only for a global function (Makefile, DOS_OVERLAID). */
+void wp_settings_move_parked(wp_app_ctx *ctx, void *user);
+void wp_settings_move_parked(wp_app_ctx *ctx, void *user)
+{
+    (void)move_recovery(ctx, (const char *)user);
 }
 
 wp_bool wp_action_settings(wp_app_ctx *ctx)
@@ -526,6 +538,9 @@ wp_bool wp_action_settings(wp_app_ctx *ctx)
         strcpy(ctx->settings.recovery, old_setting);
         wp_settings_apply(ctx);
         wp_action_tell(ctx, "Couldn't write the recovery file there; kept the old one");
+    } else if (old_path != NULL && ctx->recovery_path != NULL &&
+               strcmp(old_path, ctx->recovery_path) != 0) {
+        wp_docs_each(ctx, wp_settings_move_parked, old_recovery);
     }
     if (offload_changed) {
         offload_shutdown();

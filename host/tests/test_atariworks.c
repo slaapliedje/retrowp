@@ -90,7 +90,7 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'O', SCTRL, WP_MSACTION_OPEN },         /* Import */
         { 's', CTRL, WP_MSACTION_SAVE },
         { 'S', SCTRL, WP_MSACTION_SAVE_AS },
-        { 'w', CTRL, WP_MSACTION_QUIT },          /* Close: RetroWP's one window */
+        { 'w', CTRL, WP_MSACTION_CLOSE },         /* the document, not the program */
         { 'P', SCTRL, WP_MSACTION_PAGE_SETUP },
         { 'p', CTRL, WP_MSACTION_PRINT },
         { 'x', CTRL, WP_MSACTION_CUT },           /* Edit, 3-4 to 3-8 */

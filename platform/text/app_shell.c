@@ -2176,6 +2176,12 @@ void app_shell_run(void)
            and the rest still choose. */
         if (!cfg.keymap_set) cfg.keymap_id = (u8)TEXT_SYS_KEYMAP;
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
+        g_ctx.keep_open = WP_TRUE;   /* New and Open keep the document they find (docs.h) */
+        {   /* a parked document's recovery copy, and a translation's save, keep their pictures */
+            static wp_image_source img_src;
+            wp_image_cache_source(&img_src, &g_doc);
+            g_ctx.image_source = &img_src;
+        }
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
         /* The bundled clipart, beside the program (a package puts the
            program and its files in one folder: dist/unix). */
@@ -2305,6 +2311,7 @@ void app_shell_run(void)
         }
     }
 
+    wp_docs_free(&g_ctx);
     if (g_ctx.doc_loaded) {
         wp_keymap_free(&g_ctx);
         wp_undo_journal_free(&g_journal);

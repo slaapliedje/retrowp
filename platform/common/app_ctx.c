@@ -49,6 +49,10 @@ void wp_app_ctx_init(wp_app_ctx *ctx, wp_keymap_id keymap_id,
     ctx->config_path = NULL;
     ctx->recovery_path = NULL;
     ctx->recovery_owned = WP_FALSE;
+    ctx->recovery_slot = 0;
+    ctx->parked = NULL;
+    ctx->parked_count = 0;
+    ctx->keep_open = WP_FALSE;
     ctx->autosave.minutes = WP_AUTOSAVE_DEFAULT_MINUTES;
     wp_settings_defaults(&ctx->settings);
     ctx->recovery_default = NULL;

@@ -294,7 +294,11 @@
 /* Edit > Insert Date and Insert Time (gap analysis step 4), appended last in the Edit chain. */
 #define WP_MENU_OBJ_EDIT_INSERTDATE        85
 #define WP_MENU_OBJ_EDIT_INSERTTIME        86
-#define WP_MENU_OBJ_COUNT        87
+/* File > Close and Documents... (docs.h), appended to the array, linked in
+   after Open from Pi. */
+#define WP_MENU_OBJ_FILE_CLOSE             87
+#define WP_MENU_OBJ_FILE_DOCUMENTS         88
+#define WP_MENU_OBJ_COUNT        89
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

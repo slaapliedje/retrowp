@@ -24,6 +24,7 @@ sleep 1
 export RETROWP_HOME=$HOME/rwp; mkdir -p $RETROWP_HOME; touch $RETROWP_HOME/retrowp.ci
 
 bad=0
+# The result first: "$(...)" in the text would replace $? before it was read.
 check() { if [[ $2 == 0 ]]; then echo "ok    $1"; else echo "FAIL  $1"; bad=1; fi; }
 shot() { import -window root "$OUT/$1.png"; }
 key() { xdotool key --delay 60 "$@"; sleep 0.5; }
@@ -42,7 +43,7 @@ quits() { for _ in $(seq 20); do kill -0 $A 2>/dev/null || { wait $A; return; };
 
 cp host/tests/fixtures/CHARSHT.RTF $HOME/
 start $HOME/CHARSHT.RTF
-[[ $(doc) == "doc paras=87 pictures=0 drawings=2 rows=16 frames=1" ]]; check "the character sheet opens: $(doc)" $?
+[[ $(doc) == "doc paras=87 pictures=0 drawings=2 rows=16 frames=1" ]]; r=$?; check "the character sheet opens: $(doc)" $r
 shot 1-sheet
 click 40 12; shot 2-menu                       # File, by mouse
 key Escape
@@ -56,16 +57,32 @@ printf 'One\n' >$HOME/a.txt
 start $HOME/a.txt
 key ctrl+End; type_ 'Two & <3>'; key eacute Greek_alpha
 key shift+Home ctrl+c End ctrl+v
-key ctrl+o; shot 6-unsaved                     # "Unsaved changes will be lost."
+key ctrl+o; shot 6-open                        # no question: the document stays open
 key Escape
 click 40 12; key s                             # the menu still answers after a dialog; its S is Save
 # (the line's own letters: Shift+Home takes them all, and paste doubles them)
-grep -q '<3>éα.*<3>éα' $HOME/a.txt; check "typed, copied, pasted, saved from the menu: $(tr '\n' '|' <$HOME/a.txt)" $?
+grep -q '<3>éα.*<3>éα' $HOME/a.txt; r=$?; check "typed, copied, pasted, saved from the menu: $(tr '\n' '|' <$HOME/a.txt)" $r
 key ctrl+o; sleep 1.5; shot 7-open
 [[ -n $(xdotool search --name '^Open$') ]]; check "the file selector opens" $?
 key Escape
 type_ x; key ctrl+q; key Escape; kill -0 $A 2>/dev/null; check "Escape at the question stays" $?
 xdotool search --name '^RetroWP' >/dev/null; key ctrl+z ctrl+s ctrl+q; quits; check "and Ctrl+Q leaves once saved" $?
+
+name() { xdotool getwindowname $W; }
+start $HOME/a.txt                              # several open documents
+key ctrl+n; type_ 'Second'
+[[ $(name) == *Untitled* ]]; r=$?; check "Ctrl+N gives another document: $(name)" $r
+key alt+f d; shot 8-documents         # short names: in a row
+key Left Return
+[[ $(name) == *a.txt* ]]; r=$?; check "Documents goes back to the first: $(name)" $r
+key ctrl+q; shot 9-lose; key Escape
+kill -0 $A 2>/dev/null; check "Quit asks about the other one" $?
+key alt+f d; key Right Return
+[[ $(name) == *Untitled* ]]; r=$?; check "and on to the second: $(name)" $r
+key ctrl+z ctrl+z ctrl+w; shot 10-close        # its question; the first answer discards
+key Left Return
+[[ $(name) == *a.txt* ]]; r=$?; check "Close brings back the first: $(name)" $r
+key ctrl+q; quits; check "then nothing is left to ask" $?
 
 if grep -qE 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; then
     grep -E -m5 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; bad=1

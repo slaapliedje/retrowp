@@ -23,6 +23,24 @@ static wp_bool file_there(const char *path)
     return (wp_bool)(plat_file_exists(path, &there) == WP_OK && there);
 }
 
+void wp_recovery_slot_name(const char *path, u8 slot, char *out, u32 cap)
+{
+    u32 n = path != NULL ? (u32)strlen(path) : 0;
+
+    if (n >= cap) n = 0;
+    if (n > 0) memcpy(out, path, n);
+    out[n] = '\0';
+    if (n > 0 && slot > 0) out[n - 1u] = (char)('0' + slot);
+}
+
+const char *wp_recovery_file(const wp_app_ctx *ctx)
+{
+    static char name[WP_APP_PATH_MAX];
+
+    wp_recovery_slot_name(ctx->recovery_path, ctx->recovery_slot, name, (u32)sizeof(name));
+    return name;
+}
+
 wp_status wp_recovery_write(wp_app_ctx *ctx, wp_image_source *img_src)
 {
     const char *rtf_line;
@@ -54,13 +72,13 @@ wp_status wp_recovery_write(wp_app_ctx *ctx, wp_image_source *img_src)
     st = (img_src != NULL) ? format_rtf_export_images(ctx->doc, buf + head, needed, &needed, img_src)
                            : format_rtf_export(ctx->doc, buf + head, needed, &needed);
     if (st == WP_OK) {
-        st = wp_action_safe_write(ctx->recovery_path, buf, head + needed);
+        st = wp_action_safe_write(wp_recovery_file(ctx), buf, head + needed);
         if (st == WP_UNSUPPORTED) {
-            st = wp_action_write_whole(ctx->recovery_path, buf, head + needed);
+            st = wp_action_write_whole(wp_recovery_file(ctx), buf, head + needed);
             /* In place, a failure has already cost the old copy, and a
                half-written one would be offered next time as if it were
                the work: better none, and the caller refuses to leave. */
-            if (st != WP_OK) (void)plat_file_delete(ctx->recovery_path);
+            if (st != WP_OK) (void)plat_file_delete(wp_recovery_file(ctx));
         }
     }
     mem_free(buf);
@@ -80,8 +98,8 @@ static u8 *read_file(const wp_app_ctx *ctx, u32 *len_out)
     u8 *buf;
     u32 mlen = (u32)strlen(WP_RECOVERY_MAGIC);
 
-    if (!have_slot(ctx) || !file_there(ctx->recovery_path)) return NULL;
-    if (plat_file_open(ctx->recovery_path, PLAT_FILE_READ, &f) != WP_OK) return NULL;
+    if (!have_slot(ctx) || !file_there(wp_recovery_file(ctx))) return NULL;
+    if (plat_file_open(wp_recovery_file(ctx), PLAT_FILE_READ, &f) != WP_OK) return NULL;
     if (plat_file_size(f, &size) != WP_OK || size < mlen) {
         plat_file_close(f);
         return NULL;
@@ -185,7 +203,7 @@ wp_status wp_recovery_restore(wp_app_ctx *ctx, wp_image_sink *sink)
 void wp_recovery_drop(wp_app_ctx *ctx)
 {
     if (!have_slot(ctx)) return;
-    if (file_there(ctx->recovery_path)) (void)plat_file_delete(ctx->recovery_path);
+    if (file_there(wp_recovery_file(ctx))) (void)plat_file_delete(wp_recovery_file(ctx));
     ctx->recovery_owned = WP_FALSE;
 }
 
@@ -195,8 +213,8 @@ void wp_recovery_settled(wp_app_ctx *ctx)
     wp_recovery_drop(ctx);
 }
 
-wp_recovery_answer wp_recovery_offer(wp_app_ctx *ctx, wp_image_sink *sink,
-                                     char *path_out, u32 cap)
+static wp_recovery_answer offer_one(wp_app_ctx *ctx, wp_image_sink *sink,
+                                    char *path_out, u32 cap)
 {
     static const char k_lead[] = "Unsaved changes to ";
     static const char k_untitled[] = "Unsaved changes to an untitled document";
@@ -246,8 +264,48 @@ wp_recovery_answer wp_recovery_offer(wp_app_ctx *ctx, wp_image_sink *sink,
     return WP_RECOVERY_USE_SAVED;
 }
 
+/* Several were open when the program ended, each with its own file. Each
+   is asked about in turn, and what is kept becomes an open document. With
+   one file waiting the answer is the shell's to act on, as it always was;
+   with more, a "Use saved" is opened here, since there may be several. */
+wp_recovery_answer wp_recovery_offer(wp_app_ctx *ctx, wp_image_sink *sink,
+                                     char *path_out, u32 cap)
+{
+    wp_recovery_answer ans, out = WP_RECOVERY_NONE;
+    wp_bool waiting[WP_DOCS_MAX];
+    char saved[WP_APP_PATH_MAX];
+    u8 slot, n = 0;
+
+    if (path_out != NULL && cap > 0) path_out[0] = '\0';
+    if (!ctx->keep_open) return offer_one(ctx, sink, path_out, cap);
+    for (slot = 0; slot < (u8)WP_DOCS_MAX; slot++) {
+        ctx->recovery_slot = slot;
+        waiting[slot] = wp_recovery_pending(ctx, NULL, 0, NULL);
+        if (waiting[slot]) n++;
+    }
+    ctx->recovery_slot = 0;
+    if (n == 1u && waiting[0]) return offer_one(ctx, sink, path_out, cap);
+
+    for (slot = 0; slot < (u8)WP_DOCS_MAX; slot++) {
+        if (!waiting[slot]) continue;
+        /* The place for it: whatever an earlier answer opened is parked.
+           Without room the file stays, for the next start. */
+        if (wp_docs_make_room(ctx) != WP_OK) break;
+        ctx->recovery_slot = slot;
+        ans = offer_one(ctx, sink, saved, (u32)sizeof(saved));
+        if (ans == WP_RECOVERY_RECOVERED) {
+            out = WP_RECOVERY_RECOVERED;
+        } else if (ans == WP_RECOVERY_USE_SAVED) {
+            if (saved[0] != '\0' && wp_action_load_file(ctx, saved, sink) == WP_OK) out = WP_RECOVERY_RECOVERED;
+            else if (out == WP_RECOVERY_NONE) out = WP_RECOVERY_USE_SAVED;
+        }
+    }
+    return out;
+}
+
 wp_bool wp_action_term_request(wp_app_ctx *ctx, wp_image_source *img_src)
 {
+    if (!wp_docs_recovery_write(ctx, img_src)) return WP_FALSE;
     if (!ctx->doc_loaded || !wp_document_is_modified(ctx->doc)) {
         ctx->quit_requested = WP_TRUE;
         return WP_TRUE;

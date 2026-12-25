@@ -237,6 +237,7 @@ typedef enum {
     WP_MSACTION_PASTE_FORMAT,     /* Atari Works' ^Y: a kept look put on the paragraphs */
     WP_MSACTION_INSERT_DATE,      /* Atari Works' Shift^D */
     WP_MSACTION_INSERT_TIME,      /* Atari Works' Shift^T */
+    WP_MSACTION_CLOSE,            /* Atari Works' ^W: this document, not the program */
     /* Atari Works' Font/Style/Size macros (M30 T30.1): F1-F10 and
        Shift+F1-F10 are macros 1-20, FIRST + slot. */
     WP_MSACTION_MACRO_FIRST,

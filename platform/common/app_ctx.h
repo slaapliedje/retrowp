@@ -13,6 +13,7 @@
 #include "pagecanvas.h"
 #include "platform.h"
 #include "settings.h"
+#include "docs.h"
 
 /* Room for a native path in wp_app_ctx. Longer than any target needs
    (8.3 names on the ST and DOS; AmigaDOS and the Mac stay well under)
@@ -39,6 +40,20 @@
    always the single source of truth for "where editing currently
    applies," matching how app_shell.c's pre-M8.5 g_cursor already worked
    (this app has no separate mouse-driven text cursor concept). */
+/* What autosave (autosave.h) knows of a document; `minutes` and `told` are
+   the program's, the rest goes with the document (docs.h). */
+typedef struct {
+    u16     minutes;     /* the shell's to set from the config file; 0 = off */
+    wp_bool armed;       /* there are changes the recovery file lacks */
+    wp_bool told;        /* a failed write has been reported */
+    u32     written;     /* doc->edits as the recovery file holds it */
+    u32     seen;        /* doc->edits at the last look */
+    u32     due_from;    /* ticks: the first change the copy lacks */
+    u32     changed_at;  /* ticks: the latest change seen */
+} wp_autosave_state;
+
+struct wp_parked_doc;    /* docs.c */
+
 typedef struct wp_app_ctx {
     wp_document     *doc;      /* not owned */
     wp_undo_journal *journal;  /* not owned */
@@ -201,15 +216,16 @@ typedef struct wp_app_ctx {
     void      (*settings_changed)(struct wp_app_ctx *ctx);
     /* Autosave (autosave.h): `minutes` is the shell's to set from the
        config file (0 = off); the rest is wp_autosave_poll's own. */
-    struct {
-        u16     minutes;
-        wp_bool armed;       /* there are changes the recovery file lacks */
-        wp_bool told;        /* a failed write has been reported */
-        u32     written;     /* doc->edits as the recovery file holds it */
-        u32     seen;        /* doc->edits at the last look */
-        u32     due_from;    /* ticks: the first change the copy lacks */
-        u32     changed_at;  /* ticks: the latest change seen */
-    } autosave;
+    wp_autosave_state autosave;
+
+    /* The other open documents (docs.h), least recently used first.
+       keep_open: the shell's to set -- New and Open then keep the
+       document they find instead of replacing it. recovery_slot: which of
+       the recovery files is the current document's. */
+    struct wp_parked_doc **parked;   /* NULL until a second one is open */
+    u8          parked_count;
+    wp_bool     keep_open;
+    u8          recovery_slot;
 
     wp_prompt prompt;   /* the status line's one-line text prompt (prompt.h) */
 

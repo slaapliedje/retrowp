@@ -4824,6 +4824,21 @@ A window version for a Linux desktop built on EFL, ResurrectionE first
 - [ ] **T39.3 On a real desktop.** Wayland, a scaled screen, printing and
   the Pi link from it; a desktop file, an icon and a package.
 
+## M40 — The rest of Atari Works parity
+
+From docs/gap-analysis.md, items 12 to 14.
+
+- [x] **T40.1 Several open documents.** Up to eight, one on the screen:
+  File > Documents... and File > Close on every machine
+  (`platform/common/docs.c`). The current document stays at `ctx->doc`; the
+  others are parked and exchanged with it, so switching allocates nothing.
+  Undo, caret, marks and scroll go with the document; the clipboard and vi's,
+  Emacs' and WordPerfect's registers stay with the writer. Each has its own
+  recovery file (`RETROWP.REC`, `.RE1`, ...), written as it is parked. Atari
+  Works gives each document a window; RetroWP shows one at a time.
+- [ ] **T40.2 Pictures by hand.** Select a picture, move and resize it.
+- [ ] **T40.3 Drawing tools.** Lines, boxes and fills drawn on the page.
+
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).
 - [ ] Platform-free logic unit-tested on host.

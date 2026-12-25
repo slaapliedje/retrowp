@@ -912,7 +912,7 @@ DOS_OVERLAID = format_rtf_import format_rtf_export format_prn format_md \
                format_stw format_wmf format_txt format_ws_import \
                bitmapfile drawfile merge stylefile \
                vimode emacs wordstar msword wordperfect \
-               tools chatlog editcase recovery spell grammar search \
+               tools chatlog editcase recovery docs spell grammar search \
                help_doc help_view jis kanadict romaji kanaconv \
                toc docindex annot labels dialog_tcell config settings translate \
                translate_ui

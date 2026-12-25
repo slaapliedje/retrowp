@@ -270,7 +270,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 ### File
 | Atari Works item / option | RetroWP | Where / what differs |
 |---|---|---|
-| New ^N, Open ^O, Close ^W | has / partial | FILE_NEW, FILE_OPEN. ^W is Quit because RetroWP holds one document |
+| New ^N, Open ^O, Close ^W | has | FILE_NEW, FILE_OPEN, FILE_CLOSE: up to eight documents, New and Open keep the one they find (docs.h) |
 | Save ^S, Save As Shift^S | has | FILE_SAVE, FILE_SAVE_AS; msword.c ml_atariworks |
 | Import File Shift^O (ASCII, RTF) | has | Open reads TXT/RTF/MD/STW/WordStar, and ODT/DOCX via the Pi |
 | Export File Shift^E (ASCII, RTF) | partial | Save As by extension (RTF/TXT/MD). No Export item, and Shift^E is unbound. Writes LF/CRLF but has no CR/LF choice |
@@ -307,7 +307,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Preferences: currency, number punctuation, short-date format | missing | (feeds date insertion, also missing) |
 | Preferences: ASCII line ends CR/LF, LF, CR; "line ends only after paragraphs" | partial | reads all three. No write choice |
 | Spelling prefs: language, user dictionary, ignore 1-letter words, ignore words with digits, hyphen parts separately | partial | A user dictionary since step 3 (WPUSER.DIC, Add to my words). Words are letters only, so digits and hyphens already split them; no language choice or one-letter option |
-| Activate Document (several open documents) | missing | one document per session |
+| Activate Document (several open documents) | has | File > Documents... on every machine; one window shows one at a time, where Atari Works gives each a window |
 | Show/Hide Ruler | missing | the ruler bar is always on |
 | Show/Hide Tools (drawing palette) | missing | no drawing palette. RetroWP's toolbar is the ruler-bar buttons |
 
@@ -363,7 +363,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 9. **User-defined line spacing** (extra points). *Done: Format > Line Spacing..., as lines or at least N points.*
 10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**. *Done: ^K/^Y under the Atari Works keys, Format > Delete Style....*
 11. **Date/time insert, Shift^D/Shift^T**: needs a clock in retroplat's seam. *Done: plat_clock_now in retroplat, Edit > Insert Date/Time.*
-12. **Multiple open documents (Activate Document)**, with ^W as Close, not Quit.
+12. **Multiple open documents (Activate Document)**, with ^W as Close, not Quit. *Done: File > Documents... and Close, up to eight, each with its own recovery file.*
 13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked.
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).

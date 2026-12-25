@@ -13,9 +13,8 @@
  * without asking anything and leaves. The next time it starts it says so,
  * and the writer chooses: the recovered changes, or the file as last saved.
  *
- * ONE FILE, beside the configuration (the shell's recovery_path:
- * C:\RETROWP.REC on the ST). RetroWP holds one document, so one slot is
- * enough, and a fixed place works for an untitled document and for one
+ * ONE FILE for each open document (docs.h), beside the configuration (the shell's recovery_path:
+ * C:\RETROWP.REC on the ST). A fixed place works for an untitled document and for one
  * that came from a write-protected disk, where a copy beside it could not
  * go. It is a header -- what the document was called and how it was saved
  * -- and then the document as RTF, pictures included:
@@ -54,6 +53,14 @@ struct wp_app_ctx;
    without marking it saved. On success the file is the document's
    (recovery_owned). */
 wp_status wp_recovery_write(struct wp_app_ctx *ctx, wp_image_source *img_src);
+
+/* The recovery file of the current document: recovery_path, or for the
+   second open one on, its last letter a digit (docs.h). "" for none. The
+   string is good until the next call. */
+const char *wp_recovery_file(const struct wp_app_ctx *ctx);
+
+/* That name made from any path and slot. */
+void wp_recovery_slot_name(const char *path, u8 slot, char *out, u32 cap);
 
 /* Whether a recovery file is waiting: one that exists and has the header.
    The document's name goes to path_out ("" for an untitled one), and
