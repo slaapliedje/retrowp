@@ -30,6 +30,12 @@ void timer_host_set_bias(u32 bias)
     if (bias != 0) test_skip("the clock cannot be set here");
 }
 
+/* Likewise the wall clock: the date this machine says can't be chosen. */
+void timer_host_set_clock(const void *fixed)
+{
+    if (fixed != NULL) test_skip("the date cannot be set here");
+}
+
 /* SVR4 has putenv alone, and no way to take a name out: an empty value
    is as near as it comes. */
 int setenv(const char *name, const char *value, int overwrite)

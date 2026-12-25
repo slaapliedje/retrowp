@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
+#include "exportsink.h"
 #include "merge.h"
 #include "styles.h"
 #include "format_rtf.h"
@@ -28,11 +29,14 @@ typedef struct {
     u32 cap;
     u32 pos;    /* total bytes the document needs, regardless of mode */
     u16 cmt_open;   /* the margin note (annot.h) whose text is being written: 0 none */
+    wp_bool stream; /* to exportsink.h's buffer instead of `out` */
 } rtf_writer;
 
 static void rtf_write_bytes(rtf_writer *w, const u8 *bytes, u32 n)
 {
-    if (w->out != NULL) {
+    if (w->stream) {
+        wp_sink_put(bytes, n);
+    } else if (w->out != NULL) {
         u32 i;
         for (i = 0; i < n && w->pos + i < w->cap; i++) w->out[w->pos + i] = bytes[i];
     }
@@ -864,6 +868,7 @@ wp_status format_rtf_export_images(const wp_document *doc, u8 *out, u32 out_cap,
     w.cap = 0;
     w.pos = 0;
     w.cmt_open = 0;
+    w.stream = WP_FALSE;
     rtf_emit_document(&w, doc, &ct, src);
 
     if (out_len) *out_len = w.pos;
@@ -881,4 +886,22 @@ wp_status format_rtf_export_images(const wp_document *doc, u8 *out, u32 out_cap,
 wp_status format_rtf_export(const wp_document *doc, u8 *out, u32 out_cap, u32 *out_len)
 {
     return format_rtf_export_images(doc, out, out_cap, out_len, NULL);
+}
+
+wp_status format_rtf_export_stream(const wp_document *doc, const wp_image_source *src,
+                                    wp_export_write_fn fn, void *user, u32 *out_len)
+{
+    rtf_color_table ct;
+    rtf_writer w;
+
+    rtf_build_color_table(doc, &ct);
+    w.out = NULL;
+    w.cap = 0;
+    w.pos = 0;
+    w.cmt_open = 0;
+    w.stream = WP_TRUE;
+    wp_sink_begin(fn, user);
+    rtf_emit_document(&w, doc, &ct, src);
+    if (out_len) *out_len = w.pos;
+    return wp_sink_end();
 }

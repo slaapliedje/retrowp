@@ -64,9 +64,13 @@ From the manual:
   (^L here), Bold, Italic, Underline, Outline (^E, M30 T30.3), Superscript,
   Subscript, then Size, Font and Type Macros.
 - **Format:** ^K Copy Format (3-24). Alignment and line spacing have no keys.
+  RetroWP: ^K is Define Style... and ^Y (Paste Format) is Style...; Format >
+  Delete Style... is Delete Format, and Format > Line Spacing... takes any
+  multiple or an at-least height.
 - **Keyboard only:** ^T swap the two characters before the cursor, ^M merge the
   selected paragraphs, Shift^C capitalise, Shift^U upper case, Shift^L lower case,
-  Shift^D insert date, Shift^T insert time (3-4, 3-27).
+  Shift^D insert date, Shift^T insert time (3-4, 3-27). RetroWP: Edit > Insert
+  Date and Insert Time, from retroplat's plat_clock_now.
 - **F1-F10 and Shift+F1-F10:** the user's font/size/style macros 1-20 (3-14).
   RetroWP: type macros (platform/common/typemacro.h, M30 T30.1), the Format
   menu's Type Macros... on every keymap; under this one F1 is no longer Help
@@ -86,8 +90,8 @@ Insert keys. The spreadsheet's Clr Home and Control+arrows (5-6, 5-21) are
 the nearest Atari Works evidence.
 
 **Conflict with RetroWP today:** ^A here is Select All, ^H is Fonts, ^L is
-Normal and ^K is Copy Format; check each against `g_wp_actions`' shortcuts
-before binding.
+Normal, ^K is Copy Format and ^Y Paste Format; check each against
+`g_wp_actions`' shortcuts before binding.
 
 ## Final Writer (Amiga)
 

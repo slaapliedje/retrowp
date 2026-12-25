@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
+#include "exportsink.h"
 #include "format_txt.h"
 #include "codepage.h"
 #include "jis.h"
@@ -116,6 +117,30 @@ wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
     }
 
     return WP_OK;
+}
+
+wp_status format_txt_export_stream(const wp_document *doc, wp_export_write_fn fn, void *user,
+                                    u32 *out_len)
+{
+    u32 si, pi;
+    static const u8 nl = '\n';
+
+    wp_sink_begin(fn, user);
+    for (si = 0; si < doc->section_count; si++) {
+        const wp_section *sec = &doc->sections[si];
+        for (pi = 0; pi < sec->para_count; pi++) {
+            const wp_paragraph *para = &sec->paras[pi];
+            u16 ri;
+
+            for (ri = 0; ri < para->run_count; ri++) {
+                wp_span span = para->runs[ri].text;
+                if (span.length > 0) wp_sink_put(wp_strpool_get(&doc->strings, span), span.length);
+            }
+            wp_sink_put(&nl, 1);
+        }
+    }
+    if (out_len) *out_len = export_size(doc);
+    return wp_sink_end();
 }
 
 u16 format_txt_guess_codepage(const u8 *bytes, u32 len)

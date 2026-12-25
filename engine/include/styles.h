@@ -54,4 +54,11 @@ wp_status wp_style_next_pstyle(wp_document *doc, const wp_paragraph *para, wp_ps
    or past the stylesheet. */
 const u8 *wp_style_name(const wp_document *doc, u16 id, u32 *len);
 
+/* Takes style `id` out of the stylesheet (Atari Works' Delete Format).
+   Its paragraphs keep their look and are in no style; the styles after
+   it move down one, and every paragraph format is renumbered to match in
+   place, so a handle anything holds -- a paragraph, the undo journal --
+   still means what it did. WP_ERR for 0 or past the stylesheet. */
+wp_status wp_style_delete(wp_document *doc, u16 id);
+
 #endif /* WP_STYLES_H */

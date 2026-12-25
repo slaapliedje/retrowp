@@ -101,9 +101,9 @@ M37, M22, M23.
 
 - **Atari Works' keys that RetroWP has given other jobs:** decided
   2026-12-23, follow Atari Works: ^G is Go to page, ^D is left unbound,
-  Insert Image and Dictate are Shift^G and Shift^V. Still unbound: ^Z
-  Select Picture, ^Y Paste Format, ^K Copy Format, Shift^H Header/Footer,
-  Shift^E Export.
+  Insert Image and Dictate are Shift^G and Shift^V. ^K and ^Y are Copy
+  and Paste Format since 2026-12-24. Still unbound: ^Z Select Picture,
+  Shift^H Header/Footer, Shift^E Export.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** nothing since v0.21.0 is released.
@@ -323,9 +323,9 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 ### Format
 | Item | RetroWP | Where / what differs |
 |---|---|---|
-| Line Spacing: Single, 1½, Double, user-defined 0-255 pt extra | partial | PARA_SINGLE/ONEHALF/DOUBLE (ruler bar). No user-defined spacing |
+| Line Spacing: Single, 1½, Double, user-defined 0-255 pt extra | has | Format > Line Spacing... on every machine (step 4 parity, 2026-12-24): Single, 1.5, Double, any multiple 0.5-5 lines, or at least 1-144 pt. Atari Works' "extra points" is offered as the height it gives, since the model (like RTF) has no "extra" |
 | Left, Right, Centered, Justified | has | PARA_* and FORMAT_ALIGN. ST menu has Left/Center/Right; Justify is ruler bar only |
-| Copy Format ^K / Paste Format ^Y (named paragraph formats) | partial | Define Style... / Style... do the same job, under other names. ^K/^Y unbound |
+| Copy Format ^K / Paste Format ^Y (named paragraph formats) | has | Define Style... / Style... do the same job, under other names; ^K and ^Y run them under the Atari Works keys, and Format > Delete Style... is Delete Format (step 4 parity, 2026-12-24) |
 | Delete Format | missing | styles.h has no delete |
 | Title Page | has | FORMAT_TITLEPAGE (T30.4) |
 | Set Page # (starting page number) | missing | wp_section has no start number |
@@ -347,7 +347,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 |---|---|---|
 | ^T swap, ^M merge paragraphs | has | WP_MLOP_TRANSPOSE, MERGE_PARAS |
 | Shift^C / Shift^U / Shift^L case | has | WP_MLOP_CASE_* |
-| Shift^D date, Shift^T time | missing | the platform seam has no clock |
+| Shift^D date, Shift^T time | has | Edit > Insert Date / Insert Time on every machine, Shift^D/Shift^T under the Atari Works keys, through retroplat's new plat_clock_now (step 4 parity, 2026-12-24). The format is fixed ("24 December 2026", "14:05") until Preferences exist; the ZX has no clock |
 | Double-click word, Shift+double-click line, Ctrl+double-click paragraph | has | selunit.c (keymaps.md) |
 
 ### Missing or partial, ranked (most-used first)
@@ -360,9 +360,9 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 6. **Superscript/Subscript** as Style items. The model already has them. *Done in step 4: a Style menu on every machine.*
 7. **Header/Footer font, size, style and distance**: RetroWP's are plain one-liners.
 8. **Set Page #**: starting page number per document or section.
-9. **User-defined line spacing** (extra points).
-10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**.
-11. **Date/time insert, Shift^D/Shift^T**: needs a clock in retroplat's seam.
+9. **User-defined line spacing** (extra points). *Done: Format > Line Spacing..., as lines or at least N points.*
+10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**. *Done: ^K/^Y under the Atari Works keys, Format > Delete Style....*
+11. **Date/time insert, Shift^D/Shift^T**: needs a clock in retroplat's seam. *Done: plat_clock_now in retroplat, Edit > Insert Date/Time.*
 12. **Multiple open documents (Activate Document)**, with ^W as Close, not Quit.
 13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked.
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.

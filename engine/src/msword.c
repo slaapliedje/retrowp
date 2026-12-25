@@ -682,9 +682,15 @@ static const wp_ml_binding ml_atariworks[] = {
     OP('c', SCTRL, WP_MLOP_CASE_CAPITAL),
     OP('u', SCTRL, WP_MLOP_CASE_UPPER),
     OP('l', SCTRL, WP_MLOP_CASE_LOWER),
+    SACT('d', WP_MSACTION_INSERT_DATE),
+    SACT('t', WP_MSACTION_INSERT_TIME),
     /* Search > Go to page (3-9). ^D, Atari Works' Draw Pattern, has no
        counterpart here and is left unbound. */
     ACT('g', WP_MSACTION_GOTO_PAGE),
+    /* Format (3-24): ^K Copy Format, ^Y Paste Format -- named paragraph
+       formats, which RetroWP's styles are (keymap.c maps them). */
+    ACT('k', WP_MSACTION_COPY_FORMAT),
+    ACT('y', WP_MSACTION_PASTE_FORMAT),
     /* RetroWP's own, which take ^G and ^D in the other layouts
        (actions.c). Here they go to Shift+Control keys Atari Works leaves
        free: Shift^G for Insert Image, and Shift^V (voice) for Dictate,

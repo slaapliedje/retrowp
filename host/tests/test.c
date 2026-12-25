@@ -24,6 +24,9 @@ int test_run_all(const test_case *cases, int count)
         if (setjmp(g_skip) != 0) {
             printf("SKIP %s (%s)\n", cases[i].name, g_skip_why);
             skipped++;
+            /* Flushed like a PASS: when a suite dies on a slow machine,
+               out.txt's last line must be the last case that ended. */
+            (void)fflush(stdout);
             continue;
         }
         cases[i].fn();

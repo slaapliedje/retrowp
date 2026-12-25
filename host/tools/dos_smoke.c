@@ -92,6 +92,7 @@ int main(void)
 
     (void)rp_conformance_files("", conformance_report);
     (void)rp_conformance_clipboard(conformance_report);
+    (void)rp_conformance_clock(conformance_report);
     if (g_conf_ok) report("seam_conformance: PASS\r\n");
     else all_ok = WP_FALSE;
 

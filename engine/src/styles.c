@@ -221,3 +221,19 @@ wp_status wp_style_restyle(wp_document *doc, u16 id)
     }
     return st;
 }
+
+wp_status wp_style_delete(wp_document *doc, u16 id)
+{
+    u16 i;
+
+    if (doc == NULL || id == 0 || id >= doc->named_count) return WP_ERR;
+    for (i = 0; i < doc->pstyle_count; i++) {
+        wp_para_style *ps = &doc->pstyles[i];
+        if (ps->style_id == id) ps->style_id = 0;
+        else if (ps->style_id > id) ps->style_id--;
+    }
+    for (i = id; i + 1 < doc->named_count; i++) doc->named[i] = doc->named[i + 1];
+    doc->named_count--;
+    wp_document_mark_modified(doc);
+    return WP_OK;
+}

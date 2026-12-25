@@ -4,6 +4,7 @@
 
 #include "types.h"
 #include "docmodel.h"
+#include "exportsink.h"
 
 /* Plain UTF-8 text import/export. Policy is documented in full in
    docs/formats/txt.md -- summary: each newline-terminated line is exactly
@@ -42,5 +43,10 @@ wp_status format_txt_import_codepage(const u8 *bytes, u32 len, u16 codepage, wp_
    too small; call once with out_cap == 0 to just measure. */
 wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
                              u32 *out_len);
+
+/* The same text handed to `fn` as it is made (format_rtf.h's
+   format_rtf_export_stream explains why). */
+wp_status format_txt_export_stream(const wp_document *doc, wp_export_write_fn fn, void *user,
+                                    u32 *out_len);
 
 #endif /* WP_FORMAT_TXT_H */

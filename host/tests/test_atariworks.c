@@ -109,8 +109,10 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'G', SCTRL, WP_MSACTION_INSERT_IMAGE }, /* RetroWP's own, on free keys */
         { 'V', SCTRL, WP_MSACTION_DICTATE },
         { 'e', CTRL, WP_MSACTION_FORMAT_OUTLINE }, /* M30 T30.3 */
-        { 'k', CTRL, WP_MSACTION_BEEP },          /* Copy Format: not built */
-        { 'D', SCTRL, WP_MSACTION_BEEP },         /* the date: no clock yet */
+        { 'k', CTRL, WP_MSACTION_COPY_FORMAT },   /* Format, 3-24 */
+        { 'y', CTRL, WP_MSACTION_PASTE_FORMAT },
+        { 'D', SCTRL, WP_MSACTION_INSERT_DATE },  /* keyboard only, 3-27 */
+        { 'T', SCTRL, WP_MSACTION_INSERT_TIME },
         { 'z', CTRL, WP_MSACTION_BEEP },          /* not Atari Works' (the Undo key is) */
         { 'B', SCTRL, WP_MSACTION_BEEP }          /* Shift is matched exactly */
     };

@@ -38,6 +38,11 @@ void test_stylemenu_super_and_sub_exclude_each_other(void);
 void test_stylemenu_plain_text_clears_the_letters(void);
 void test_stylemenu_without_a_selection_sets_what_is_typed(void);
 void test_stylemenu_control_l_is_plain_text(void);
+void test_linespacing_typed_values(void);
+void test_linespacing_dialog_sets_the_paragraphs(void);
+void test_deletestyle_keeps_the_look(void);
+void test_atariworks_copy_and_paste_format_keys(void);
+void test_insert_date_and_time(void);
 void test_titlepage_rtf_round_trip(void);
 void test_tableader_rtf_round_trip(void);
 void test_tableader_style_sheet(void);
@@ -851,6 +856,9 @@ void test_docmodel_pstyle_and_cstyle_set(void);
 /* test_image.c (M15 Phase 1) */
 void test_image_add_get_roundtrip(void);
 void test_image_merge_absorbing_a_picture_undoes_to_the_picture(void);
+void test_exportstream_matches_the_buffered_export(void);
+void test_exportstream_stops_at_a_failing_write(void);
+void test_actions_save_needs_no_block_the_size_of_the_file(void);
 void test_image_merge_text_onto_a_picture_keeps_the_text(void);
 void test_image_undoing_enter_on_a_picture_keeps_the_picture(void);
 void test_image_typing_on_a_picture_goes_after_it(void);
@@ -1100,6 +1108,11 @@ static const test_case g_cases[] = {
     { "stylemenu_plain_text_clears_the_letters", test_stylemenu_plain_text_clears_the_letters },
     { "stylemenu_without_a_selection_sets_what_is_typed", test_stylemenu_without_a_selection_sets_what_is_typed },
     { "stylemenu_control_l_is_plain_text", test_stylemenu_control_l_is_plain_text },
+    { "linespacing_typed_values", test_linespacing_typed_values },
+    { "linespacing_dialog_sets_the_paragraphs", test_linespacing_dialog_sets_the_paragraphs },
+    { "deletestyle_keeps_the_look", test_deletestyle_keeps_the_look },
+    { "atariworks_copy_and_paste_format_keys", test_atariworks_copy_and_paste_format_keys },
+    { "insert_date_and_time", test_insert_date_and_time },
     { "titlepage_rtf_round_trip", test_titlepage_rtf_round_trip },
     { "tableader_rtf_round_trip", test_tableader_rtf_round_trip },
     { "tableader_style_sheet", test_tableader_style_sheet },
@@ -1837,6 +1850,9 @@ static const test_case g_cases[] = {
 
     { "image_add_get_roundtrip", test_image_add_get_roundtrip },
     { "image_merge_absorbing_a_picture_undoes_to_the_picture", test_image_merge_absorbing_a_picture_undoes_to_the_picture },
+    { "exportstream_matches_the_buffered_export", test_exportstream_matches_the_buffered_export },
+    { "exportstream_stops_at_a_failing_write", test_exportstream_stops_at_a_failing_write },
+    { "actions_save_needs_no_block_the_size_of_the_file", test_actions_save_needs_no_block_the_size_of_the_file },
     { "image_merge_text_onto_a_picture_keeps_the_text", test_image_merge_text_onto_a_picture_keeps_the_text },
     { "image_undoing_enter_on_a_picture_keeps_the_picture", test_image_undoing_enter_on_a_picture_keeps_the_picture },
     { "image_typing_on_a_picture_goes_after_it", test_image_typing_on_a_picture_goes_after_it },

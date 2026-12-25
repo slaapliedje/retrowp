@@ -73,6 +73,33 @@ Eight padded titles need 52 columns. Trimmed, they need 44, which is still
 too wide for ST Low's 40. So in ST Low Desk also loses its leading space
 and Format becomes "Fmt" (`wp_menu_titles_fit`), giving exactly 40.
 
+
+### Line Spacing and Delete Style (gap analysis step 4, parity)
+
+Format > Line Spacing... (object 83) and Format > Delete Style... (84) are
+appended to the array and linked last in Format's chain, which now has
+eleven items; OF_LASTOB moved from Subscript to Delete Style. Both were
+opened in Hatari (ST Medium, EmuTOS): Format lists all eleven, Style and
+Help still open their own boxes, and Line Spacing's Double respaced the
+caret's paragraph.
+
+Edit > Insert Date (85) and Insert Time (86), Atari Works' Shift+^D and
+Shift+^T, follow Go to Page in Edit's chain; OF_LASTOB is now on Insert
+Time. They read the clock through retroplat's `plat_clock_now`, which on
+the ST is GEMDOS Tgetdate/Tgettime. The smoke's seam conformance checks
+that the date it answers is a real one.
+
+### Save streams the file (gap analysis step 4)
+
+Save used to build the whole file in one block before writing it, so a
+document cost its size twice at the moment of saving. On a 1MB Mega STE
+(TOS 2.06) the smoke's memory-budget check, a 24 KB document with 28 KB
+left, failed on exactly that block. Save now writes RTF, text and
+Markdown into the file 512 bytes at a time as it exports
+(`engine/include/exportsink.h`), and the check saves the same way. Only
+the copy to the Pi is still built whole, since one request carries it.
+Where that doesn't fit, the save stands and the status line says so.
+
 ## Native Features (NF_STDERR / NF_EXIT) gotcha
 
 The CI smoke test (`host/tools/atari_smoke.c`) uses Hatari/ARAnyM's Native

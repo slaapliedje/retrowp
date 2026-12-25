@@ -233,6 +233,10 @@ typedef enum {
     WP_MSACTION_PARAGRAPH,        /* the Paragraph requester: alignment and spacing */
     WP_MSACTION_FORMAT_OUTLINE,   /* Atari Works' ^E (M30 T30.3) */
     WP_MSACTION_GOTO_PAGE,        /* Atari Works' ^G, Search > Go to page */
+    WP_MSACTION_COPY_FORMAT,      /* Atari Works' ^K: the paragraph's look kept under a name */
+    WP_MSACTION_PASTE_FORMAT,     /* Atari Works' ^Y: a kept look put on the paragraphs */
+    WP_MSACTION_INSERT_DATE,      /* Atari Works' Shift^D */
+    WP_MSACTION_INSERT_TIME,      /* Atari Works' Shift^T */
     /* Atari Works' Font/Style/Size macros (M30 T30.1): F1-F10 and
        Shift+F1-F10 are macros 1-20, FIRST + slot. */
     WP_MSACTION_MACRO_FIRST,

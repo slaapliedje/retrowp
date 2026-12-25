@@ -172,6 +172,7 @@ int main(void)
         int before = g_fail;
         (void)rp_conformance_files("", conformance_report);
         (void)rp_conformance_clipboard(conformance_report);
+        (void)rp_conformance_clock(conformance_report);
         if (g_fail == before) {
             g_pass++;
             nf_log("PASS: seam conformance: files and clipboard (EOF, cap 0, missing files)\r\n");
@@ -223,6 +224,10 @@ int main(void)
         nf_log_long("  Malloc(-1) before load:      ", free_before);
         nf_log_long("  Malloc(-1) after load+edit:   ", free_after_load);
         nf_log_long("  Malloc(-1) after free:        ", free_after_free);
+        if (wp_atari_memory_budget_fail_line() != 0) {
+            nf_log_long("      failed at platform/atari/app_shell.c line",
+                        (long)wp_atari_memory_budget_fail_line());
+        }
         check(budget_ok,
               "multi-page doc (paginate/edit/save) stays within 1MB budget, no gross leak");
     }

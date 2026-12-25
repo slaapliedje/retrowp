@@ -394,7 +394,14 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_UNDO,             WP_ACT_EDIT_UNDO },
     { WP_MSACTION_PAGE_BREAK,       WP_ACT_PARA_PAGE_BREAK },
     { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN },
-    { WP_MSACTION_GOTO_PAGE,        WP_ACT_EDIT_GOTO_PAGE }
+    { WP_MSACTION_GOTO_PAGE,        WP_ACT_EDIT_GOTO_PAGE },
+    /* Atari Works' Copy Format and Paste Format keep a paragraph's look
+       under a name and put it on others: RetroWP's Define Style... and
+       Style... are that, under their own names. */
+    { WP_MSACTION_COPY_FORMAT,      WP_ACT_FORMAT_DEFINESTYLE },
+    { WP_MSACTION_PASTE_FORMAT,     WP_ACT_FORMAT_STYLE },
+    { WP_MSACTION_INSERT_DATE,      WP_ACT_EDIT_INSERTDATE },
+    { WP_MSACTION_INSERT_TIME,      WP_ACT_EDIT_INSERTTIME }
 };
 
 static const wp_ml_layout *mw_layout_of(wp_keymap_id id)

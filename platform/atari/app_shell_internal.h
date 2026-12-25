@@ -287,7 +287,14 @@
 #define WP_MENU_OBJ_STYLE_PLAIN            80
 #define WP_MENU_OBJ_STYLE_SUPER            81
 #define WP_MENU_OBJ_STYLE_SUB              82
-#define WP_MENU_OBJ_COUNT        83
+/* Format > Line Spacing... (gap analysis step 4), appended last in the Format chain. */
+#define WP_MENU_OBJ_FORMAT_SPACING         83
+/* Format > Delete Style... (gap analysis step 4), appended after it. */
+#define WP_MENU_OBJ_FORMAT_DELETESTYLE     84
+/* Edit > Insert Date and Insert Time (gap analysis step 4), appended last in the Edit chain. */
+#define WP_MENU_OBJ_EDIT_INSERTDATE        85
+#define WP_MENU_OBJ_EDIT_INSERTTIME        86
+#define WP_MENU_OBJ_COUNT        87
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 
@@ -417,6 +424,7 @@ wp_bool wp_atari_file_clipboard_selfcheck(void);
    log; the return value is the pass/fail verdict: page_count > 1,
    comfortable headroom after loading, and mem_atari_live_count() == 0
    after everything is freed. */
+short wp_atari_memory_budget_fail_line(void);   /* app_shell.c line of the failing step, or 0 */
 wp_bool wp_atari_memory_budget_selfcheck(long *free_before_out,
                                           long *free_after_load_out,
                                           long *free_after_free_out);

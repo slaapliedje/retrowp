@@ -697,6 +697,115 @@ static wp_status act_para_justify(wp_app_ctx *ctx) { return act_para_align(ctx, 
 static wp_status act_para_single(wp_app_ctx *ctx)  { return change_paragraphs(ctx, set_spacing, 0); }
 static wp_status act_para_onehalf(wp_app_ctx *ctx) { return change_paragraphs(ctx, set_spacing, 360); }
 static wp_status act_para_double(wp_app_ctx *ctx)  { return change_paragraphs(ctx, set_spacing, 480); }
+
+static wp_bool choose_one(wp_app_ctx *ctx, const char *title, const char *const *labels,
+                          u32 count, u32 dflt, u32 *out);
+
+/* A typed number with up to two decimals, as hundredths; -1 for anything
+   else ("1.25" is 125, "2" is 200, "1,5" is 150). */
+static i32 typed_hundredths(const char *t)
+{
+    i32 v = 0, frac = 0;
+    u32 digits = 0, places = 0;
+
+    while (*t == ' ') t++;
+    for (; *t >= '0' && *t <= '9'; t++, digits++) if (v < 10000) v = v * 10 + (*t - '0');
+    if (*t == '.' || *t == ',') {
+        for (t++; *t >= '0' && *t <= '9'; t++, places++) {
+            if (places < 2) { frac = frac * 10 + (*t - '0'); digits++; }
+        }
+        if (places == 1) frac *= 10;
+    }
+    while (*t == ' ') t++;
+    if (t[0] == 'p' && t[1] == 't') t += 2;
+    while (*t == ' ') t++;
+    if (*t != '\0' || digits == 0) return -1;
+    return v * 100 + frac;
+}
+
+/* The line spacing typed for "Lines" (a multiple of single, 0.5 to 5)
+   or "At least" (points, 1 to 144), in wp_para_style's encoding; 0 if
+   it is out of range. Exactly 1 line is single (0). */
+i32 wp_action_typed_spacing(const char *t, wp_bool at_least)
+{
+    i32 h = typed_hundredths(t);
+
+    if (at_least) {
+        if (h < 100 || h > 14400) return 0;
+        return -(i32)(((long)h * 20L + 50L) / 100L);   /* points to twips */
+    }
+    if (h < 50 || h > 500) return 0;
+    if (h == 100) return 0;
+    return (i32)(((long)h * 240L + 50L) / 100L);
+}
+
+/* Format > Line Spacing... (gap analysis step 4, Atari Works' Line
+   Spacing): Single, 1.5 and Double at once; Lines... for any multiple
+   (1.15, 2.5), and At least... for a height in points, which is RTF's
+   and Word's "at least". Atari Works' "extra points" has no place in the
+   document model, so it is offered as the height it gives. */
+static wp_status act_para_spacing(wp_app_ctx *ctx)
+{
+    static const char *const labels[] = { "Single", "1.5 lines", "Double", "Lines...", "At least (points)..." };
+    const wp_para_style *ps;
+    i32 cur = 0, ls;
+    u32 dflt = 0, picked;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    {
+        const wp_pos *p = wp_keymap_cursor(ctx);
+        wp_section *sec = wp_document_section_get(ctx->doc, p->section);
+        const wp_paragraph *para = (sec != NULL) ? wp_section_paragraph_get(sec, p->paragraph) : NULL;
+        ps = (para != NULL) ? wp_document_pstyle_get(ctx->doc, para->style) : NULL;
+        if (ps != NULL) cur = ps->line_spacing;
+    }
+    if (cur == 0) dflt = 0;
+    else if (cur == 360) dflt = 1;
+    else if (cur == 480) dflt = 2;
+    else dflt = cur > 0 ? 3u : 4u;
+    if (!choose_one(ctx, "Line Spacing", labels, 5, dflt, &picked)) return WP_OK;
+    if (picked == 0) ls = 0;
+    else if (picked == 1) ls = 360;
+    else if (picked == 2) ls = 480;
+    else {
+        static char text[10];
+        plat_form_field f[1];
+        wp_bool cancelled = WP_FALSE, at_least = (wp_bool)(picked == 4);
+        wp_status st;
+        i32 v;
+        u32 n = 0;
+
+        /* Start from what the paragraph has, in the unit asked for. */
+        if (at_least) v = cur < 0 ? (-cur * 100 + 10) / 20 : 1200;
+        else v = cur > 0 ? (cur * 100 + 120) / 240 : 100;
+        {
+            char d[8];
+            u32 k = 0;
+            i32 w = v / 100, frac = v % 100;
+            do { d[k++] = (char)('0' + w % 10); w /= 10; } while (w != 0 && k < 7);
+            while (k > 0) text[n++] = d[--k];
+            if (frac != 0) {
+                text[n++] = '.';
+                text[n++] = (char)('0' + frac / 10);
+                if (frac % 10 != 0) text[n++] = (char)('0' + frac % 10);
+            }
+            text[n] = '\0';
+        }
+        memset(f, 0, sizeof(f));
+        f[0].kind = PLAT_FORM_TEXT;
+        f[0].label = at_least ? "At least (1-144 pt)" : "Lines (0.5-5)";
+        f[0].text = text; f[0].text_cap = (u32)sizeof(text);
+        st = plat_dialog_form(ctx->window, (const u8 *)"Line Spacing", 12, f, 1, &cancelled);
+        if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+        ls = wp_action_typed_spacing(text, at_least);
+        if (ls == 0 && !(!at_least && typed_hundredths(text) == 100)) {
+            wp_action_tell(ctx, at_least ? "Give a height from 1 to 144 points, as 14 or 13.5"
+                                         : "Give a number of lines from 0.5 to 5, as 1.25");
+            return WP_OK;
+        }
+    }
+    return change_paragraphs(ctx, set_spacing, ls);
+}
 static wp_status act_para_indent_less(wp_app_ctx *ctx) { return change_paragraphs(ctx, shift_indent, -WP_DEFAULT_TAB_TWIPS); }
 static wp_status act_para_indent_more(wp_app_ctx *ctx) { return change_paragraphs(ctx, shift_indent, WP_DEFAULT_TAB_TWIPS); }
 
@@ -2125,19 +2234,47 @@ void wp_action_request_quit_after_save(wp_app_ctx *ctx)
     ctx->quit_requested = WP_TRUE;
 }
 
-/* Writes buf to path whole: open, write, flush, close. The flush is
-   where a full disk shows on a buffered backend; close cannot say. */
-wp_status wp_action_write_whole(const char *path, const u8 *buf, u32 len)
+/* What a save puts in a file it has opened: a buffer held whole, or a
+   document exported straight into the file as it is made. */
+typedef wp_status (*fill_fn)(void *user, plat_file *f);
+
+typedef struct { const u8 *buf; u32 len; } whole_buf;
+
+static wp_status fill_whole(void *user, plat_file *f)
+{
+    const whole_buf *w = (const whole_buf *)user;
+    return plat_file_write(f, w->buf, w->len);
+}
+
+/* An exporter's sink (exportsink.h) that is an open file. */
+static wp_status file_sink(void *user, const u8 *bytes, u32 len)
+{
+    return plat_file_write((plat_file *)user, bytes, len);
+}
+
+/* Open, fill, flush, close. The flush is where a full disk shows on a
+   buffered backend; close cannot say. */
+static wp_status write_filled(const char *path, fill_fn fill, void *user)
 {
     plat_file *f;
     wp_status st;
 
     st = plat_file_open(path, PLAT_FILE_WRITE, &f);
     if (st != WP_OK) return st;
-    st = plat_file_write(f, buf, len);
+    st = fill(user, f);
     if (st == WP_OK) st = plat_file_flush(f);
     plat_file_close(f);
     return st;
+}
+
+/* Writes buf to path whole. */
+wp_status wp_action_write_whole(const char *path, const u8 *buf, u32 len)
+{
+    whole_buf w;
+
+    w.buf = buf;
+    w.len = len;
+    return write_filled(path, fill_whole, &w);
 }
 
 /* `path` with its last part replaced by `name`, in the same folder:
@@ -2273,7 +2410,18 @@ static wp_status copy_over(const char *tmp, const char *path)
 /* Answers WP_OK when the file is safe, WP_ERR with the old copy intact,
    or WP_UNSUPPORTED when this filesystem cannot rename -- then the
    caller writes in place. */
+static wp_status safe_write_filled(const char *path, fill_fn fill, void *user);
+
 wp_status wp_action_safe_write(const char *path, const u8 *buf, u32 len)
+{
+    whole_buf w;
+
+    w.buf = buf;
+    w.len = len;
+    return safe_write_filled(path, fill_whole, &w);
+}
+
+static wp_status safe_write_filled(const char *path, fill_fn fill, void *user)
 {
     /* Static: two paths are a lot for a 4 KB Amiga stack. */
     static char tmp[WP_APP_PATH_MAX];
@@ -2282,7 +2430,7 @@ wp_status wp_action_safe_write(const char *path, const u8 *buf, u32 len)
 
     if (safe_names(path, tmp, old, (u32)sizeof(tmp)) != WP_OK) return WP_UNSUPPORTED;
     (void)plat_file_delete(tmp);           /* a stale one from a crash */
-    st = wp_action_write_whole(tmp, buf, len);
+    st = write_filled(tmp, fill, user);
     if (st != WP_OK) {
         (void)plat_file_delete(tmp);
         return WP_ERR;                      /* the document was not touched */
@@ -2297,16 +2445,29 @@ wp_status wp_action_safe_write(const char *path, const u8 *buf, u32 len)
    truncates first, so a failure halfway has cost the old file, and the
    least it can do is say so and leave the document marked modified so
    nothing later assumes it is safe on disk. */
+static wp_status write_file_filled(wp_app_ctx *ctx, const char *native_path,
+                                   fill_fn fill, void *user, wp_bool marks_saved);
+
 wp_status wp_action_write_file(wp_app_ctx *ctx, const char *native_path,
                                 const u8 *buf, u32 len, wp_bool marks_saved)
+{
+    whole_buf w;
+
+    w.buf = buf;
+    w.len = len;
+    return write_file_filled(ctx, native_path, fill_whole, &w, marks_saved);
+}
+
+static wp_status write_file_filled(wp_app_ctx *ctx, const char *native_path,
+                                   fill_fn fill, void *user, wp_bool marks_saved)
 {
     wp_status st;
 
     g_keep_backup = (wp_bool)(ctx->settings.backup != 0);
-    st = wp_action_safe_write(native_path, buf, len);
+    st = safe_write_filled(native_path, fill, user);
     g_keep_backup = WP_FALSE;
     if (st == WP_UNSUPPORTED) {
-        st = wp_action_write_whole(native_path, buf, len);
+        st = write_filled(native_path, fill, user);
         if (st != WP_OK) {
             wp_action_tell(ctx, "Couldn't save that file");
             return st;
@@ -2692,6 +2853,50 @@ static u32 style_choices(wp_app_ctx *ctx, char names[][48], u32 cap)
         n++;
     }
     return n;
+}
+
+/* Format > Delete Style... (Atari Works' Delete Format): one of the
+   document's own styles chosen, eight to a page, and taken out of the
+   stylesheet; its paragraphs keep their look. Not undone by Undo, as in
+   Atari Works: the paragraphs themselves are unchanged. RetroWP's built-in styles
+   are offered again by Style... once deleted, as they always are. */
+static wp_status act_delete_style(wp_app_ctx *ctx)
+{
+    static char names[STYLE_PICK_MAX][48];
+    static u16 ids[STYLE_PICK_MAX];
+    const char *labels[9];
+    u32 count = 0, first = 0, picked = 0, shown, i;
+    u16 id;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    for (id = 1; id < ctx->doc->named_count && count < STYLE_PICK_MAX; id++) {
+        u32 len;
+        const u8 *nm = wp_style_name(ctx->doc, id, &len);
+        if (nm == NULL || len == 0) continue;
+        if (len > 47) len = 47;
+        memcpy(names[count], nm, len);
+        names[count][len] = '\0';
+        ids[count++] = id;
+    }
+    if (count == 0) {
+        wp_action_tell(ctx, "This document has no styles to delete");
+        return WP_OK;
+    }
+    /* A Cancel of its own: a chooser of one item has none on every
+       machine, and this one cannot be undone. */
+    for (;;) {
+        wp_bool more = (wp_bool)(count - first > 8);
+        shown = more ? 7 : count - first;
+        for (i = 0; i < shown; i++) labels[i] = names[first + i];
+        if (more) labels[shown] = "More...";
+        labels[shown + (more ? 1u : 0u)] = "Cancel";
+        if (!choose_one(ctx, "Delete Style", labels, shown + (more ? 2u : 1u), 0, &picked)) return WP_OK;
+        if (picked == shown + (more ? 1u : 0u)) return WP_OK;
+        if (more && picked == shown) { first += 7; continue; }
+        break;
+    }
+    if (wp_style_delete(ctx->doc, ids[first + picked]) != WP_OK) return WP_ERR;
+    return WP_OK;
 }
 
 /* Format > Style: a style chosen -- eight to a page and "More..." where
@@ -3376,6 +3581,78 @@ static void field_done(wp_app_ctx *ctx, const u8 *text, u32 len)
     if (wp_edit_insert_text(ctx->doc, ctx->journal, *cursor, buf, n, &after) == WP_OK) *cursor = after;
 }
 
+/* ---- Date and time (Atari Works' Shift^D and Shift^T) ---------------- */
+
+static u32 put_num(char *out, u32 n, u32 v, u32 width)
+{
+    char d[6];
+    u32 k = 0;
+    do { d[k++] = (char)('0' + v % 10u); v /= 10u; } while (v != 0 && k < 5);
+    while (k < width && k < 5) d[k++] = '0';
+    while (k > 0) out[n++] = d[--k];
+    return n;
+}
+
+u32 wp_action_date_text(const void *tv, char *out, u32 cap)
+{
+    static const char *const months[] = {
+        "January", "February", "March", "April", "May", "June", "July",
+        "August", "September", "October", "November", "December"
+    };
+    const plat_datetime *t = (const plat_datetime *)tv;
+    u32 n = 0, m;
+
+    if (cap < 24 || t->month < 1 || t->month > 12) { if (cap > 0) out[0] = '\0'; return 0; }
+    n = put_num(out, n, t->day, 1);
+    out[n++] = ' ';
+    for (m = 0; months[t->month - 1][m] != '\0'; m++) out[n++] = months[t->month - 1][m];
+    out[n++] = ' ';
+    n = put_num(out, n, t->year, 4);
+    out[n] = '\0';
+    return n;
+}
+
+u32 wp_action_time_text(const void *tv, char *out, u32 cap)
+{
+    const plat_datetime *t = (const plat_datetime *)tv;
+    u32 n = 0;
+
+    if (cap < 24) { if (cap > 0) out[0] = '\0'; return 0; }
+    n = put_num(out, n, t->hour, 2);
+    out[n++] = ':';
+    n = put_num(out, n, t->minute, 2);
+    out[n] = '\0';
+    return n;
+}
+
+/* Typed at the caret like any text, so Undo takes it back; a selection
+   is not replaced (Atari Works inserts at the cursor). */
+static wp_status insert_clock_text(wp_app_ctx *ctx, wp_bool time_of_day)
+{
+    plat_datetime t;
+    char text[24];
+    u32 n;
+    wp_pos *cursor, after;
+    wp_status st;
+
+    if (!ctx->doc_loaded) return WP_OK;
+    if (plat_clock_now(&t) != WP_OK) {
+        wp_action_tell(ctx, "This machine has no clock to ask");
+        return WP_OK;
+    }
+    n = time_of_day ? wp_action_time_text(&t, text, sizeof(text)) : wp_action_date_text(&t, text, sizeof(text));
+    if (n == 0) {
+        wp_action_tell(ctx, "The clock gave no date");
+        return WP_OK;
+    }
+    cursor = wp_keymap_cursor(ctx);
+    st = wp_edit_insert_text(ctx->doc, ctx->journal, *cursor, (const u8 *)text, n, &after);
+    if (st == WP_OK) *cursor = after;
+    return st;
+}
+static wp_status act_insert_date(wp_app_ctx *ctx) { return insert_clock_text(ctx, WP_FALSE); }
+static wp_status act_insert_time(wp_app_ctx *ctx) { return insert_clock_text(ctx, WP_TRUE); }
+
 /* Tools > Insert Field: a name asked for, typed as «Name» -- a field is
    text, so it can as well be typed or edited by hand. */
 static wp_status act_insert_field(wp_app_ctx *ctx)
@@ -3731,7 +4008,11 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_EDIT_GOTO_PAGE,  WP_MENU_EDIT,   "Go to Page...",  0,       0,    act_edit_goto_page, NULL },
     { WP_ACT_STYLE_PLAIN,     WP_MENU_STYLE,  "Plain Text",     0,       0,    act_style_plain, NULL },
     { WP_ACT_STYLE_SUPER,     WP_MENU_STYLE,  "Superscript",    0,       0,    act_style_super, NULL },
-    { WP_ACT_STYLE_SUB,       WP_MENU_STYLE,  "Subscript",      0,       0,    act_style_sub, NULL }
+    { WP_ACT_STYLE_SUB,       WP_MENU_STYLE,  "Subscript",      0,       0,    act_style_sub, NULL },
+    { WP_ACT_PARA_SPACING,    WP_MENU_FORMAT, "Line Spacing...", 0,      0,    act_para_spacing, NULL },
+    { WP_ACT_FORMAT_DELETESTYLE, WP_MENU_FORMAT, "Delete Style...", 0,   0,    act_delete_style, NULL },
+    { WP_ACT_EDIT_INSERTDATE, WP_MENU_EDIT,  "Insert Date",    0,       0,    act_insert_date, NULL },
+    { WP_ACT_EDIT_INSERTTIME, WP_MENU_EDIT,  "Insert Time",    0,       0,    act_insert_time, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)
@@ -4840,6 +5121,52 @@ wp_status wp_action_load_file(wp_app_ctx *ctx, const char *native_path, wp_image
 static wp_status save_file(wp_app_ctx *ctx, const char *native_path, wp_image_source *img_src,
                            wp_bool to_pi);
 
+/* What Save writes: the document, as RTF, Markdown or text. */
+typedef struct {
+    const wp_document *doc;
+    const wp_image_source *img_src;
+    wp_bool as_rtf, as_md;
+} save_fill;
+
+/* Straight into the file as it is exported, so a 1MB machine never holds
+   the document and the whole file at once (gap analysis step 4: the
+   Mega STE's budget check ran out of room on exactly that). */
+static wp_status fill_export(void *user, plat_file *f)
+{
+    const save_fill *s = (const save_fill *)user;
+
+    if (s->as_rtf) return format_rtf_export_stream(s->doc, s->img_src, file_sink, f, NULL);
+    if (s->as_md) return format_md_export_stream(s->doc, file_sink, f, NULL);
+    return format_txt_export_stream(s->doc, file_sink, f, NULL);
+}
+
+/* The copy on the Pi (T21.6), once the file is safe here: built whole,
+   because one request carries it. A machine without the room for that
+   keeps its save and is told. */
+static void copy_to_pi(wp_app_ctx *ctx, const char *native_path, const wp_image_source *img_src,
+                       wp_bool as_rtf, wp_bool as_md, wp_bool to_pi)
+{
+    u32 needed = 0;
+    u8 *buf;
+    wp_status st;
+
+    if (as_rtf) format_rtf_export_images(ctx->doc, NULL, 0, &needed, img_src);
+    else if (as_md) format_md_export(ctx->doc, NULL, 0, &needed);
+    else format_txt_export(ctx->doc, NULL, 0, &needed);
+    buf = (u8 *)mem_alloc(needed > 0 ? needed : 1);
+    if (buf == NULL) {
+        wp_action_tell(ctx, "Saved; too little memory to copy it to the Pi");
+        return;
+    }
+    st = as_rtf ? format_rtf_export_images(ctx->doc, buf, needed, &needed, img_src)
+       : as_md  ? format_md_export(ctx->doc, buf, needed, &needed)
+                : format_txt_export(ctx->doc, buf, needed, &needed);
+    /* File > Save to Pi says what the Pi answered; Settings' copy on
+       every save speaks only when it fails. */
+    if (st == WP_OK) (void)wp_pistore_put(ctx, native_path, buf, needed, (wp_bool)!to_pi);
+    mem_free(buf);
+}
+
 wp_status wp_action_save_file(wp_app_ctx *ctx, const char *native_path, wp_image_source *img_src)
 {
     wp_bool to_pi = ctx->to_pi;
@@ -4855,8 +5182,7 @@ static wp_status save_file(wp_app_ctx *ctx, const char *native_path, wp_image_so
     wp_bool as_rtf = (wp_bool)(wp_path_ends_with_ci(native_path, ".RTF") ||
                                (!wp_path_has_extension(native_path) && ctx->doc_rtf));
     wp_bool as_md = wp_path_ends_with_ci(native_path, ".MD");
-    u32 needed = 0;
-    u8 *buf;
+    save_fill fill;
     wp_status st;
 
     if (!ctx->doc_loaded) return WP_OK;
@@ -4876,42 +5202,16 @@ static wp_status save_file(wp_app_ctx *ctx, const char *native_path, wp_image_so
         return convert_export(ctx, native_path, format_id);
     }
 
-    /* The two-call sizing convention every exporter shares. */
-    if (as_rtf) {
-        if (img_src != NULL) format_rtf_export_images(ctx->doc, NULL, 0, &needed, img_src);
-        else                 format_rtf_export(ctx->doc, NULL, 0, &needed);
-    } else if (as_md) {
-        format_md_export(ctx->doc, NULL, 0, &needed);
-    } else {
-        format_txt_export(ctx->doc, NULL, 0, &needed);
+    fill.doc = ctx->doc;
+    fill.img_src = img_src;
+    fill.as_rtf = as_rtf;
+    fill.as_md = as_md;
+    st = write_file_filled(ctx, native_path, fill_export, &fill, WP_TRUE);
+    /* The copy on the Pi only once the file is safe here: a Pi that does
+       not answer never costs the save. */
+    if (st == WP_OK && (to_pi || ctx->settings.pi_copy)) {
+        copy_to_pi(ctx, native_path, img_src, as_rtf, as_md, to_pi);
     }
-    buf = (u8 *)mem_alloc(needed > 0 ? needed : 1);
-    if (buf == NULL) {
-        wp_action_tell(ctx, "Not enough memory to save");
-        return WP_NOMEM;
-    }
-
-    if (as_rtf) {
-        st = (img_src != NULL) ? format_rtf_export_images(ctx->doc, buf, needed, &needed, img_src)
-                               : format_rtf_export(ctx->doc, buf, needed, &needed);
-    } else if (as_md) {
-        st = format_md_export(ctx->doc, buf, needed, &needed);
-    } else {
-        st = format_txt_export(ctx->doc, buf, needed, &needed);
-    }
-    if (st == WP_OK) {
-        st = wp_action_write_file(ctx, native_path, buf, needed, WP_TRUE);
-        /* The copy on the Pi (T21.6) only once the file is safe here: a
-           Pi that does not answer never costs the save. File > Save to Pi
-           says what the Pi answered; Settings' copy on every save speaks
-           only when it fails. */
-        if (st == WP_OK && (to_pi || ctx->settings.pi_copy)) {
-            (void)wp_pistore_put(ctx, native_path, buf, needed, (wp_bool)!to_pi);
-        }
-    } else {
-        wp_action_tell(ctx, "Couldn't build the file to save");
-    }
-    mem_free(buf);
 
     if (st == WP_OK) {
         wp_action_remember_path(ctx, native_path);

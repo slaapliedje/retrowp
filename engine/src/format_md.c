@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
+#include "exportsink.h"
 #include "format_md.h"
 #include "platform.h"   /* mem_alloc/mem_realloc for the paragraph buffers */
 
@@ -492,11 +493,13 @@ typedef struct {
     u8 *out;
     u32 cap;
     u32 pos;        /* bytes needed so far; written only while they fit */
+    wp_bool stream; /* to exportsink.h's buffer instead of `out` */
 } md_w;
 
 static void w_bytes(md_w *w, const u8 *s, u32 n)
 {
-    if (w->out != NULL && w->pos + n <= w->cap) memcpy(w->out + w->pos, s, n);
+    if (w->stream) wp_sink_put(s, n);
+    else if (w->out != NULL && w->pos + n <= w->cap) memcpy(w->out + w->pos, s, n);
     w->pos += n;
 }
 
@@ -693,16 +696,42 @@ static wp_bool para_is_empty(const wp_paragraph *para)
     return WP_TRUE;
 }
 
+static void md_emit(md_w *w, const wp_document *doc);
+
 wp_status format_md_export(const wp_document *doc, u8 *out, u32 out_cap, u32 *out_len)
 {
     md_w w;
-    u32 si, pi;
-    wp_bool first = WP_TRUE;
-    wp_bool in_code = WP_FALSE;
 
     w.out = out;
     w.cap = out_cap;
     w.pos = 0;
+    w.stream = WP_FALSE;
+    md_emit(&w, doc);
+    if (out_len != NULL) *out_len = w.pos;
+    if (w.pos > out_cap) return WP_RANGE;
+    return WP_OK;
+}
+
+wp_status format_md_export_stream(const wp_document *doc, wp_export_write_fn fn, void *user,
+                                   u32 *out_len)
+{
+    md_w w;
+
+    w.out = NULL;
+    w.cap = 0;
+    w.pos = 0;
+    w.stream = WP_TRUE;
+    wp_sink_begin(fn, user);
+    md_emit(&w, doc);
+    if (out_len != NULL) *out_len = w.pos;
+    return wp_sink_end();
+}
+
+static void md_emit(md_w *w, const wp_document *doc)
+{
+    u32 si, pi;
+    wp_bool first = WP_TRUE;
+    wp_bool in_code = WP_FALSE;
 
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
@@ -712,17 +741,17 @@ wp_status format_md_export(const wp_document *doc, u8 *out, u32 out_cap, u32 *ou
             u8 head[6];
             u32 head_len;
 
-            if (!first) w_str(&w, in_code ? "\n" : "\n\n");
+            if (!first) w_str(w, in_code ? "\n" : "\n\n");
             first = WP_FALSE;
 
             if (para->kind == (u8)WP_PARA_IMAGE) {
                 const wp_image_desc *img = wp_document_image_get(doc, para->image);
 
-                w_str(&w, "![image](");
+                w_str(w, "![image](");
                 if (img != NULL && img->blob_path.length > 0) {
-                    w_bytes(&w, wp_strpool_get(&doc->strings, img->blob_path), img->blob_path.length);
+                    w_bytes(w, wp_strpool_get(&doc->strings, img->blob_path), img->blob_path.length);
                 }
-                w_str(&w, ")");
+                w_str(w, ")");
                 continue;
             }
 
@@ -730,24 +759,20 @@ wp_status format_md_export(const wp_document *doc, u8 *out, u32 out_cap, u32 *ou
             if (is_fence(head, head_len)) {
                 /* A fence and what it encloses go out as they came in:
                    one line each, nothing escaped. */
-                w_para_verbatim(&w, doc, para);
+                w_para_verbatim(w, doc, para);
                 in_code = (wp_bool)!in_code;
                 continue;
             }
             if (in_code) {
-                w_para_verbatim(&w, doc, para);
+                w_para_verbatim(w, doc, para);
                 continue;
             }
             if (para_is_empty(para)) {
-                w_bytes(&w, md_nbsp, sizeof(md_nbsp));
+                w_bytes(w, md_nbsp, sizeof(md_nbsp));
                 continue;
             }
-            export_paragraph(&w, doc, para);
+            export_paragraph(w, doc, para);
         }
     }
-    if (!first) w_str(&w, "\n");
-
-    if (out_len != NULL) *out_len = w.pos;
-    if (w.pos > out_cap) return WP_RANGE;
-    return WP_OK;
+    if (!first) w_str(w, "\n");
 }

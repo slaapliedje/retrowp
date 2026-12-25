@@ -186,8 +186,12 @@ The arrows move, Control+Left/Right by word, Control+Up/Down
 by paragraph, Clr Home to the start and Control+Clr Home to
 the end; with Shift they select (Shift+Up/Down page). Also
 ^Q quit, ^G go to page, Shift^G insert image, Shift^V
-dictate. Not here yet: ^K copy
-format, and the date and time keys.
+dictate, ^K copy format (Define Style), ^Y paste format
+(Style), Shift^D the date and Shift^T the time.
+
+Edit > Insert Date and Insert Time type the machine's own
+clock at the caret, as "24 December 2026" and "14:05"; Undo
+takes them back. A machine with no clock says so.
 
 In Find, Tab steps through match case, whole word, both and
 neither; the Find line says which are on.
@@ -361,7 +365,11 @@ indents and spacing, and its first word's font, size and
 emphasis -- as a style you name; give an existing name and every
 paragraph in that style changes to match. Enter at the end of a
 title or heading starts a Normal paragraph. Styles are saved in
-the RTF, which Word reads as its own.
+the RTF, which Word reads as its own. Delete Style... (Format)
+takes one of the document's styles away: its paragraphs keep
+their look and are in no style. It can't be undone. Under the
+Atari Works keys, ^K (Copy Format) is Define Style and ^Y (Paste
+Format) is Style.
 
 Type macros are Atari Works' font, size and style macros: twenty
 named settings, each a font, a size and its emphasis. Type Macros
@@ -469,6 +477,12 @@ Drag a tab stop to move it, or off the ruler to remove it.
 Click the ruler to set a tab stop there; click a stop to
 remove it. Paragraph buttons, indents and tab stops act on
 every paragraph the selection touches, or the caret's.
+
+Format > Line Spacing... spaces the lines of every paragraph
+the selection touches, or the caret's: Single, 1.5 lines or
+Double; Lines... for any number of lines from 0.5 to 5 (1.15,
+2.5); or At least... for a line height in points (1 to 144),
+which never squeezes a line taller than that.
 
 Format > Tab Marks sets one tab stop exactly: its place in
 inches, its kind (Left, Center, Right or Decimal) and its

@@ -4,6 +4,7 @@
 
 #include "types.h"
 #include "docmodel.h"
+#include "exportsink.h"
 
 /* Classic RTF 1.x subset import/export. Supported control words, scope,
    and documented simplifications are in docs/formats/rtf.md -- read it
@@ -91,5 +92,12 @@ wp_status format_rtf_export_images(const wp_document *doc, u8 *out, u32 out_cap,
 
 wp_status format_rtf_export(const wp_document *doc, u8 *out, u32 out_cap,
                              u32 *out_len);
+
+/* The same RTF, handed to `fn` a piece at a time as it is made (in one
+   pass, through exportsink.h's buffer) instead of built whole: what Save
+   uses, so a document is never in memory twice. *out_len, if given, is
+   the size written. WP_OK, or the first failing status `fn` gave. */
+wp_status format_rtf_export_stream(const wp_document *doc, const wp_image_source *src,
+                                    wp_export_write_fn fn, void *user, u32 *out_len);
 
 #endif /* WP_FORMAT_RTF_H */

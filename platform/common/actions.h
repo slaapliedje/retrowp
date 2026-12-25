@@ -186,6 +186,10 @@ typedef enum {
     WP_ACT_STYLE_PLAIN,
     WP_ACT_STYLE_SUPER,
     WP_ACT_STYLE_SUB,
+    WP_ACT_PARA_SPACING,     /* Format > Line Spacing...: single, 1.5, double, any multiple, at least N pt */
+    WP_ACT_FORMAT_DELETESTYLE, /* Format > Delete Style...: Atari Works' Delete Format */
+    WP_ACT_EDIT_INSERTDATE, /* Edit > Insert Date: today, typed at the caret (Atari Works' Shift^D) */
+    WP_ACT_EDIT_INSERTTIME, /* Edit > Insert Time: the time, typed at the caret (Shift^T) */
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -355,6 +359,18 @@ wp_status wp_action_write_whole(const char *path, const u8 *buf, u32 len);
    the one dialog primitive every backend implements. Keep it short:
    Amiga shows it as a requester title. */
 void wp_action_tell(struct wp_app_ctx *ctx, const char *msg);
+
+/* Line Spacing...'s typed value in wp_para_style's line_spacing encoding:
+   a multiple of single for Lines (0.5 to 5; 1 is single, 0), or with
+   at_least a height in points (1 to 144) as -twips. 0 when out of range,
+   so 0 is also "1 line": a caller tells the two apart itself. */
+i32 wp_action_typed_spacing(const char *t, wp_bool at_least);
+
+/* Insert Date's and Insert Time's text for `t` (platform.h's
+   plat_datetime), NUL-terminated in out (cap at least 24): "24 December
+   2026" and "14:05". Returns the length. */
+u32 wp_action_date_text(const void *t, char *out, u32 cap);
+u32 wp_action_time_text(const void *t, char *out, u32 cap);
 
 /* Where a bitmap read on the machine goes, and what it must fit: the
    backend's picture cache (imgcache.h), the colours a picture may use

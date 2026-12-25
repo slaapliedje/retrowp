@@ -15,6 +15,7 @@
 #include "gateway_harness.h"
 #include "draw_host.h"
 #include "window_host.h"
+#include "mem_host.h"
 #include <stdio.h>
 #include <sys/stat.h>
 
@@ -899,6 +900,51 @@ void test_actions_save_file_picks_the_format_by_extension_and_remembers(void)
     read_whole_file(rtf, back, sizeof(back));
     ASSERT_TRUE(strncmp(back, "{\\rtf", 5) == 0);
     ASSERT_EQ_STR(wp_action_document_name(&ctx), "test_actions_doc.rtf");
+
+    ctx_teardown(&doc, &journal, &ctx);
+}
+
+/* Save streams the file (gap analysis step 4): a 24 KB document saves
+   when no block near its size can be had, as on a 1MB Mega STE whose
+   free memory the document has taken. It used to build the whole file
+   in one block first. */
+void test_actions_save_needs_no_block_the_size_of_the_file(void)
+{
+    static const char txt[] = "build/test_actions_big.txt";
+    static const char md[] = "build/test_actions_big.md";
+    static const char rtf[] = "build/test_actions_big.rtf";
+    static char text[24 * 1024 + 1];
+    static u8 want[64 * 1024];
+    static char back[64 * 1024];
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    u32 i, n = 0;
+    wp_status st_txt, st_md, st_rtf;
+
+    for (i = 0; i < sizeof(text) - 1; i++) text[i] = (char)((i % 64u == 63u) ? '\n' : 'a' + (char)(i % 26u));
+    text[sizeof(text) - 1] = '\0';
+    ctx_setup_imported(&doc, &journal, &ctx, text);
+
+    /* The cap is lifted before anything is asserted, so a failure here
+       cannot leave it on for the tests after this one. */
+    mem_host_max_block(4096);
+    st_txt = wp_action_save_file(&ctx, txt, NULL);
+    st_md = wp_action_save_file(&ctx, md, NULL);
+    st_rtf = wp_action_save_file(&ctx, rtf, NULL);
+    mem_host_max_block(0);
+    ASSERT_TRUE(st_txt == WP_OK);
+    ASSERT_TRUE(st_md == WP_OK);
+    ASSERT_TRUE(st_rtf == WP_OK);
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+
+    read_whole_file(txt, back, sizeof(back));
+    ASSERT_EQ_STR(back, text);
+    read_whole_file(rtf, back, sizeof(back));
+    ASSERT_TRUE(format_rtf_export(&doc, want, sizeof(want) - 1, &n) == WP_OK);
+    want[n] = 0;
+    ASSERT_EQ_U32((u32)strlen(back), n);
+    ASSERT_TRUE(memcmp(back, want, n) == 0);
 
     ctx_teardown(&doc, &journal, &ctx);
 }
