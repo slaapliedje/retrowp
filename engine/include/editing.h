@@ -341,6 +341,13 @@ wp_status wp_edit_set_table(wp_document *doc, wp_undo_journal *journal,
 wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
                             u32 section, u32 paragraph, wp_frame frame);
 
+/* A picture's size on the page, twips: its pixels are untouched, so a
+   picture made small and large again loses nothing. Journaled, one
+   WP_OP_SET_IMAGE. WP_RANGE when the paragraph is not a picture or a
+   side is not positive. */
+wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
+                                 u32 section, u32 paragraph, i32 w, i32 h);
+
 /* An empty paragraph put in at index `paragraph` with this style and
    these table fields, or the empty paragraph there taken out (refused if
    it has text: delete that first, journaled, or the section's last

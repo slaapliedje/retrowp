@@ -113,7 +113,7 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'y', CTRL, WP_MSACTION_PASTE_FORMAT },
         { 'D', SCTRL, WP_MSACTION_INSERT_DATE },  /* keyboard only, 3-27 */
         { 'T', SCTRL, WP_MSACTION_INSERT_TIME },
-        { 'z', CTRL, WP_MSACTION_BEEP },          /* not Atari Works' (the Undo key is) */
+        { 'z', CTRL, WP_MSACTION_SELECT_PICTURE },
         { 'B', SCTRL, WP_MSACTION_BEEP }          /* Shift is matched exactly */
     };
     wp_document doc;

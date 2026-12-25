@@ -452,6 +452,78 @@ wp_bool wp_pagecanvas_caret(const wp_pagecanvas *c, wp_document *doc, const wp_p
     return WP_TRUE;
 }
 
+wp_bool wp_pagecanvas_picture_rect(const wp_pagecanvas *c, wp_document *doc, u32 section,
+                                   u32 paragraph, wp_pagecanvas_picture *out)
+{
+    wp_section *sec;
+    wp_paragraph *para;
+    const wp_paragraph_layout *l;
+    const wp_line *line;
+    i32 top, x, px = 0, py = 0, pw = 0, ph = 0;
+
+    if (section >= doc->section_count) return WP_FALSE;
+    sec = &doc->sections[section];
+    if (paragraph >= sec->para_count) return WP_FALSE;
+    para = &sec->paras[paragraph];
+    l = (const wp_paragraph_layout *)para->layout;
+    if (para->kind != (u8)WP_PARA_IMAGE || l == NULL || l->line_count == 0 ||
+        !line_top(c, doc, section, paragraph, 0, &top)) return WP_FALSE;
+    line = &l->lines[0];
+    (void)wp_pagecanvas_page_rect(c, line->page, &px, &py, &pw, &ph);
+    x = line_left(sec, line);
+    out->w = line->width_twips;
+    out->h = line->text_height_twips;
+    /* Edge from edge, as the page draws it, so the two agree. */
+    out->cx = px + wp_pagecanvas_zx(c, x);
+    out->cy = py + wp_pagecanvas_zy(c, top + line->text_top_twips);
+    out->cw = px + wp_pagecanvas_zx(c, x + out->w) - out->cx;
+    out->ch = py + wp_pagecanvas_zy(c, top + line->text_top_twips + out->h) - out->cy;
+    if (out->cw < 1) out->cw = 1;
+    if (out->ch < 1) out->ch = 1;
+    if (line->flags & WP_LINE_FRAME) {
+        out->box_x = x - line->x_twips;
+        out->box_y = top - line->row_dy_twips;
+    } else {
+        out->box_x = x;
+        out->box_y = top + line->text_top_twips;
+    }
+    out->movable = (wp_bool)(para->trow == 0 && !(line->flags & WP_LINE_NOTE));
+    return WP_TRUE;
+}
+
+wp_bool wp_pagecanvas_picture_at(const wp_pagecanvas *c, wp_document *doc, i32 cx, i32 cy,
+                                 u32 *section, u32 *paragraph)
+{
+    wp_paint_passes passes;
+    wp_bool found = WP_FALSE;
+    u32 p = 0, si, pi, li;
+    i32 px = 0, py = 0, pw = 0, ph = 0, x, y, top;
+    const wp_line *line;
+    page_iter it;
+    u16 pass;
+
+    if (c->page_count == 0) return WP_FALSE;
+    while (p + 1 < c->page_count && cy >= c->pages[p + 1].top) p++;
+    (void)wp_pagecanvas_page_rect(c, p, &px, &py, &pw, &ph);
+    x = wp_pagecanvas_tx(c, cx - px);
+    y = wp_pagecanvas_ty(c, cy - py);
+    /* In painting order, so the last thing there is the one on top. */
+    wp_paint_passes_init(doc, &passes);
+    for (pass = 0; pass < passes.count; pass++) {
+        iter_start(&it, c, doc, p);
+        while (iter_next(&it, &line, &si, &pi, &li, &top)) {
+            wp_section *sec = &doc->sections[si];
+            i32 left = line_left(sec, line), ty = top + line->text_top_twips;
+            if (!wp_paint_in_pass(doc, &sec->paras[pi], &passes, pass)) continue;
+            if (x < left || x >= left + line->width_twips || y < ty || y >= ty + line->text_height_twips) continue;
+            found = (wp_bool)(sec->paras[pi].kind == (u8)WP_PARA_IMAGE);
+            *section = si;
+            *paragraph = pi;
+        }
+    }
+    return found;
+}
+
 void wp_pagecanvas_selection(const wp_pagecanvas *c, wp_document *doc, wp_selection sel,
                              wp_pagecanvas_rect_fn fn, void *user)
 {

@@ -102,8 +102,8 @@ M37, M22, M23.
 - **Atari Works' keys that RetroWP has given other jobs:** decided
   2026-12-23, follow Atari Works: ^G is Go to page, ^D is left unbound,
   Insert Image and Dictate are Shift^G and Shift^V. ^K and ^Y are Copy
-  and Paste Format since 2026-12-24. Still unbound: ^Z Select Picture,
-  Shift^H Header/Footer, Shift^E Export.
+  and Paste Format since 2026-12-24, ^Z Select Picture since 2026-12-25.
+  Still unbound: Shift^H Header/Footer, Shift^E Export.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** nothing since v0.21.0 is released.
@@ -290,7 +290,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Cut ^X, Copy ^C, Paste ^V | has | EDIT_CUT/COPY/PASTE |
 | Delete [Del] | has | Del key. No menu item |
 | Select All ^A | partial | WP_MLOP_SELECT_ALL on ^A. Not in the ST Edit menu |
-| Select Picture ^Z | missing | a click lands in the text, not on a frame (T30.9 "not yet") |
+| Select Picture ^Z | has | a click on it in page view, or the caret on it (M40 T40.2); ^Z goes to the next one |
 | Draw Pattern ^D (fill pattern, line width) | missing | no drawing tools. RetroWP puts Dictate on ^D |
 | Hide/Show Picture | missing | |
 | Import Picture (GEM .GEM, IMG) | has | TOOLS_INSERTIMAGE ^G: GEM/WMF metafiles plus IMG/IFF/PCX/BMP/MacPaint (bitmapfile.h). ST: key only, no menu row |
@@ -364,7 +364,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**. *Done: ^K/^Y under the Atari Works keys, Format > Delete Style....*
 11. **Date/time insert, Shift^D/Shift^T**: needs a clock in retroplat's seam. *Done: plat_clock_now in retroplat, Edit > Insert Date/Time.*
 12. **Multiple open documents (Activate Document)**, with ^W as Close, not Quit. *Done: File > Documents... and Close, up to eight, each with its own recovery file.*
-13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked.
+13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked. *Done but for hiding: dragged and resized in page view, Edit > Arrange > Size... from the keyboard.*
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).
 16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**.
@@ -431,6 +431,7 @@ Sizes: S = hours, M = a day or two, L = a milestone-sized job.
 - Cyrillic glyphs print heavier than the text face (two-pixel strokes); Epson/PCL sets never seen on a real printer. ms:3655-3657 (S)
 - Character printers print no paragraph shading; multi-paragraph boxes lack side rules on spacing lines; DOS top/bottom rules need a spacing row. ms:2115-2117 (S-M)
 - SpeedoGDOS FX80: `v_fillarea` crashes (polygons drawn by spans as workaround); driver vs SpeedoGDOS vs Hatari unresolved, never tried on real hardware. docs/atari-platform.md:2788-2795 (S to investigate)
+- Unix: a picture's cache file may have a path of at most 127 bytes; from a longer home directory a file opens without its pictures, and says nothing (format_rtf_import.c, imgcache.c). (S)
 - NVDI with its GDOS off in favour of SpeedoGDOS could print pictures blank; FSMC cannot tell. ms:2063-2066 (S)
 - Amiga Kickstart 2.04/2.05: asl.library does not open, so File Open/Save report the requester unavailable. docs/amiga-platform.md:1269-1272 (M)
 - Amiga hyphen missing at scaled bitmap sizes (diskfont scaling) -- T34.1 open. ms:4556 (S-M)

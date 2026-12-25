@@ -898,7 +898,7 @@ DOS_SERVICES_OBJ  = $(patsubst services/spell/%.c,$(DOS_BUILD)/services/%.o,$(pa
 # Less pagecanvas.c: DOS has no page view, and the 11 KB it would carry
 # unused was the difference between the character sheet opening and not
 # (M30 T30.8). app_ctx.c skips its one call under WP_NO_PAGE_CANVAS.
-DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(filter-out platform/common/pagecanvas.c,$(PLATFORM_COMMON_SRC)))
+DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(filter-out platform/common/pagecanvas.c platform/common/picdrag.c,$(PLATFORM_COMMON_SRC)))
 
 # Overlays (M31; docs/dos-platform.md, "Overlays"). The code a document
 # needs only on request is linked as overlays under Open Watcom's dynamic
@@ -1591,7 +1591,7 @@ QL_DIRS   = engine/src $(RETROPLAT)/src platform/common offload/transport \
 # Less pagecanvas.c, as DOS: the text shells have no page view, and a 640K
 # QL had no room for it (2026-12-23); app_ctx.c skips its one call under
 # WP_NO_PAGE_CANVAS.
-QL_SRC    = $(ENGINE_SRC) $(filter-out platform/common/pagecanvas.c,$(wildcard platform/common/*.c)) $(wildcard offload/transport/*.c) \
+QL_SRC    = $(ENGINE_SRC) $(filter-out platform/common/pagecanvas.c platform/common/picdrag.c,$(wildcard platform/common/*.c)) $(wildcard offload/transport/*.c) \
             $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(wildcard platform/ql/*.c) \
             $(wildcard $(RETROPLAT)/backends/textcell/*.c) $(wildcard $(RETROPLAT)/backends/ql/*.c)
 QL_INC    = $(addprefix -I,$(abspath engine/include $(RETROPLAT)/include $(RETROPLAT)/backends/textcell \

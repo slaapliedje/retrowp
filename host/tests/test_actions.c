@@ -138,6 +138,8 @@ void test_actions_every_action_is_reachable(void)
 
     for (i = 0; i < WP_ACT_COUNT; i++) {
         ASSERT_TRUE(i == (u32)WP_ACT_TOOLS_KBD_SWITCH ||
+                    /* Atari Works' ^Z (test_atariworks.c), a click on the picture elsewhere. */
+                    i == (u32)WP_ACT_EDIT_SELECTPICTURE ||
                     g_wp_actions[i].group != WP_MENU_NONE ||
                     g_wp_actions[i].shortcut_ascii != 0 ||
                     wp_rulerbar_has_action((wp_action_id)i));

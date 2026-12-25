@@ -378,6 +378,27 @@ lot one undo group. A changed frame is a new descriptor
 share the old one is left alone. RTF has no stacking for frames; RetroWP
 writes `{\*\rwpstack N}`, 256 for behind plus z, which Word skips.
 
+### Pictures by hand (M40 T40.2)
+
+The selected picture is the one the caret is on, so there is no selection
+of its own to keep or to go stale. In page view `platform/common/picdrag.c`
+draws its outline and handles, and turns a press, the mouse's moves and
+the release into one change; each shell only passes positions on and lends
+its inverting rectangle for the outline. `wp_pagecanvas_picture_at` finds
+the front-most picture under a press, going through the painters' own
+passes, and one behind the text only where no words cover it.
+
+A move is a frame at a place on the page (`wp_action_picture_place`), taking
+the rest of the picture's frame along. A size (`wp_action_picture_size`,
+also Edit > Arrange > Size...) is `wp_edit_set_image_size`: a second
+descriptor of the same pixels, journaled as one `WP_OP_SET_IMAGE`; a size
+the picture has had before is found again rather than added. Pictures in a
+table or a note can be sized but not moved.
+
+Still to come: a picture stays on its own page when dragged past the edge;
+the plain view selects pictures but shows no handles; there is no Hide
+Picture.
+
 ## Bitmaps read on the machine (M16, T16.5)
 
 Insert Image reads the common bitmap formats itself, with no gateway:

@@ -84,6 +84,27 @@ key Left Return
 [[ $(name) == *a.txt* ]]; r=$?; check "Close brings back the first: $(name)" $r
 key ctrl+q; quits; check "then nothing is left to ask" $?
 
+# A picture by hand, in page view: made bigger by its corner, then moved.
+cp host/tests/fixtures/PICTURE.RTF $HOME/p.rtf
+start $HOME/p.rtf
+shot 11-picture                                # page view, kept from the first run
+drag() { xdotool mousemove $((X + $1)) $((Y + $2)) mousedown 1; sleep 0.3
+         xdotool mousemove $((X + ($1 + $3) / 2)) $((Y + ($2 + $4) / 2)); sleep 0.2
+         xdotool mousemove $((X + $3)) $((Y + $4)); sleep 0.3; shot "$5"; xdotool mouseup 1; sleep 0.7; }
+click 120 218; shot 12-selected                # selected: its handles show
+drag 149 238 229 298 13-size
+drag 150 230 350 380 14-move
+shot 15-moved
+key ctrl+s; sleep 0.5
+goal=$(grep -a -o 'picwgoal[0-9]*' $HOME/p.rtf | tr -dc 0-9); high=$(grep -a -o 'pichgoal[0-9]*' $HOME/p.rtf | tr -dc 0-9)
+(( ${goal:-0} > 1500 && ${high:-0} * 4 / 3 >= goal - 20 && ${high:-0} * 4 / 3 <= goal + 20 )); r=$?
+check "dragged by its corner, bigger in proportion: $goal by $high twips, was 960 by 720" $r
+at=$(grep -a -o -E 'pos[xy][0-9]+' $HOME/p.rtf | tr '\n' ' ')
+grep -a -q -E 'phpg.*posx[0-9]+' $HOME/p.rtf; r=$?; check "and moved to a place on the page: $at" $r
+key ctrl+z ctrl+z ctrl+s; sleep 0.5
+grep -a -q picwgoal960 $HOME/p.rtf && ! grep -a -q posx $HOME/p.rtf; r=$?; check "two Undos put it back" $r
+key ctrl+q; quits; check "and it leaves, saved" $?
+
 if grep -qE 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; then
     grep -E -m5 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; bad=1
 fi

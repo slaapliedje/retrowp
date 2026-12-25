@@ -25,6 +25,7 @@
 #include "keyevent.h"
 #include "keymap.h"
 #include "app_ctx.h"
+#include "picdrag.h"
 #include "actions.h"
 #include "appname.h"
 #include "recovery.h"
@@ -1428,6 +1429,8 @@ static void draw_page_view(WindowPtr w, mac_gc *gc, Rect r, short doc_bottom)
         PaintRect(&mark);
     }
     if (wp_keymap_selection(&g_ctx, &sel)) wp_pagecanvas_selection(c, &g_mac_doc, sel, pv_invert, &origin);
+    wp_picdrag_paint(&g_ctx, (plat_gc *)gc, r.left, top, r.left, top,
+                     (i32)(r.right - r.left), (i32)doc_bottom - top);
 }
 
 /* The line being drawn, placed for this screen (screenline.h); static,
@@ -2004,6 +2007,36 @@ static void mac_ruler_drag(const wp_rulerbar *rb, Point start)
     (void)wp_rulerbar_drag_end(&g_ctx, &d);
 }
 
+/* A press on a picture in page view (picdrag.h): its outline follows the
+   mouse until the button is up. The window's own port, clipped to the
+   page's area so the outline stays off the ruler and the status strip.
+   WP_FALSE when the press is not on one. */
+static wp_bool mac_picture_drag(Rect cr, short doc_bottom, Point start)
+{
+    wp_picdrag d;
+    Rect origin, area = cr;
+    RgnHandle old;
+    Point pt, last = start;
+
+    area.top = (short)mac_doc_top(cr);
+    area.bottom = doc_bottom;
+    origin.left = (short)(cr.left - g_ctx.canvas.scroll_x);
+    origin.top = (short)(area.top - g_ctx.canvas.scroll_y);
+    if (!wp_picdrag_begin(&g_ctx, (i32)start.h - origin.left, (i32)start.v - origin.top, &d)) return WP_FALSE;
+    old = NewRgn();
+    if (old != NULL) GetClip(old);
+    ClipRect(&area);
+    while (StillDown()) {
+        GetMouse(&pt);
+        if (pt.h == last.h && pt.v == last.v) continue;
+        last = pt;
+        wp_picdrag_move(&g_ctx, &d, (i32)pt.h - origin.left, (i32)pt.v - origin.top, pv_invert, &origin);
+    }
+    (void)wp_picdrag_end(&g_ctx, &d, pv_invert, &origin);
+    if (old != NULL) { SetClip(old); DisposeRgn(old); }
+    return WP_TRUE;
+}
+
 static void mac_click(Point where, wp_bool extend)
 {
     Point pt = where;
@@ -2035,6 +2068,7 @@ static void mac_click(Point where, wp_bool extend)
 
     if (g_ctx.page_view) {
         /* Page view: the click on the canvas, as the pages lie. */
+        if (!extend && mac_picture_drag(cr, (short)(cr.bottom - bar_h_px), pt)) return;
         if (wp_pagecanvas_hit(&g_ctx.canvas, &g_mac_doc, (i32)pt.h - cr.left + g_ctx.canvas.scroll_x,
                               (i32)pt.v - mac_doc_top(cr) + g_ctx.canvas.scroll_y, &pos)) {
             wp_keymap_click(&g_ctx, pos, extend);

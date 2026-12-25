@@ -97,6 +97,23 @@ typedef void (*wp_pagecanvas_rect_fn)(void *user, i32 cx, i32 cy, i32 w, i32 h);
 void wp_pagecanvas_selection(const wp_pagecanvas *c, wp_document *doc, wp_selection sel,
                              wp_pagecanvas_rect_fn fn, void *user);
 
+/* A picture on its page (M40 T40.2; picdrag.h). */
+typedef struct {
+    i32     cx, cy, cw, ch;   /* canvas pixels */
+    i32     w, h;             /* twips */
+    i32     box_x, box_y;     /* its frame's corner (its own, in the text), twips
+                                 from the paper's */
+    wp_bool movable;          /* not in a table or a note */
+} wp_pagecanvas_picture;
+
+/* WP_FALSE when the paragraph is not a picture on a page. */
+wp_bool wp_pagecanvas_picture_rect(const wp_pagecanvas *c, wp_document *doc, u32 section,
+                                   u32 paragraph, wp_pagecanvas_picture *out);
+/* The front-most picture at canvas (cx, cy); one behind the text only
+   where no text covers it. */
+wp_bool wp_pagecanvas_picture_at(const wp_pagecanvas *c, wp_document *doc, i32 cx, i32 cy,
+                                 u32 *section, u32 *paragraph);
+
 /* Scrolls the least that brings the caret for `pos` into view; WP_TRUE
    when it moved (the view needs drawing whole). */
 wp_bool wp_pagecanvas_follow(wp_pagecanvas *c, wp_document *doc, const wp_pos *pos);

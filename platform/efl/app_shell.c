@@ -25,6 +25,7 @@
 #include "imgcache.h"
 #include "pageview.h"
 #include "pagecanvas.h"
+#include "picdrag.h"
 #include "drawpaint.h"
 #include "drawing.h"
 #include "paraborder.h"
@@ -374,6 +375,7 @@ static void draw_page_view(mrect r, i32 doc_bottom)
     if (wp_pagecanvas_caret(c, &g_doc, wp_keymap_cursor(&g_ctx), &cx, &cy, &ch))
         plat_fill_rect((plat_gc *)&g_pgc, o.left + cx, o.top + cy, 2, ch, 0, 0, 0);
     if (wp_keymap_selection(&g_ctx, &sel)) wp_pagecanvas_selection(c, &g_doc, sel, pv_invert, &o);
+    wp_picdrag_paint(&g_ctx, (plat_gc *)&g_pgc, r.left, top, r.left, top, r.right - r.left, doc_bottom - top);
 }
 
 static wp_bool line_contains_pos(const wp_line *line, u32 run, u32 offset)
@@ -1340,6 +1342,31 @@ static wp_bool g_dragging = WP_FALSE;      /* a selection, button 1 held */
 static wp_bool g_ruler_dragging = WP_FALSE;
 static wp_rulerbar g_drag_rb;
 static wp_rulerbar_drag g_drag;
+static wp_bool g_pic_dragging = WP_FALSE;
+static wp_picdrag g_picdrag;
+
+/* A picture dragged (picdrag.h): its outline follows the mouse. */
+static void picture_drag_to(i32 x, i32 y)
+{
+    mrect cr = area_rect();
+    pv_origin o;
+
+    o.left = cr.left - g_ctx.canvas.scroll_x;
+    o.top = doc_top(cr) - g_ctx.canvas.scroll_y;
+    wp_picdrag_move(&g_ctx, &g_picdrag, x - o.left, y - o.top, pv_invert, &o);
+    if (g_buf != NULL) show_buffer();
+}
+
+static void picture_let_go(void)
+{
+    mrect cr = area_rect();
+    pv_origin o;
+
+    g_pic_dragging = WP_FALSE;
+    o.left = cr.left - g_ctx.canvas.scroll_x;
+    o.top = doc_top(cr) - g_ctx.canvas.scroll_y;
+    (void)wp_picdrag_end(&g_ctx, &g_picdrag, pv_invert, &o);
+}
 
 static void click_at(i32 x, i32 y, wp_bool extend)
 {
@@ -1365,6 +1392,11 @@ static void click_at(i32 x, i32 y, wp_bool extend)
         }
     }
     if (g_ctx.page_view) {
+        if (!extend && wp_picdrag_begin(&g_ctx, x - cr.left + g_ctx.canvas.scroll_x,
+                                        y - doc_top(cr) + g_ctx.canvas.scroll_y, &g_picdrag)) {
+            g_pic_dragging = WP_TRUE;
+            return;
+        }
         if (wp_pagecanvas_hit(&g_ctx.canvas, &g_doc, x - cr.left + g_ctx.canvas.scroll_x,
                               y - doc_top(cr) + g_ctx.canvas.scroll_y, &pos))
             wp_keymap_click(&g_ctx, pos, extend);
@@ -1392,6 +1424,7 @@ static void drag_to(i32 x, i32 y)
         }
         return;
     }
+    if (g_pic_dragging) { picture_drag_to(x, y); return; }
     if (!g_dragging) return;
     click_at(x, y, WP_TRUE);
     redraw();
@@ -1400,6 +1433,11 @@ static void drag_to(i32 x, i32 y)
 static void let_go(void)
 {
     g_dragging = WP_FALSE;
+    if (g_pic_dragging) {
+        picture_let_go();
+        after_event();
+        return;
+    }
     if (!g_ruler_dragging) return;
     g_ruler_dragging = WP_FALSE;
     (void)wp_rulerbar_drag_end(&g_ctx, &g_drag);

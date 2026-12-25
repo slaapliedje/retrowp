@@ -541,6 +541,53 @@ wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
     return WP_OK;
 }
 
+wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
+                                 u32 section, u32 paragraph, i32 w, i32 h)
+{
+    wp_section *sec = wp_document_section_get(doc, section);
+    wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
+    const wp_image_desc *old;
+    wp_image_desc desc;
+    wp_image handle = 0;
+    wp_op *op;
+    u16 i;
+
+    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE || w <= 0 || h <= 0) return WP_RANGE;
+    old = wp_document_image_get(doc, para->image);
+    if (old == NULL) return WP_RANGE;
+    if (old->display_width_twips == w && old->display_height_twips == h) return WP_OK;
+    desc = *old;   /* a copy: adding may move the table */
+    desc.display_width_twips = w;
+    desc.display_height_twips = h;
+    /* A size this picture has had before is used again: the table only
+       grows, and a picture may be dragged many times. */
+    for (i = 1; i < doc->image_count; i++) {
+        if (memcmp(&doc->images[i], &desc, sizeof(desc)) == 0) { handle = (wp_image)i; break; }
+    }
+    op = op_new();
+    if (op == NULL) return WP_NOMEM;
+    if (handle == 0) {
+        wp_status st = wp_document_image_add(doc, &desc, &handle);
+        if (st != WP_OK) { mem_free(op); return st; }
+    }
+    op->kind = (u8)WP_OP_SET_IMAGE;
+    op->at.section = section;
+    op->at.paragraph = paragraph;
+    op->at.run = 0;
+    op->at.offset = 0;
+    op->text.offset = 0;
+    op->text.length = 0;
+    op->style_before = para->image;
+    op->style_after = handle;
+    para->image = handle;
+    para->layout_dirty = WP_TRUE;
+
+    commit_edit(doc, journal);
+    op->next = journal->undo_top;
+    journal->undo_top = op;
+    return WP_OK;
+}
+
 wp_status wp_edit_split_paragraph(wp_document *doc, wp_undo_journal *journal,
                                    wp_pos pos, wp_pos *out_pos)
 {
@@ -1131,6 +1178,13 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
         }
         return WP_OK;
     }
+    if (op->kind == (u8)WP_OP_SET_IMAGE) {
+        if (para != NULL) {
+            para->image = (wp_image)op->style_before;
+            para->layout_dirty = WP_TRUE;
+        }
+        return WP_OK;
+    }
     if (op->kind == (u8)WP_OP_SET_TABLE) {
         if (para != NULL) {
             para->trow = (wp_trow)op->style_before;
@@ -1323,6 +1377,9 @@ static wp_status apply_single_redo_op(wp_document *doc, wp_op *op)
         para->layout_dirty = WP_TRUE;
     } else if (op->kind == (u8)WP_OP_SET_FRAME && para != NULL) {
         para->frame = (wp_frame)op->style_after;
+        para->layout_dirty = WP_TRUE;
+    } else if (op->kind == (u8)WP_OP_SET_IMAGE && para != NULL) {
+        para->image = (wp_image)op->style_after;
         para->layout_dirty = WP_TRUE;
     } else if (op->kind == (u8)WP_OP_SET_TABLE && para != NULL) {
         para->trow = (wp_trow)op->style_after;

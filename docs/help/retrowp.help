@@ -336,6 +336,16 @@ yet, a click goes to the text rather than into a frame (the
 arrow keys reach it), and a dot-matrix printer in its own fonts
 prints a frame's text where it comes in the document.
 
+Where RetroWP has a page view, pictures answer to the mouse
+there. Click one to select it: a line goes round it, with three
+handles. Drag the picture to place it on the page; drag the
+corner to resize it in proportion, or the right or bottom handle
+to change the width or height alone. Each is one Undo, and a
+picture made small loses nothing. From the keyboard, on any
+machine: move the caret to the picture (^Z with the Atari Works
+keys goes to the next one), then Edit > Arrange > Size... takes a
+width, and a height if you want one.
+
 Insert Image (Ctrl+G; Shift+Ctrl+G with the Atari Works keys)
 puts a picture or a drawing at the caret.
 A drawing -- a GEM metafile (.GEM, from GEM Draw, Easy-Draw,

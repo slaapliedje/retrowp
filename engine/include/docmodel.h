@@ -462,7 +462,12 @@ typedef enum {
     /* M30 T30.9: a paragraph's frame changed (wp_edit_set_frame):
        at.section/at.paragraph name it; style_before/style_after are its
        old and new wp_frame handles. */
-    WP_OP_SET_FRAME
+    WP_OP_SET_FRAME,
+    /* M40 T40.2: a picture's size on the page changed
+       (wp_edit_set_image_size): at.section/at.paragraph name it;
+       style_before/style_after are its old and new wp_image handles,
+       two descriptors of the same pixels. */
+    WP_OP_SET_IMAGE
 } wp_op_kind;
 
 typedef struct wp_op {

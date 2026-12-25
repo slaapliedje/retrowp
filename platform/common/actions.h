@@ -195,6 +195,7 @@ typedef enum {
        which one to work on. Shown after Open (wp_action_menu_order). */
     WP_ACT_FILE_CLOSE,
     WP_ACT_FILE_DOCUMENTS,
+    WP_ACT_EDIT_SELECTPICTURE, /* the caret to the next picture, which selects it (picdrag.h); a key only */
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -471,6 +472,13 @@ wp_status wp_action_file_print(struct wp_app_ctx *ctx);
 /* File > Save (save_as false) or Save As (true), whole. */
 wp_status wp_action_file_save(struct wp_app_ctx *ctx, wp_bool save_as, wp_pick_path_fn pick,
                               wp_image_source *img_src);
+
+/* A picture paragraph by hand (M40 T40.2; picdrag.h), each one undo
+   step. _place puts its corner at (x, y) twips from the paper's, kept on
+   the paper, with everything else in its frame; _size shows it w by h
+   twips, h 0 for in proportion. WP_TRUE when the document changed. */
+wp_bool wp_action_picture_place(struct wp_app_ctx *ctx, u32 section, u32 paragraph, i32 x, i32 y);
+wp_bool wp_action_picture_size(struct wp_app_ctx *ctx, u32 section, u32 paragraph, i32 w, i32 h);
 
 /* Sets or clears a left tab stop at x_twips (from the column's left
    edge, snapped to the nearest eighth of an inch) on every paragraph the

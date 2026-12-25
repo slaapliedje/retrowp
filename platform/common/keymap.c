@@ -464,6 +464,7 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_PAGE_BREAK,       WP_ACT_PARA_PAGE_BREAK },
     { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN },
     { WP_MSACTION_GOTO_PAGE,        WP_ACT_EDIT_GOTO_PAGE },
+    { WP_MSACTION_SELECT_PICTURE,   WP_ACT_EDIT_SELECTPICTURE },
     /* Atari Works' Copy Format and Paste Format keep a paragraph's look
        under a name and put it on others: RetroWP's Define Style... and
        Style... are that, under their own names. */

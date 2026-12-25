@@ -39,6 +39,7 @@
 #include "keymap.h"
 #include "config.h"
 #include "app_ctx.h"
+#include "picdrag.h"
 #include "actions.h"
 #include "appname.h"
 #include "cisummary.h"
@@ -5115,6 +5116,7 @@ static void paint_page_view(short window_handle, VdiHdl vdi, GRECT area, GRECT r
         k.y = oy;
         wp_pagecanvas_selection(c, &g_doc, sel, pv_invert, &k);
     }
+    wp_picdrag_paint(&g_ctx, (plat_gc *)&gc, area.g_x, area.g_y, x0, y0, x1 - x0, y1 - y0);
 }
 
 /* Keeps the window's vertical slider telling the truth about the view:
@@ -6542,6 +6544,67 @@ static wp_bool atari_select_drag(short window_handle, VdiHdl vdi, GRECT doc_area
     return dragged;
 }
 
+/* One inverted rectangle of a dragged picture's outline, in each visible
+   piece of the document area. */
+typedef struct { short window_handle; VdiHdl vdi; GRECT area; } pic_invert_ctx;
+
+static void pic_invert(void *user, i32 cx, i32 cy, i32 w, i32 h)
+{
+    pic_invert_ctx *p = (pic_invert_ctx *)user;
+    pv_invert_ctx k;
+    GRECT r;
+    short dxy[4];
+
+    k.vdi = p->vdi;
+    k.x = p->area.g_x - g_ctx.canvas.scroll_x;
+    k.y = p->area.g_y - g_ctx.canvas.scroll_y;
+    wind_get_grect(p->window_handle, WF_FIRSTXYWH, &r);
+    while (r.g_w > 0 && r.g_h > 0) {
+        if (rc_intersect(&p->area, &r)) {
+            dxy[0] = r.g_x;
+            dxy[1] = r.g_y;
+            dxy[2] = (short)(r.g_x + r.g_w - 1);
+            dxy[3] = (short)(r.g_y + r.g_h - 1);
+            vs_clip(p->vdi, 1, dxy);
+            pv_invert(&k, cx, cy, w, h);
+        }
+        wind_get_grect(p->window_handle, WF_NEXTXYWH, &r);
+    }
+    vs_clip(p->vdi, 0, dxy);
+}
+
+/* A press on a picture in page view (picdrag.h), followed as
+   atari_select_drag follows one in the text. WP_FALSE when it is not on
+   one. The caller repaints. */
+static wp_bool atari_picture_drag(short window_handle, VdiHdl vdi, GRECT doc_area, short mx, short my)
+{
+    wp_picdrag d;
+    pic_invert_ctx p;
+    i32 ox = g_ctx.canvas.scroll_x - doc_area.g_x, oy = g_ctx.canvas.scroll_y - doc_area.g_y;
+    short x, y, b, k, lx = mx, ly = my;
+
+    if (!wp_picdrag_begin(&g_ctx, mx + ox, my + oy, &d)) return WP_FALSE;
+    p.window_handle = window_handle;
+    p.vdi = vdi;
+    p.area = doc_area;
+    wind_update(BEG_UPDATE);
+    for (;;) {
+        graf_mkstate(&x, &y, &b, &k);
+        if (!(b & 1)) break;
+        if (x == lx && y == ly) continue;
+        lx = x;
+        ly = y;
+        graf_mouse(M_OFF, (const MFORM *)0);
+        wp_picdrag_move(&g_ctx, &d, x + ox, y + oy, pic_invert, &p);
+        graf_mouse(M_ON, (const MFORM *)0);
+    }
+    graf_mouse(M_OFF, (const MFORM *)0);
+    (void)wp_picdrag_end(&g_ctx, &d, pic_invert, &p);
+    graf_mouse(M_ON, (const MFORM *)0);
+    wind_update(END_UPDATE);
+    return WP_TRUE;
+}
+
 /* A double-click selects by unit (selunit.h), as Atari Works does (3-5,
    3-6): a word; with Shift, the line; with Control, the paragraph. Held
    after the second press, a drag grows the selection by whole units. The
@@ -6617,6 +6680,13 @@ static void atari_click(short window_handle, VdiHdl vdi, short mx, short my, sho
 
     if (g_ctx.page_view) {
         /* Page view: the click on the canvas, as the pages lie. */
+        GRECT page_area = work;
+        page_area.g_y = (short)(work.g_y + ruler_h_px);
+        page_area.g_h = (short)(work.g_h - bar_h_px - ruler_h_px);
+        if ((kstate & 0x03) == 0 && atari_picture_drag(window_handle, vdi, page_area, mx, my)) {
+            redraw_window(window_handle, vdi);
+            return;
+        }
         if (!wp_pagecanvas_hit(&g_ctx.canvas, &g_doc, (i32)(mx - work.g_x) + g_ctx.canvas.scroll_x,
                                (i32)(my - work.g_y - ruler_h_px) + g_ctx.canvas.scroll_y, &pos)) return;
     } else if (!wp_viewport_hit_test(&g_ctx.view, &g_doc, g_content_width_twips,

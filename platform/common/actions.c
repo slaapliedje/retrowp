@@ -3282,6 +3282,146 @@ static wp_status arrange_lift_others(wp_app_ctx *ctx, u8 behind, u32 keep_si, u3
     return st;
 }
 
+/* v * num / den, both sides halved until the product fits 32 bits: a
+   file may say a picture is any size. */
+static i32 in_proportion(i32 v, i32 num, i32 den)
+{
+    while (num > 60000L || den > 60000L) { num /= 2; den /= 2; }
+    if (den <= 0) return v;
+    if (num > 0 && v > 0x7FFFFFFFL / num) return 0x7FFFFFFFL;
+    return (v * num) / den;
+}
+
+wp_bool wp_action_picture_place(wp_app_ctx *ctx, u32 si, u32 pi, i32 x, i32 y)
+{
+    wp_section *sec = wp_document_section_get(ctx->doc, si);
+    const wp_frame_desc *fr;
+    const wp_image_desc *img;
+    wp_frame_desc d;
+    wp_frame f;
+    u32 p0 = pi, p1 = pi;
+    wp_status st;
+
+    if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE) return WP_FALSE;
+    img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
+    if (img == NULL) return WP_FALSE;
+    f = sec->paras[pi].frame;
+    memset(&d, 0, sizeof(d));
+    d.w = img->display_width_twips;
+    if (f != 0) {
+        /* Everything in its frame goes with it: a caption, say. */
+        while (p0 > 0 && sec->paras[p0 - 1].frame == f) p0--;
+        while (p1 + 1 < sec->para_count && sec->paras[p1 + 1].frame == f) p1++;
+        fr = wp_document_frame_get(ctx->doc, f);
+        if (fr != NULL) d = *fr;
+    }
+    /* On the paper: all of it where it fits, its corner at least. */
+    if (x > sec->page_width - img->display_width_twips) x = sec->page_width - img->display_width_twips;
+    if (y > sec->page_height - img->display_height_twips) y = sec->page_height - img->display_height_twips;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    d.xref = (u8)WP_FRAME_X_PAGE;
+    d.yref = (u8)WP_FRAME_Y_PAGE;
+    d.x = x;
+    d.y = y;
+    wp_undo_group_begin(ctx->journal);
+    st = arrange_set(ctx, si, p0, p1, &d);
+    wp_undo_group_end(ctx->journal);
+    if (st != WP_OK) wp_action_tell(ctx, "Not enough memory to move that");   /* done is there to see */
+    return (wp_bool)(st == WP_OK);
+}
+
+#define PICTURE_LEAST 144   /* a tenth of an inch: still big enough to pick up */
+
+wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
+{
+    wp_section *sec = wp_document_section_get(ctx->doc, si);
+    const wp_image_desc *img;
+    const wp_frame_desc *fr;
+    i32 ow, oh;
+    wp_status st;
+
+    if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE) return WP_FALSE;
+    img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
+    if (img == NULL) return WP_FALSE;
+    ow = img->display_width_twips;
+    oh = img->display_height_twips;
+    if (w < PICTURE_LEAST) w = PICTURE_LEAST;
+    if (w > sec->page_width) w = sec->page_width;
+    if (h <= 0) {   /* in proportion */
+        h = ow > 0 ? in_proportion(w, oh, ow) : oh;
+        if (h > sec->page_height && oh > 0) { h = sec->page_height; w = in_proportion(h, ow, oh); }
+    }
+    if (h < PICTURE_LEAST) h = PICTURE_LEAST;
+    if (h > sec->page_height) h = sec->page_height;
+    if (w == ow && h == oh) return WP_FALSE;
+    wp_undo_group_begin(ctx->journal);
+    st = wp_edit_set_image_size(ctx->doc, ctx->journal, si, pi, w, h);
+    /* A frame made to fit the picture still does. */
+    fr = sec->paras[pi].frame != 0 ? wp_document_frame_get(ctx->doc, sec->paras[pi].frame) : NULL;
+    if (st == WP_OK && fr != NULL && fr->w == ow) {
+        wp_frame f = sec->paras[pi].frame;
+        wp_frame_desc d = *fr;
+        u32 p0 = pi, p1 = pi;
+        while (p0 > 0 && sec->paras[p0 - 1].frame == f) p0--;
+        while (p1 + 1 < sec->para_count && sec->paras[p1 + 1].frame == f) p1++;
+        d.w = w;
+        st = arrange_set(ctx, si, p0, p1, &d);
+    }
+    wp_undo_group_end(ctx->journal);
+    if (st != WP_OK) wp_action_tell(ctx, "Not enough memory to resize that");   /* done is there to see */
+    return (wp_bool)(st == WP_OK);
+}
+
+/* The caret to the next picture after it, round past the end: a picture
+   with the caret on it is the selected one (picdrag.h). */
+static wp_status act_select_picture(wp_app_ctx *ctx)
+{
+    const wp_pos *cur = wp_keymap_cursor(ctx);
+    wp_pos at;
+    u32 si = cur->section, pi = cur->paragraph, n = 0, total = 0, k;
+
+    if (!ctx->doc_loaded || si >= ctx->doc->section_count) return WP_OK;
+    for (k = 0; k < ctx->doc->section_count; k++) total += ctx->doc->sections[k].para_count + 1u;
+    for (n = 0; n <= total; n++) {
+        pi++;
+        while (pi >= ctx->doc->sections[si].para_count) {
+            pi = 0;
+            si = si + 1 < ctx->doc->section_count ? si + 1 : 0;
+            if (++n > total) break;
+        }
+        if (pi < ctx->doc->sections[si].para_count &&
+            ctx->doc->sections[si].paras[pi].kind == (u8)WP_PARA_IMAGE) {
+            memset(&at, 0, sizeof(at));
+            at.section = si;
+            at.paragraph = pi;
+            wp_keymap_click(ctx, at, WP_FALSE);
+            return WP_OK;
+        }
+    }
+    wp_action_tell(ctx, "There are no pictures here");
+    return WP_OK;
+}
+
+/* Arrange > Size...: a width, and a height if it is not to follow. */
+static void arrange_size_done(wp_app_ctx *ctx, const u8 *text, u32 len)
+{
+    const u8 *p = text, *end = text + len;
+    const wp_pos *cur = wp_keymap_cursor(ctx);
+    i32 w = parse_length(&p, end), h = 0;
+
+    while (p < end && *p == ' ') p++;
+    if (w > 0 && p != end) {
+        h = parse_length(&p, end);
+        while (p < end && *p == ' ') p++;
+    }
+    if (w <= 0 || h < 0 || p != end) {
+        wp_action_tell(ctx, "Size: a width, and a height if you like");
+        return;
+    }
+    (void)wp_action_picture_size(ctx, cur->section, cur->paragraph, w, h);
+}
+
 static void arrange_position_done(wp_app_ctx *ctx, const u8 *text, u32 len)
 {
     const u8 *p = text, *end = text + len;
@@ -3335,8 +3475,10 @@ static void arrange_position_done(wp_app_ctx *ctx, const u8 *text, u32 len)
 static wp_status act_edit_arrange(wp_app_ctx *ctx)
 {
     static const char *const in_frame[] = {
-        "Position...", "Bring to Front", "Send to Back", "Behind Text", "In Front of Text", "Back in the Text"
+        "Position...", "Bring to Front", "Send to Back", "Behind Text", "In Front of Text", "Back in the Text",
+        "Size..."   /* a picture's only */
     };
+    static const char *const in_text[] = { "Position...", "Size..." };
     static const char *const told[] = {
         "", "Brought to the front", "Sent to the back", "Behind the text", "In front of the text",
         "Back in the text"
@@ -3344,14 +3486,30 @@ static wp_status act_edit_arrange(wp_app_ctx *ctx)
     u32 si, p0, p1, chosen = 0;
     wp_section *sec;
     const wp_frame_desc *fr = NULL;
+    const wp_image_desc *img;
     wp_frame_desc d;
     wp_status st = WP_OK;
 
     if (!arrange_range(ctx, &si, &p0, &p1)) return WP_OK;
     sec = wp_document_section_get(ctx->doc, si);
     if (sec->paras[p0].frame != 0) fr = wp_document_frame_get(ctx->doc, sec->paras[p0].frame);
-    /* In the text, placing it is all there is to do. */
-    if (fr != NULL && !choose_one(ctx, "Arrange", in_frame, 6, 0, &chosen)) return WP_OK;
+    img = sec->paras[wp_keymap_cursor(ctx)->paragraph].kind == (u8)WP_PARA_IMAGE
+        ? wp_document_image_get(ctx->doc, sec->paras[wp_keymap_cursor(ctx)->paragraph].image) : NULL;
+    /* In the text, placing it is all there is to do -- or a picture's size. */
+    if (fr != NULL) {
+        if (!choose_one(ctx, "Arrange", in_frame, img != NULL ? 7 : 6, 0, &chosen)) return WP_OK;
+    } else if (img != NULL) {
+        if (!choose_one(ctx, "Arrange", in_text, 2, 0, &chosen)) return WP_OK;
+        if (chosen == 1) chosen = 6;
+    }
+    if (chosen == 6) {
+        static char size[24];
+        u32 n = fmt_inches(img->display_width_twips, size);
+        size[n++] = ' ';
+        n += fmt_inches(img->display_height_twips, size + n);
+        wp_prompt_begin(ctx, "Size, inches (width [height]):", (const u8 *)size, n, arrange_size_done);
+        return WP_OK;
+    }
     if (chosen == 0) {
         static char cur[48];
         u32 n = 0;
@@ -4036,7 +4194,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_EDIT_INSERTDATE, WP_MENU_EDIT,  "Insert Date",    0,       0,    act_insert_date, NULL },
     { WP_ACT_EDIT_INSERTTIME, WP_MENU_EDIT,  "Insert Time",    0,       0,    act_insert_time, NULL },
     { WP_ACT_FILE_CLOSE,      WP_MENU_FILE,  "Close",          0,       0,    act_file_close, NULL },
-    { WP_ACT_FILE_DOCUMENTS,  WP_MENU_FILE,  "Documents...",   0,       0,    wp_docs_dialog, NULL }
+    { WP_ACT_FILE_DOCUMENTS,  WP_MENU_FILE,  "Documents...",   0,       0,    wp_docs_dialog, NULL },
+    { WP_ACT_EDIT_SELECTPICTURE, WP_MENU_NONE,  "Select Picture", 0,        0,    act_select_picture, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

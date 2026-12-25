@@ -4836,7 +4836,13 @@ From docs/gap-analysis.md, items 12 to 14.
   Emacs' and WordPerfect's registers stay with the writer. Each has its own
   recovery file (`RETROWP.REC`, `.RE1`, ...), written as it is parked. Atari
   Works gives each document a window; RetroWP shows one at a time.
-- [ ] **T40.2 Pictures by hand.** Select a picture, move and resize it.
+- [x] **T40.2 Pictures by hand.** Select a picture, move and resize it: in
+  page view, by the mouse, on the Atari, Amiga, Mac, Motif and EFL versions
+  (`platform/common/picdrag.c`); Edit > Arrange > Size... on every machine;
+  ^Z goes to the next picture under Atari Works' keys. Driven by a mouse on
+  TOS 1.04 with 1 MB, the Mac, Motif and EFL (the EFL gate does it). On the
+  Amiga it is compiled and reviewed only: amiberry takes no injected click,
+  so it wants a person. Not done: Hide Picture; dragging to another page.
 - [ ] **T40.3 Drawing tools.** Lines, boxes and fills drawn on the page.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)

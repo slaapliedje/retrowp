@@ -37,6 +37,7 @@
 #include "keymap.h"
 #include "config.h"
 #include "app_ctx.h"
+#include "picdrag.h"
 #include "actions.h"
 #include "appname.h"
 #include "recovery.h"
@@ -1344,6 +1345,38 @@ static void draw_page_view(const amiga_area *area, amiga_gc *gc, i32 doc_bottom)
         (void)plat_fill_rect((plat_gc *)gc, k.x + cx, k.y + cy, 2, ch, 0, 0, 0);
     }
     if (wp_keymap_selection(&g_ctx, &sel)) wp_pagecanvas_selection(c, &g_amiga_doc, sel, pv_invert, &k);
+    wp_picdrag_paint(&g_ctx, (plat_gc *)gc, left, top, left, top, w, doc_bottom - top + 1);
+}
+
+/* A picture dragged in page view (picdrag.h): its outline, inverted
+   straight into the window between two paints, kept inside the page's
+   part of the document area (`area` below the ruler, above the status
+   line). */
+static wp_bool g_pic_dragging = WP_FALSE;
+static wp_picdrag g_picdrag;
+
+static void pic_invert(void *user, i32 cx, i32 cy, i32 w, i32 h)
+{
+    const amiga_area *a = (const amiga_area *)user;
+    i32 x0 = a->left + cx - g_ctx.canvas.scroll_x, y0 = a->top + cy - g_ctx.canvas.scroll_y;
+    i32 x1 = x0 + w - 1, y1 = y0 + h - 1;
+
+    if (x0 < a->left) x0 = a->left;
+    if (y0 < a->top) y0 = a->top;
+    if (x1 > a->right) x1 = a->right;
+    if (y1 > a->bottom) y1 = a->bottom;
+    if (x1 < x0 || y1 < y0) return;
+    SetDrMd(a->rp, COMPLEMENT);
+    RectFill(a->rp, x0, y0, x1, y1);
+    SetDrMd(a->rp, JAM1);
+}
+
+static amiga_area pic_area(const amiga_area *area)
+{
+    amiga_area a = *area;
+    a.top = amiga_doc_top(area);
+    a.bottom = a.top + g_ctx.canvas.view_h - 1;   /* as the last paint had it */
+    return a;
 }
 
 /* The line being drawn, placed for this screen (screenline.h); static,
@@ -1870,6 +1903,14 @@ static wp_bool amiga_click(const amiga_area *area, struct IntuiMessage *imsg)
         }
     }
 
+    if (g_ctx.page_view && !(imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) &&
+        wp_picdrag_begin(&g_ctx, x - area->left + g_ctx.canvas.scroll_x,
+                         y - amiga_doc_top(area) + g_ctx.canvas.scroll_y, &g_picdrag)) {
+        g_pic_dragging = WP_TRUE;
+        g_sel_dragging = WP_FALSE;
+        g_click_count = 0;
+        return WP_TRUE;
+    }
     if (!amiga_hit_pos(area, x, y, &pos)) return WP_FALSE;
     if (imsg->Qualifier & (IEQUALIFIER_LSHIFT | IEQUALIFIER_RSHIFT)) {
         wp_keymap_click(&g_ctx, pos, WP_TRUE);   /* Shift+click extends (R4 5-5) */
@@ -1980,6 +2021,22 @@ wp_bool amiga_core_input(const amiga_area *area, struct IntuiMessage *imsg)
     wp_bool quit;
 
     if (imsg == NULL) return WP_FALSE;
+    if (g_pic_dragging && (imsg->Class == IDCMP_MOUSEMOVE || imsg->Class == IDCMP_MOUSEBUTTONS)) {
+        amiga_area a = pic_area(area);
+        if (imsg->Class == IDCMP_MOUSEMOVE && (imsg->Qualifier & IEQUALIFIER_LEFTBUTTON)) {
+            wp_picdrag_move(&g_ctx, &g_picdrag, (i32)imsg->MouseX - a.left + g_ctx.canvas.scroll_x,
+                            (i32)imsg->MouseY - a.top + g_ctx.canvas.scroll_y, pic_invert, &a);
+            return WP_TRUE;
+        }
+        /* Let go -- or let go outside the window, where no SELECTUP came;
+           the right button gives the picture back where it was. */
+        g_pic_dragging = WP_FALSE;
+        if (imsg->Code == MENUDOWN && imsg->Class == IDCMP_MOUSEBUTTONS) g_picdrag.moved = WP_FALSE;
+        (void)wp_picdrag_end(&g_ctx, &g_picdrag, pic_invert, &a);
+        amiga_relayout_after_edit();
+        amiga_ui_redraw();
+        return WP_TRUE;
+    }
     if (imsg->Class == IDCMP_MOUSEMOVE && g_sel_dragging && !g_amiga_dragging) {
         /* let go outside the window: no SELECTUP came, so stop here */
         if (!(imsg->Qualifier & IEQUALIFIER_LEFTBUTTON)) {
