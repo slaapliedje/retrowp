@@ -196,6 +196,11 @@ typedef enum {
     WP_ACT_FILE_CLOSE,
     WP_ACT_FILE_DOCUMENTS,
     WP_ACT_EDIT_SELECTPICTURE, /* the caret to the next picture, which selects it (picdrag.h); a key only */
+    /* M40 T40.3 (drawshape.h): Edit > Draw... -- a line, a box, a rounded
+       box or an oval, then drawn by dragging on the page; Edit > Draw
+       Pattern... -- the selected shape's line and fill, or the next one's. */
+    WP_ACT_EDIT_DRAW,
+    WP_ACT_EDIT_DRAWPATTERN,
     WP_ACT_COUNT
 } wp_action_id;
 
@@ -472,6 +477,10 @@ wp_status wp_action_file_print(struct wp_app_ctx *ctx);
 /* File > Save (save_as false) or Save As (true), whole. */
 wp_status wp_action_file_save(struct wp_app_ctx *ctx, wp_bool save_as, wp_pick_path_fn pick,
                               wp_image_source *img_src);
+
+/* One of up to nine choices in a dialog; WP_FALSE when cancelled. */
+wp_bool wp_action_choose(struct wp_app_ctx *ctx, const char *title, const char *const *labels,
+                         u32 count, u32 dflt, u32 *out);
 
 /* A picture paragraph by hand (M40 T40.2; picdrag.h), each one undo
    step. _place puts its corner at (x, y) twips from the paper's, kept on

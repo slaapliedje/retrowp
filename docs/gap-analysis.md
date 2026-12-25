@@ -291,7 +291,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Delete [Del] | has | Del key. No menu item |
 | Select All ^A | partial | WP_MLOP_SELECT_ALL on ^A. Not in the ST Edit menu |
 | Select Picture ^Z | has | a click on it in page view, or the caret on it (M40 T40.2); ^Z goes to the next one |
-| Draw Pattern ^D (fill pattern, line width) | missing | no drawing tools. RetroWP puts Dictate on ^D |
+| Draw Pattern ^D (fill pattern, line width) | has | Edit > Draw Pattern... (M40 T40.3): line thickness and five greys; Atari Works also has hatched patterns |
 | Hide/Show Picture | missing | |
 | Import Picture (GEM .GEM, IMG) | has | TOOLS_INSERTIMAGE ^G: GEM/WMF metafiles plus IMG/IFF/PCX/BMP/MacPaint (bitmapfile.h). ST: key only, no menu row |
 | Correct Aspect Ratio | has (implicit) | ST Medium is drawn half height so shapes stay square (help: "keeps them square") |
@@ -309,7 +309,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Spelling prefs: language, user dictionary, ignore 1-letter words, ignore words with digits, hyphen parts separately | partial | A user dictionary since step 3 (WPUSER.DIC, Add to my words). Words are letters only, so digits and hyphens already split them; no language choice or one-letter option |
 | Activate Document (several open documents) | has | File > Documents... on every machine; one window shows one at a time, where Atari Works gives each a window |
 | Show/Hide Ruler | missing | the ruler bar is always on |
-| Show/Hide Tools (drawing palette) | missing | no drawing palette. RetroWP's toolbar is the ruler-bar buttons |
+| Show/Hide Tools (drawing palette) | partial | Edit > Draw... picks the tool (line, box, rounded box, oval) from a dialog; there is no palette on the screen |
 
 ### Search
 | Item | RetroWP | Where / what differs |

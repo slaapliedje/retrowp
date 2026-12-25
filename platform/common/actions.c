@@ -15,6 +15,9 @@
 #include "paper.h"
 #include "labels.h"
 #include "actions.h"
+#ifndef WP_NO_PAGE_CANVAS
+#include "drawshape.h"
+#endif
 #include "settings.h"
 #include "pistore.h"
 #include "recovery.h"
@@ -720,9 +723,6 @@ static wp_status act_para_single(wp_app_ctx *ctx)  { return change_paragraphs(ct
 static wp_status act_para_onehalf(wp_app_ctx *ctx) { return change_paragraphs(ctx, set_spacing, 360); }
 static wp_status act_para_double(wp_app_ctx *ctx)  { return change_paragraphs(ctx, set_spacing, 480); }
 
-static wp_bool choose_one(wp_app_ctx *ctx, const char *title, const char *const *labels,
-                          u32 count, u32 dflt, u32 *out);
-
 /* A typed number with up to two decimals, as hundredths; -1 for anything
    else ("1.25" is 125, "2" is 200, "1,5" is 150). */
 static i32 typed_hundredths(const char *t)
@@ -785,7 +785,7 @@ static wp_status act_para_spacing(wp_app_ctx *ctx)
     else if (cur == 360) dflt = 1;
     else if (cur == 480) dflt = 2;
     else dflt = cur > 0 ? 3u : 4u;
-    if (!choose_one(ctx, "Line Spacing", labels, 5, dflt, &picked)) return WP_OK;
+    if (!wp_action_choose(ctx, "Line Spacing", labels, 5, dflt, &picked)) return WP_OK;
     if (picked == 0) ls = 0;
     else if (picked == 1) ls = 360;
     else if (picked == 2) ls = 480;
@@ -845,8 +845,7 @@ static void para_range(wp_app_ctx *ctx, wp_pos *from, wp_pos *to)
     }
 }
 
-/* One of the dialog's choices; WP_FALSE when cancelled. */
-static wp_bool choose_one(wp_app_ctx *ctx, const char *title, const char *const *labels,
+wp_bool wp_action_choose(wp_app_ctx *ctx, const char *title, const char *const *labels,
                           u32 count, u32 dflt, u32 *out)
 {
     const u8 *ptrs[9];
@@ -922,11 +921,11 @@ static wp_status act_insert_clipart(wp_app_ctx *ctx)
         if (!seen) cats[ncat++] = cat[i];
     }
     if (ncat == 0) { mem_free(text); wp_action_tell(ctx, "CLIPART.TXT lists no clipart"); return WP_OK; }
-    if (!choose_one(ctx, "Insert Clipart", cats, ncat, 0, &c)) { mem_free(text); return WP_OK; }
+    if (!wp_action_choose(ctx, "Insert Clipart", cats, ncat, 0, &c)) { mem_free(text); return WP_OK; }
     for (i = 0; i < n && nitem < 9; i++) {
         if (strcmp(cat[i], cats[c]) == 0) { items[nitem] = title[i]; item_at[nitem] = i; nitem++; }
     }
-    if (!choose_one(ctx, cats[c], items, nitem, 0, &k)) { mem_free(text); return WP_OK; }
+    if (!wp_action_choose(ctx, cats[c], items, nitem, 0, &k)) { mem_free(text); return WP_OK; }
     i = item_at[k];
     if (dl + strlen(file[i]) + 1 > sizeof(path)) { mem_free(text); return WP_ERR; }
     memcpy(path + dl, file[i], strlen(file[i]) + 1);
@@ -963,9 +962,9 @@ static wp_status act_format_borders(wp_app_ctx *ctx)
         kind = cur->border_kind < 3 ? cur->border_kind : 0u;
         for (i = 0; i < 4; i++) if (shade_pct[i] == cur->shading) shade = i;
     }
-    if (!choose_one(ctx, "Borders", shapes, 5, shape, &shape)) return WP_OK;
-    if (shape != 0 && !choose_one(ctx, "Border lines", kinds, 3, kind, &kind)) return WP_OK;
-    if (!choose_one(ctx, "Shading", shades, 4, shade, &shade)) return WP_OK;
+    if (!wp_action_choose(ctx, "Borders", shapes, 5, shape, &shape)) return WP_OK;
+    if (shape != 0 && !wp_action_choose(ctx, "Border lines", kinds, 3, kind, &kind)) return WP_OK;
+    if (!wp_action_choose(ctx, "Shading", shades, 4, shade, &shade)) return WP_OK;
 
     for (si = from.section; si <= to.section && si < ctx->doc->section_count; si++) {
         u32 pi, last;
@@ -1033,12 +1032,12 @@ static wp_status act_format_table(wp_app_ctx *ctx)
     sec = wp_document_section_get(ctx->doc, cur->section);
     if (sec == NULL || cur->paragraph >= sec->para_count) return WP_OK;
     in_table = (wp_bool)(sec->paras[cur->paragraph].trow != 0);
-    if (!choose_one(ctx, "Table", what, in_table ? 5u : 1u, 0, &pick)) return WP_OK;
+    if (!wp_action_choose(ctx, "Table", what, in_table ? 5u : 1u, 0, &pick)) return WP_OK;
     out = *cur;
     switch (pick) {
     case 0:
-        if (!choose_one(ctx, "Columns", col_labels, 4, 1, &cols)) return WP_OK;
-        if (!choose_one(ctx, "Rows", row_labels, 4, 1, &rows)) return WP_OK;
+        if (!wp_action_choose(ctx, "Columns", col_labels, 4, 1, &cols)) return WP_OK;
+        if (!wp_action_choose(ctx, "Rows", row_labels, 4, 1, &rows)) return WP_OK;
         st = wp_edit_table_insert(ctx->doc, ctx->journal, *cur, row_n[rows], col_n[cols],
                                   wp_section_column_twips(sec), &out);
         break;
@@ -1306,7 +1305,7 @@ static void choose_turn(wp_app_ctx *ctx, wp_section *sec, const wp_paper *pp)
 
     if (pp->kind != (u8)WP_PAPER_DISC && pp->w != pp->h) {
         u32 dflt = (pp->kind == (u8)WP_PAPER_ENVELOPE || was_land) ? 1u : 0u;
-        if (!choose_one(ctx, pp->name, turns, 2, dflt, &turn)) return;
+        if (!wp_action_choose(ctx, pp->name, turns, 2, dflt, &turn)) return;
     }
     if (turn == 1) apply_paper(ctx, sec, pp->h, pp->w, pp->kind);
     else apply_paper(ctx, sec, pp->w, pp->h, pp->kind);
@@ -1327,7 +1326,7 @@ static void choose_paper_of(wp_app_ctx *ctx, wp_section *sec, const char *title,
         labels[n] = pp->name;
         papers[n++] = pp;
     }
-    if (n == 0 || !choose_one(ctx, title, labels, n, 0, &picked)) return;
+    if (n == 0 || !wp_action_choose(ctx, title, labels, n, 0, &picked)) return;
     choose_turn(ctx, sec, papers[picked]);
 }
 
@@ -1376,7 +1375,7 @@ static wp_status act_page_setup(wp_app_ctx *ctx)
         def = now->kind == (u8)WP_PAPER_ENVELOPE ? 4u : now->kind == (u8)WP_PAPER_SHEET ? 6u : 5u;
         for (i = 0; i < 4; i++) if (strcmp(now->name, top[i]) == 0) def = i;
     }
-    if (!choose_one(ctx, "Page Setup", top, 9, def, &chosen)) return WP_OK;
+    if (!wp_action_choose(ctx, "Page Setup", top, 9, def, &chosen)) return WP_OK;
 
     if (chosen < 4) {
         u32 k;
@@ -1400,7 +1399,7 @@ static wp_status act_page_setup(wp_app_ctx *ctx)
             labels[n] = pp->name;
             papers[n++] = pp;
         }
-        if (choose_one(ctx, "Other sizes", labels, n, 0, &picked)) choose_turn(ctx, sec, papers[picked]);
+        if (wp_action_choose(ctx, "Other sizes", labels, n, 0, &picked)) choose_turn(ctx, sec, papers[picked]);
     } else if (chosen == 7) {
         static char cur[48];
         u32 n = 0;
@@ -2912,7 +2911,7 @@ static wp_status act_delete_style(wp_app_ctx *ctx)
         for (i = 0; i < shown; i++) labels[i] = names[first + i];
         if (more) labels[shown] = "More...";
         labels[shown + (more ? 1u : 0u)] = "Cancel";
-        if (!choose_one(ctx, "Delete Style", labels, shown + (more ? 2u : 1u), 0, &picked)) return WP_OK;
+        if (!wp_action_choose(ctx, "Delete Style", labels, shown + (more ? 2u : 1u), 0, &picked)) return WP_OK;
         if (picked == shown + (more ? 1u : 0u)) return WP_OK;
         if (more && picked == shown) { first += 7; continue; }
         break;
@@ -2940,7 +2939,7 @@ static wp_status act_format_style(wp_app_ctx *ctx)
         shown = more ? 8 : count - first;
         for (i = 0; i < shown; i++) labels[i] = names[first + i];
         if (more) labels[shown] = "More...";
-        if (!choose_one(ctx, "Style", labels, shown + (more ? 1u : 0u), 0, &picked)) return WP_OK;
+        if (!wp_action_choose(ctx, "Style", labels, shown + (more ? 1u : 0u), 0, &picked)) return WP_OK;
         if (more && picked == shown) { first += 8; continue; }
         break;
     }
@@ -3069,7 +3068,7 @@ static wp_status act_tools_keyboard(wp_app_ctx *ctx)
     u32 i, picked = 0;
 
     for (i = 0; i < (u32)WP_KBD_COUNT; i++) labels[i] = wp_kbdlayout_name((wp_kbd_layout)i);
-    if (!choose_one(ctx, "Keyboard", labels, (u32)WP_KBD_COUNT,
+    if (!wp_action_choose(ctx, "Keyboard", labels, (u32)WP_KBD_COUNT,
                     (u32)wp_kbdlayout_current(&ctx->kbd), &picked)) return WP_OK;
     wp_kbdlayout_choose(&ctx->kbd, (wp_kbd_layout)picked);
     return WP_OK;
@@ -3096,7 +3095,7 @@ static wp_status act_view_zoom(wp_app_ctx *ctx)
 
     if (!view_able(ctx)) return WP_OK;
     for (i = 2; i < 7 && c->fit == WP_ZOOM_FIXED; i++) if (sizes[i] == c->set_zoom) cur = i;
-    if (!choose_one(ctx, "Zoom", labels, 7, cur, &picked)) return WP_OK;
+    if (!wp_action_choose(ctx, "Zoom", labels, 7, cur, &picked)) return WP_OK;
     if (picked == 0) c->fit = WP_ZOOM_FIT_WIDTH;
     else if (picked == 1) c->fit = WP_ZOOM_FIT_PAGE;
     else { c->fit = WP_ZOOM_FIXED; c->set_zoom = sizes[picked]; }
@@ -3116,12 +3115,12 @@ static wp_status act_view_grid(wp_app_ctx *ctx)
     wp_pagecanvas *c = &ctx->canvas;
     u32 mode = !c->grid_on ? 0u : c->snap_on ? 2u : 1u, picked = 0, cur = 1, i;
 
-    if (!choose_one(ctx, "Grid", modes, 3, mode, &picked)) return WP_OK;
+    if (!wp_action_choose(ctx, "Grid", modes, 3, mode, &picked)) return WP_OK;
     c->grid_on = (wp_bool)(picked != 0);
     c->snap_on = (wp_bool)(picked == 2);
     if (!c->grid_on) { view_save(ctx); return WP_OK; }
     for (i = 0; i < 6; i++) if (twips[i] == c->grid_twips) cur = i;
-    if (choose_one(ctx, "Grid spacing", spacings, 6, cur, &picked)) c->grid_twips = twips[picked];
+    if (wp_action_choose(ctx, "Grid spacing", spacings, 6, cur, &picked)) c->grid_twips = twips[picked];
     view_save(ctx);
     if (ctx->page_view_able && !ctx->page_view) wp_action_tell(ctx, "The grid shows in page view");
     return WP_OK;
@@ -3179,7 +3178,7 @@ static wp_status act_format_columns(wp_app_ctx *ctx)
     cur = wp_keymap_cursor(ctx);
     if (cur->section >= ctx->doc->section_count) return WP_OK;
     sec = wp_document_section_get(ctx->doc, cur->section);
-    if (!choose_one(ctx, "Columns", labels, 5, sec->columns > 1 ? (u32)sec->columns - 1u : 0u, &picked)) return WP_OK;
+    if (!wp_action_choose(ctx, "Columns", labels, 5, sec->columns > 1 ? (u32)sec->columns - 1u : 0u, &picked)) return WP_OK;
     if (picked == 4) return column_break_here(ctx);
     {
         wp_section setup = *sec;
@@ -3340,6 +3339,10 @@ wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
     const wp_frame_desc *fr;
     i32 ow, oh;
     wp_status st;
+#ifndef WP_NO_PAGE_CANVAS
+    wp_shape shape;
+    wp_image_desc desc;
+#endif
 
     if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE) return WP_FALSE;
     img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
@@ -3356,6 +3359,15 @@ wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
     if (h > sec->page_height) h = sec->page_height;
     if (w == ow && h == oh) return WP_FALSE;
     wp_undo_group_begin(ctx->journal);
+#ifndef WP_NO_PAGE_CANVAS
+    /* A shape is drawn again at its size, its line as thick as it was. */
+    if (wp_shape_read(ctx->doc, img, &shape)) {
+        shape.w = w;
+        shape.h = h;
+        st = wp_shape_desc(ctx->doc, &shape, &desc);
+        if (st == WP_OK) st = wp_edit_set_image(ctx->doc, ctx->journal, si, pi, &desc);
+    } else
+#endif
     st = wp_edit_set_image_size(ctx->doc, ctx->journal, si, pi, w, h);
     /* A frame made to fit the picture still does. */
     fr = sec->paras[pi].frame != 0 ? wp_document_frame_get(ctx->doc, sec->paras[pi].frame) : NULL;
@@ -3400,6 +3412,29 @@ static wp_status act_select_picture(wp_app_ctx *ctx)
         }
     }
     wp_action_tell(ctx, "There are no pictures here");
+    return WP_OK;
+}
+
+/* Edit > Draw... and Draw Pattern... (drawshape.h). The machines with no
+   page view (DOS, the QL) carry none of the drawing. */
+static wp_status act_edit_draw(wp_app_ctx *ctx)
+{
+    if (!ctx->doc_loaded || !view_able(ctx)) return WP_OK;
+#ifndef WP_NO_PAGE_CANVAS
+    if (wp_draw_choose(ctx) && !ctx->page_view) {
+        ctx->page_view = WP_TRUE;   /* shapes are drawn on the page */
+        view_save(ctx);
+    }
+#endif
+    return WP_OK;
+}
+
+static wp_status act_edit_draw_pattern(wp_app_ctx *ctx)
+{
+    if (!ctx->doc_loaded || !view_able(ctx)) return WP_OK;
+#ifndef WP_NO_PAGE_CANVAS
+    wp_draw_pattern(ctx);
+#endif
     return WP_OK;
 }
 
@@ -3497,9 +3532,9 @@ static wp_status act_edit_arrange(wp_app_ctx *ctx)
         ? wp_document_image_get(ctx->doc, sec->paras[wp_keymap_cursor(ctx)->paragraph].image) : NULL;
     /* In the text, placing it is all there is to do -- or a picture's size. */
     if (fr != NULL) {
-        if (!choose_one(ctx, "Arrange", in_frame, img != NULL ? 7 : 6, 0, &chosen)) return WP_OK;
+        if (!wp_action_choose(ctx, "Arrange", in_frame, img != NULL ? 7 : 6, 0, &chosen)) return WP_OK;
     } else if (img != NULL) {
-        if (!choose_one(ctx, "Arrange", in_text, 2, 0, &chosen)) return WP_OK;
+        if (!wp_action_choose(ctx, "Arrange", in_text, 2, 0, &chosen)) return WP_OK;
         if (chosen == 1) chosen = 6;
     }
     if (chosen == 6) {
@@ -3725,7 +3760,7 @@ static wp_status act_tools_envelope(wp_app_ctx *ctx)
         labels[n] = pp->name;
         papers[n++] = pp;
     }
-    if (!choose_one(ctx, "Envelope", labels, n, 0, &picked)) return WP_OK;
+    if (!wp_action_choose(ctx, "Envelope", labels, n, 0, &picked)) return WP_OK;
     g_env_paper = papers[picked];
     g_env_to[0] = '\0';
     if (wp_keymap_selection(ctx, &sel)) {
@@ -4024,7 +4059,7 @@ static wp_status choose_label_sheet(wp_app_ctx *ctx)
     const wp_label_sheet *sheets[9];
     u32 chosen = 0, picked = 0, i, n = 0;
 
-    if (!choose_one(ctx, "Labels", top, 3, 0, &chosen)) return WP_OK;
+    if (!wp_action_choose(ctx, "Labels", top, 3, 0, &chosen)) return WP_OK;
     if (chosen == 2) {
         wp_prompt_begin(ctx, "Labels across x down (the page's margins are the sheet's):",
                         (const u8 *)"3x8", 3, labels_done);
@@ -4036,7 +4071,7 @@ static wp_status choose_label_sheet(wp_app_ctx *ctx)
         names[n] = t->name;
         sheets[n++] = t;
     }
-    if (n == 0 || !choose_one(ctx, chosen == 0 ? "Letter labels" : "A4 labels", names, n, 0, &picked)) {
+    if (n == 0 || !wp_action_choose(ctx, chosen == 0 ? "Letter labels" : "A4 labels", names, n, 0, &picked)) {
         return WP_OK;
     }
     return merge_labels_now(ctx, 0, 0, sheets[picked]);
@@ -4059,7 +4094,7 @@ static wp_status act_file_merge(wp_app_ctx *ctx)
     g_label_copies = WP_FALSE;
     if (!has_field(ctx->doc)) {
         /* Tools > Insert Field adds one; without, the text is the label. */
-        if (!choose_one(ctx, "No fields: copies of this text?", sheet_only, 2, 0, &picked) || picked != 0) {
+        if (!wp_action_choose(ctx, "No fields: copies of this text?", sheet_only, 2, 0, &picked) || picked != 0) {
             return WP_OK;
         }
         g_label_copies = WP_TRUE;
@@ -4195,7 +4230,9 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_EDIT_INSERTTIME, WP_MENU_EDIT,  "Insert Time",    0,       0,    act_insert_time, NULL },
     { WP_ACT_FILE_CLOSE,      WP_MENU_FILE,  "Close",          0,       0,    act_file_close, NULL },
     { WP_ACT_FILE_DOCUMENTS,  WP_MENU_FILE,  "Documents...",   0,       0,    wp_docs_dialog, NULL },
-    { WP_ACT_EDIT_SELECTPICTURE, WP_MENU_NONE,  "Select Picture", 0,        0,    act_select_picture, NULL }
+    { WP_ACT_EDIT_SELECTPICTURE, WP_MENU_NONE,  "Select Picture", 0,        0,    act_select_picture, NULL },
+    { WP_ACT_EDIT_DRAW,       WP_MENU_EDIT,  "Draw...",        0,       0,    act_edit_draw, NULL },
+    { WP_ACT_EDIT_DRAWPATTERN, WP_MENU_EDIT, "Draw Pattern...", 0,      0,    act_edit_draw_pattern, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

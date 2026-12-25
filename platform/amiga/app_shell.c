@@ -2031,7 +2031,7 @@ wp_bool amiga_core_input(const amiga_area *area, struct IntuiMessage *imsg)
         /* Let go -- or let go outside the window, where no SELECTUP came;
            the right button gives the picture back where it was. */
         g_pic_dragging = WP_FALSE;
-        if (imsg->Code == MENUDOWN && imsg->Class == IDCMP_MOUSEBUTTONS) g_picdrag.moved = WP_FALSE;
+        if (imsg->Code == MENUDOWN && imsg->Class == IDCMP_MOUSEBUTTONS) g_picdrag.cancelled = WP_TRUE;
         (void)wp_picdrag_end(&g_ctx, &g_picdrag, pic_invert, &a);
         amiga_relayout_after_edit();
         amiga_ui_redraw();

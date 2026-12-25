@@ -4843,7 +4843,17 @@ From docs/gap-analysis.md, items 12 to 14.
   TOS 1.04 with 1 MB, the Mac, Motif and EFL (the EFL gate does it). On the
   Amiga it is compiled and reviewed only: amiberry takes no injected click,
   so it wants a person. Not done: Hide Picture; dragging to another page.
-- [ ] **T40.3 Drawing tools.** Lines, boxes and fills drawn on the page.
+- [x] **T40.3 Drawing tools.** Edit > Draw...: a line, a box, a rounded box
+  or an oval, dragged out on the page; Edit > Draw Pattern... (^D under
+  Atari Works' keys): line thickness and fill, for the selected shape or the
+  next (`platform/common/drawshape.c`). A shape is a one-primitive drawing in
+  a placed picture paragraph, so it moves, sizes, stacks, prints and saves as
+  pictures do. Found and fixed on the way: Delete on a placed picture gave
+  the next paragraph its frame, and a paragraph past 512 words and gaps
+  (some 256 words) was laid out only that far. Drawn by a mouse on TOS 1.04
+  with 1 MB, the Mac, Motif and EFL (the EFL gate does it); compiled only on
+  the Amiga, as T40.2. Not done: a tool palette on
+  the screen, hatched patterns, colours, freehand and polygons.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).

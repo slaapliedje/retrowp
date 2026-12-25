@@ -395,9 +395,37 @@ descriptor of the same pixels, journaled as one `WP_OP_SET_IMAGE`; a size
 the picture has had before is found again rather than added. Pictures in a
 table or a note can be sized but not moved.
 
+A picture paragraph goes in and out whole (`wp_edit_add_image`,
+`wp_edit_remove_image`; `WP_OP_ADD_IMAGE`, `WP_OP_REMOVE_IMAGE`), so
+Delete or Backspace on one touches nothing beside it. Joining a placed
+picture's paragraph to its neighbour, from either side, takes the picture
+out the same way: merged as text is, it would hand the neighbour its frame.
+
 Still to come: a picture stays on its own page when dragged past the edge;
 the plain view selects pictures but shows no handles; there is no Hide
 Picture.
+
+### Shapes drawn on the page (M40 T40.3)
+
+A line, a box, a rounded box or an oval is a drawing of one primitive with
+its pen and brush ("Drawings", below), its units twips, in a picture
+paragraph of its own at a place on its page, behind the text. So whatever
+moves, sizes, stacks, prints or saves a picture does the same for it, and
+there is no shape kind in the model. `platform/common/drawshape.c` knows
+one by its contents (`wp_shape_read`), including one read back from RTF,
+where it is a Windows metafile any word processor shows.
+
+What it adds: a size change draws the shape again at its size, so the line
+stays as thick as it was (`wp_shape_desc`); Draw Pattern does so with
+another line or fill; and one with no fill is hit only on its line
+(`wp_shape_hit`), so a box round a page does not swallow the clicks inside.
+
+Edit > Draw... arms a tool, and the next press in page view is
+`picdrag.c`'s. A frame is on the page of the text it follows, so a shape
+goes in before the first ordinary paragraph that follows some of that
+page's text, never inside a table or before a note. A page that one
+paragraph fills has no such place, and says so. DOS and the QL have no page
+view and carry none of this; they show a shape as "[drawing]".
 
 ## Bitmaps read on the machine (M16, T16.5)
 

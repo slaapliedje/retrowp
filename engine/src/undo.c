@@ -541,35 +541,32 @@ wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
     return WP_OK;
 }
 
-wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
-                                 u32 section, u32 paragraph, i32 w, i32 h)
+/* The document's handle for this picture, added if it has none like it:
+   the table only grows, and a picture may be changed many times. */
+static wp_status image_find_or_add(wp_document *doc, const wp_image_desc *desc, wp_image *out)
+{
+    u16 i;
+
+    for (i = 1; i < doc->image_count; i++) {
+        if (memcmp(&doc->images[i], desc, sizeof(*desc)) == 0) { *out = (wp_image)i; return WP_OK; }
+    }
+    return wp_document_image_add(doc, desc, out);
+}
+
+wp_status wp_edit_set_image(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, const wp_image_desc *desc)
 {
     wp_section *sec = wp_document_section_get(doc, section);
     wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
-    const wp_image_desc *old;
-    wp_image_desc desc;
     wp_image handle = 0;
+    wp_status st;
     wp_op *op;
-    u16 i;
 
-    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE || w <= 0 || h <= 0) return WP_RANGE;
-    old = wp_document_image_get(doc, para->image);
-    if (old == NULL) return WP_RANGE;
-    if (old->display_width_twips == w && old->display_height_twips == h) return WP_OK;
-    desc = *old;   /* a copy: adding may move the table */
-    desc.display_width_twips = w;
-    desc.display_height_twips = h;
-    /* A size this picture has had before is used again: the table only
-       grows, and a picture may be dragged many times. */
-    for (i = 1; i < doc->image_count; i++) {
-        if (memcmp(&doc->images[i], &desc, sizeof(desc)) == 0) { handle = (wp_image)i; break; }
-    }
+    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE) return WP_RANGE;
     op = op_new();
     if (op == NULL) return WP_NOMEM;
-    if (handle == 0) {
-        wp_status st = wp_document_image_add(doc, &desc, &handle);
-        if (st != WP_OK) { mem_free(op); return st; }
-    }
+    st = image_find_or_add(doc, desc, &handle);
+    if (st != WP_OK || handle == para->image) { op_free(op); return st; }
     op->kind = (u8)WP_OP_SET_IMAGE;
     op->at.section = section;
     op->at.paragraph = paragraph;
@@ -586,6 +583,105 @@ wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
     op->next = journal->undo_top;
     journal->undo_top = op;
     return WP_OK;
+}
+
+wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
+                                 u32 section, u32 paragraph, i32 w, i32 h)
+{
+    wp_section *sec = wp_document_section_get(doc, section);
+    wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
+    const wp_image_desc *old;
+    wp_image_desc desc;
+
+    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE || w <= 0 || h <= 0) return WP_RANGE;
+    old = wp_document_image_get(doc, para->image);
+    if (old == NULL) return WP_RANGE;
+    desc = *old;   /* a copy: adding may move the table */
+    desc.display_width_twips = w;
+    desc.display_height_twips = h;
+    return wp_edit_set_image(doc, journal, section, paragraph, &desc);
+}
+
+/* WP_OP_ADD_IMAGE's change, and WP_OP_REMOVE_IMAGE's undone. */
+static wp_status image_para_in(wp_document *doc, const wp_op *op)
+{
+    wp_section *sec = wp_document_section_get(doc, op->at.section);
+    wp_paragraph *para;
+    u32 at;
+    wp_status st;
+
+    if (sec == NULL || op->at.paragraph > sec->para_count) return WP_RANGE;
+    st = paragraph_insert_at(sec, op->at.paragraph, &at);
+    if (st != WP_OK) return st;
+    para = wp_section_paragraph_get(sec, at);
+    para->kind = (u8)WP_PARA_IMAGE;
+    para->image = (wp_image)op->style_before;
+    para->frame = (wp_frame)op->style_after;
+    para->style = (wp_pstyle)op->text.length;
+    para->layout_dirty = WP_TRUE;
+    return WP_OK;
+}
+
+static wp_status image_para_out(wp_document *doc, const wp_op *op)
+{
+    wp_section *sec = wp_document_section_get(doc, op->at.section);
+
+    if (sec == NULL || op->at.paragraph >= sec->para_count) return WP_RANGE;
+    paragraph_remove_at(sec, op->at.paragraph);
+    return WP_OK;
+}
+
+static wp_status image_para_op(wp_document *doc, wp_undo_journal *journal, wp_op_kind kind,
+                               u32 section, u32 paragraph, wp_image image, wp_frame frame, wp_pstyle style)
+{
+    wp_op *op = op_new();
+    wp_status st;
+
+    if (op == NULL) return WP_NOMEM;
+    op->kind = (u8)kind;
+    op->at.section = section;
+    op->at.paragraph = paragraph;
+    op->at.run = 0;
+    op->at.offset = 0;
+    op->text.offset = 0;
+    op->text.length = style;
+    op->style_before = image;
+    op->style_after = frame;
+    st = kind == WP_OP_ADD_IMAGE ? image_para_in(doc, op) : image_para_out(doc, op);
+    if (st != WP_OK) { op_free(op); return st; }
+
+    commit_edit(doc, journal);
+    op->next = journal->undo_top;
+    journal->undo_top = op;
+    return WP_OK;
+}
+
+wp_status wp_edit_add_image(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, const wp_image_desc *desc, wp_frame frame)
+{
+    wp_image handle = 0;
+    wp_status st;
+
+    if (frame != 0 && wp_document_frame_get(doc, frame) == NULL) return WP_RANGE;
+    st = image_find_or_add(doc, desc, &handle);
+    if (st != WP_OK) return st;
+    return image_para_op(doc, journal, WP_OP_ADD_IMAGE, section, paragraph, handle, frame, doc->default_pstyle);
+}
+
+wp_status wp_edit_remove_image(wp_document *doc, wp_undo_journal *journal, u32 section, u32 paragraph)
+{
+    wp_section *sec = wp_document_section_get(doc, section);
+    wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
+
+    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE || sec->para_count < 2) return WP_RANGE;
+    return image_para_op(doc, journal, WP_OP_REMOVE_IMAGE, section, paragraph, para->image, para->frame, para->style);
+}
+
+/* A picture placed on the page: joined to what is beside it in the list,
+   it would hand that text its frame, or lose its own to Undo. */
+static wp_bool placed_picture(const wp_paragraph *p, const wp_paragraph *beside)
+{
+    return (wp_bool)(p->kind == (u8)WP_PARA_IMAGE && p->frame != 0 && p->trow == 0 && p->frame != beside->frame);
 }
 
 wp_status wp_edit_split_paragraph(wp_document *doc, wp_undo_journal *journal,
@@ -760,6 +856,20 @@ wp_status wp_edit_merge_paragraph(wp_document *doc, wp_undo_journal *journal,
     if (sec == NULL) return WP_RANGE;
     absorbed = wp_section_paragraph_get(sec, paragraph + 1);
     if (absorbed == NULL) return WP_RANGE;
+    {
+        const wp_paragraph *first = wp_section_paragraph_get(sec, paragraph);
+        wp_bool second_goes = placed_picture(absorbed, first);
+
+        if (second_goes || placed_picture(first, absorbed)) {
+            local_out.section = section;
+            local_out.paragraph = paragraph;
+            local_out.run = local_out.offset = 0;
+            if (second_goes) paragraph_end_run_offset(first, &local_out.run, &local_out.offset);
+            st = wp_edit_remove_image(doc, journal, section, second_goes ? paragraph + 1 : paragraph);
+            if (st == WP_OK && out_pos) *out_pos = local_out;
+            return st;
+        }
+    }
     absorbed_style = absorbed->style;
 
     /* A merge can delete a picture (see wp_document_merge_paragraph_raw):
@@ -1156,6 +1266,8 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
     sec = wp_document_section_get(doc, op->at.section);
     para = wp_section_paragraph_get(sec, op->at.paragraph);
 
+    if (op->kind == (u8)WP_OP_ADD_IMAGE) return image_para_out(doc, op);
+    if (op->kind == (u8)WP_OP_REMOVE_IMAGE) return image_para_in(doc, op);
     if (op->kind == (u8)WP_OP_INSERT_PARA) {
         (void)take_empty_paragraph(doc, op->at.section, op->at.paragraph);
         return WP_OK;
@@ -1319,6 +1431,8 @@ static wp_status apply_single_redo_op(wp_document *doc, wp_op *op)
         section_dirty(sec);
         return WP_OK;
     }
+    if (op->kind == (u8)WP_OP_ADD_IMAGE) return image_para_in(doc, op);
+    if (op->kind == (u8)WP_OP_REMOVE_IMAGE) return image_para_out(doc, op);
     if (op->kind == (u8)WP_OP_INSERT_PARA) {
         return put_empty_paragraph(doc, op->at.section, op->at.paragraph, (wp_pstyle)op->style_before,
                                    (wp_trow)op->style_after, (u8)op->at.run);

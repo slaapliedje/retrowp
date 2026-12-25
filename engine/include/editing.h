@@ -348,6 +348,21 @@ wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
 wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
                                  u32 section, u32 paragraph, i32 w, i32 h);
 
+/* The picture at `paragraph` becomes the one `desc` describes: one the
+   document already has is used again, else added. One WP_OP_SET_IMAGE. */
+wp_status wp_edit_set_image(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, const wp_image_desc *desc);
+
+/* A picture in a paragraph of its own at `paragraph` (0 .. the section's
+   count), in `frame` (0: the text), those from there on moved down one:
+   unlike wp_edit_insert_image, no paragraph is split. And one taken out,
+   its neighbours left as they are; WP_RANGE for a section's only
+   paragraph. One undo step each. */
+wp_status wp_edit_add_image(wp_document *doc, wp_undo_journal *journal,
+                            u32 section, u32 paragraph, const wp_image_desc *desc, wp_frame frame);
+wp_status wp_edit_remove_image(wp_document *doc, wp_undo_journal *journal,
+                               u32 section, u32 paragraph);
+
 /* An empty paragraph put in at index `paragraph` with this style and
    these table fields, or the empty paragraph there taken out (refused if
    it has text: delete that first, journaled, or the section's last

@@ -344,7 +344,19 @@ to change the width or height alone. Each is one Undo, and a
 picture made small loses nothing. From the keyboard, on any
 machine: move the caret to the picture (^Z with the Atari Works
 keys goes to the next one), then Edit > Arrange > Size... takes a
-width, and a height if you want one.
+width, and a height if you want one. Delete takes the picture
+away and leaves the text beside it alone.
+
+To draw on the page, choose Edit > Draw... and then a line, a
+box, a rounded box or an oval, and drag from corner to corner on
+the page. (A click alone draws one of a middling size.) It goes
+behind the text, so words over it can still be read; Arrange
+brings it in front. Afterwards it is a picture like any other:
+click it to select it, drag it, resize it by its handles. A shape
+with no fill is picked up by its line. Edit > Draw Pattern... (^D
+with the Atari Works keys) sets the thickness of the line and the
+fill, from white through greys to black: for the selected shape,
+or, with none selected, for the ones you draw next.
 
 Insert Image (Ctrl+G; Shift+Ctrl+G with the Atari Works keys)
 puts a picture or a drawing at the caret.

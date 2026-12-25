@@ -105,7 +105,7 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'u', CTRL, WP_MSACTION_FORMAT_UNDERLINE },
         { 'q', CTRL, WP_MSACTION_QUIT },          /* GEM convention */
         { 'g', CTRL, WP_MSACTION_GOTO_PAGE },     /* Search > Go to page, 3-9 */
-        { 'd', CTRL, WP_MSACTION_BEEP },          /* Draw Pattern: no counterpart */
+        { 'd', CTRL, WP_MSACTION_DRAW_PATTERN },  /* Edit, 3-7 */
         { 'G', SCTRL, WP_MSACTION_INSERT_IMAGE }, /* RetroWP's own, on free keys */
         { 'V', SCTRL, WP_MSACTION_DICTATE },
         { 'e', CTRL, WP_MSACTION_FORMAT_OUTLINE }, /* M30 T30.3 */

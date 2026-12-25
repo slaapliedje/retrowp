@@ -465,6 +465,7 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_PARAGRAPH,        WP_ACT_FORMAT_ALIGN },
     { WP_MSACTION_GOTO_PAGE,        WP_ACT_EDIT_GOTO_PAGE },
     { WP_MSACTION_SELECT_PICTURE,   WP_ACT_EDIT_SELECTPICTURE },
+    { WP_MSACTION_DRAW_PATTERN,     WP_ACT_EDIT_DRAWPATTERN },
     /* Atari Works' Copy Format and Paste Format keep a paragraph's look
        under a name and put it on others: RetroWP's Define Style... and
        Style... are that, under their own names. */
@@ -575,6 +576,32 @@ static wp_keymap_outcome feed_one(wp_app_ctx *ctx, wp_key_event ev, u8 raw_short
         outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
         (void)wp_prompt_feed(ctx, ev);
         return outcome;
+    }
+
+    /* The selected picture (picdrag.h: the caret is on it) goes with
+       Delete or Backspace, in every scheme, and nothing beside it: joined
+       to its neighbour, as text is, the wrong one of two could go. */
+    if ((ev.special == (u16)WP_KEY_DELETE || ev.special == (u16)WP_KEY_BACKSPACE) && ev.mods == 0 &&
+        ctx->doc != NULL && ctx->journal != NULL) {
+        wp_pos *cur = wp_keymap_cursor(ctx);
+        const wp_section *sec = cur->section < ctx->doc->section_count ? &ctx->doc->sections[cur->section] : NULL;
+        const wp_paragraph *para = sec != NULL && cur->paragraph < sec->para_count ? &sec->paras[cur->paragraph] : NULL;
+        wp_selection sel;
+
+        if (para != NULL && para->kind == (u8)WP_PARA_IMAGE && para->trow == 0 && para->note == 0 &&
+            !wp_keymap_selection(ctx, &sel) &&
+            wp_edit_remove_image(ctx->doc, ctx->journal, cur->section, cur->paragraph) == WP_OK) {
+            wp_keymap_outcome outcome;
+            wp_pos at;
+
+            memset(&outcome, 0, sizeof(outcome));
+            outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
+            memset(&at, 0, sizeof(at));
+            at.section = cur->section;
+            at.paragraph = cur->paragraph < sec->para_count ? cur->paragraph : sec->para_count - 1;
+            wp_keymap_click(ctx, at, WP_FALSE);
+            return outcome;
+        }
     }
 
     /* Page Up/Down belong to the view rather than to any scheme: none

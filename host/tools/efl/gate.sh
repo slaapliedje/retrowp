@@ -105,6 +105,26 @@ key ctrl+z ctrl+z ctrl+s; sleep 0.5
 grep -a -q picwgoal960 $HOME/p.rtf && ! grep -a -q posx $HOME/p.rtf; r=$?; check "two Undos put it back" $r
 key ctrl+q; quits; check "and it leaves, saved" $?
 
+# Shapes by hand (page view is still on): a box dragged out, then given a
+# thick line and a grey fill, saved; then deleted, the text left alone.
+printf '{\\rtf1\\ansi One\\par Two\\par Three\\par}' >$HOME/s.rtf
+start $HOME/s.rtf
+key alt+e; shot 16-editmenu; key d; shot 17-draw; key Return                     # Box: the one offered
+drag 200 320 420 460 18-drawing
+shot 19-drawn
+key alt+e Up Return; shot 20-line; key Down Down Return; shot 21-fill; key Down Down Down Return
+shot 22-pattern; key ctrl+s; sleep 0.5
+n=$(grep -a -c wmetafile $HOME/s.rtf); at=$(grep -a -o -E '(pos[xy]|absw|pichgoal|rwpstack ?)[0-9]+' $HOME/s.rtf | tr '\n' ' ')
+[[ $n == 1 && $at == *posx*posy* ]]; r=$?; check "a box drawn on the page: $at" $r
+# The metafile's pen and brush records: 80 twips thick, solid grey 128.
+tr -d '\r\n ' <$HOME/s.rtf | grep -a -q -i fa02000050000000000000 && tr -d '\r\n ' <$HOME/s.rtf | grep -a -q -i fc02000080808000; r=$?
+check "with a 4 point line and a grey fill" $r
+key Delete ctrl+s; sleep 0.5
+! grep -a -q wmetafile $HOME/s.rtf && ! grep -a -q posx $HOME/s.rtf && grep -a -q Two $HOME/s.rtf; r=$?
+check "Delete takes it and leaves the text" $r
+key ctrl+z ctrl+s; sleep 0.5; grep -a -q wmetafile $HOME/s.rtf && grep -a -q posx $HOME/s.rtf; r=$?; check "Undo puts it back" $r
+key ctrl+q; quits; check "and it leaves" $?
+
 if grep -qE 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; then
     grep -E -m5 'ERROR: AddressSanitizer|runtime error' "$OUT/app.log"; bad=1
 fi

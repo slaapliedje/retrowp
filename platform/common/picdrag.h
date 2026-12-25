@@ -21,22 +21,27 @@ typedef enum {
     WP_PICDRAG_MOVE = 0,
     WP_PICDRAG_WIDTH,
     WP_PICDRAG_HEIGHT,
-    WP_PICDRAG_BOTH
+    WP_PICDRAG_BOTH,
+    WP_PICDRAG_DRAW            /* a new shape (drawshape.h) */
 } wp_picdrag_kind;
 
 typedef struct {
     u8      kind;              /* wp_picdrag_kind */
     wp_bool moved;             /* went past the few pixels a click wanders */
     wp_bool shown;             /* the outline is on the screen */
+    wp_bool cancelled;         /* a shell sets it before _end: nothing is to change */
     u32     section, paragraph;
     i32     press_x, press_y;
     i32     x, y, w, h;        /* the picture, canvas pixels */
     i32     nx, ny, nw, nh;    /* where the outline is */
     wp_pagecanvas_picture pic; /* and on the paper, twips */
+    /* For a new shape: section is its page, x y w h that page's paper,
+       nx ny where the mouse is. */
 } wp_picdrag;
 
 /* A press at canvas (cx, cy): WP_TRUE when it is on the selected
-   picture's handle or on a picture, which is then selected. */
+   picture's handle or on a picture, which is then selected; or, with
+   Edit > Draw... chosen, anywhere on a page: a shape begins there. */
 wp_bool wp_picdrag_begin(wp_app_ctx *ctx, i32 cx, i32 cy, wp_picdrag *d);
 
 /* The mouse is there now, the button still down. */

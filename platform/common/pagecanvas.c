@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "pagecanvas.h"
+#include "drawshape.h"
 #include "annot.h"
 #include "pageprint.h"
 #include "pageview.h"
@@ -516,6 +517,11 @@ wp_bool wp_pagecanvas_picture_at(const wp_pagecanvas *c, wp_document *doc, i32 c
             i32 left = line_left(sec, line), ty = top + line->text_top_twips;
             if (!wp_paint_in_pass(doc, &sec->paras[pi], &passes, pass)) continue;
             if (x < left || x >= left + line->width_twips || y < ty || y >= ty + line->text_height_twips) continue;
+            /* A shape with no fill is only its line: what shows inside it
+               is still there to click. */
+            if (sec->paras[pi].kind == (u8)WP_PARA_IMAGE &&
+                !wp_shape_hit(doc, wp_document_image_get(doc, sec->paras[pi].image), x - left, y - ty,
+                              wp_pagecanvas_tx(c, 4))) continue;
             found = (wp_bool)(sec->paras[pi].kind == (u8)WP_PARA_IMAGE);
             *section = si;
             *paragraph = pi;

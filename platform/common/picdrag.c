@@ -2,6 +2,7 @@
 #include "picdrag.h"
 #include "actions.h"
 #include "keymap.h"
+#include "drawshape.h"
 #include <string.h>
 
 #define PD_HANDLE 7   /* a handle's side, pixels */
@@ -33,6 +34,18 @@ wp_bool wp_picdrag_begin(wp_app_ctx *ctx, i32 cx, i32 cy, wp_picdrag *d)
 
     memset(d, 0, sizeof(*d));
     if (!ctx->doc_loaded || !ctx->page_view) return WP_FALSE;
+    if (wp_draw_armed()) {
+        for (pi = 0; pi < ctx->canvas.page_count; pi++) {
+            if (!wp_pagecanvas_page_rect(&ctx->canvas, pi, &d->x, &d->y, &d->w, &d->h) ||
+                cx < d->x || cx >= d->x + d->w || cy < d->y || cy >= d->y + d->h) continue;
+            d->kind = (u8)WP_PICDRAG_DRAW;
+            d->section = pi;
+            d->press_x = d->nx = cx;
+            d->press_y = d->ny = cy;
+            return WP_TRUE;
+        }
+        return WP_FALSE;   /* off the paper */
+    }
     if (selected(ctx, &d->pic, &si, &pi)) {
         /* The corner first: on a small picture they lie close. */
         for (k = WP_PICDRAG_BOTH; k >= WP_PICDRAG_WIDTH; k--) {
@@ -66,6 +79,27 @@ wp_bool wp_picdrag_begin(wp_app_ctx *ctx, i32 cx, i32 cy, wp_picdrag *d)
 
 static void outline(const wp_picdrag *d, wp_pagecanvas_rect_fn invert, void *user)
 {
+    if (d->kind == (u8)WP_PICDRAG_DRAW) {
+        i32 x0 = d->press_x, y0 = d->press_y, x1 = d->nx, y1 = d->ny;
+        if (wp_draw_tool() == WP_SHAPE_LINE) {
+            /* Dots along it: there is only a rectangle to draw with. */
+            i32 n = x1 > x0 ? x1 - x0 : x0 - x1, m = y1 > y0 ? y1 - y0 : y0 - y1, k;
+            if (m > n) n = m;
+            n = n / 6 + 1;
+            if (n > 60) n = 60;
+            for (k = 0; k <= n; k++) invert(user, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n, 2, 2);
+            return;
+        }
+        if (x1 < x0) { x0 = d->nx; x1 = d->press_x; }
+        if (y1 < y0) { y0 = d->ny; y1 = d->press_y; }
+        invert(user, x0, y0, x1 - x0 + 1, 1);
+        if (y1 > y0) invert(user, x0, y1, x1 - x0 + 1, 1);
+        if (y1 > y0 + 1) {
+            invert(user, x0, y0 + 1, 1, y1 - y0 - 1);
+            if (x1 > x0) invert(user, x1, y0 + 1, 1, y1 - y0 - 1);
+        }
+        return;
+    }
     if (d->nw < 3 || d->nh < 3) { invert(user, d->nx, d->ny, d->nw, d->nh); return; }
     invert(user, d->nx, d->ny, d->nw, 1);
     invert(user, d->nx, d->ny + d->nh - 1, d->nw, 1);
@@ -84,7 +118,12 @@ void wp_picdrag_move(wp_app_ctx *ctx, wp_picdrag *d, i32 cx, i32 cy,
     /* A table's or a note's picture stays where its text is. */
     if (d->kind == (u8)WP_PICDRAG_MOVE && !d->pic.movable) return;
     d->moved = WP_TRUE;
-    if (d->kind == (u8)WP_PICDRAG_MOVE) {
+    if (d->kind == (u8)WP_PICDRAG_DRAW) {   /* to where the mouse is, on its page */
+        nx = cx < d->x ? d->x : cx >= d->x + d->w ? d->x + d->w - 1 : cx;
+        ny = cy < d->y ? d->y : cy >= d->y + d->h ? d->y + d->h - 1 : cy;
+        nw = d->nw;
+        nh = d->nh;
+    } else if (d->kind == (u8)WP_PICDRAG_MOVE) {
         nx += dx;
         ny += dy;
     } else if (d->kind == (u8)WP_PICDRAG_WIDTH) {
@@ -99,8 +138,10 @@ void wp_picdrag_move(wp_app_ctx *ctx, wp_picdrag *d, i32 cx, i32 cy,
         if (nw < 2) nw = 2;
         nh = d->w > 0 ? (nw * d->h) / d->w : nh;
     }
-    if (nw < 2) nw = 2;
-    if (nh < 2) nh = 2;
+    if (d->kind != (u8)WP_PICDRAG_DRAW) {
+        if (nw < 2) nw = 2;
+        if (nh < 2) nh = 2;
+    }
     if (d->shown && nx == d->nx && ny == d->ny && nw == d->nw && nh == d->nh) return;
     if (d->shown) outline(d, invert, user);
     d->nx = nx;
@@ -118,6 +159,14 @@ wp_bool wp_picdrag_end(wp_app_ctx *ctx, wp_picdrag *d, wp_pagecanvas_rect_fn inv
 
     if (d->shown) outline(d, invert, user);
     d->shown = WP_FALSE;
+    if (d->cancelled) return WP_FALSE;
+    if (d->kind == (u8)WP_PICDRAG_DRAW) {
+        i32 x0 = wp_pagecanvas_tx(c, d->press_x - d->x), y0 = wp_pagecanvas_ty(c, d->press_y - d->y);
+        /* A click, not a drag: a shape of a size to start from. */
+        i32 x1 = d->moved ? wp_pagecanvas_tx(c, d->nx - d->x) : x0 + 2160;
+        i32 y1 = d->moved ? wp_pagecanvas_ty(c, d->ny - d->y) : wp_draw_tool() == WP_SHAPE_LINE ? y0 : y0 + 1440;
+        return wp_draw_place(ctx, d->section, x0, y0, x1, y1);
+    }
     if (!d->moved || d->section >= ctx->doc->section_count) return WP_FALSE;
     sec = &ctx->doc->sections[d->section];
     if (d->kind == (u8)WP_PICDRAG_MOVE) {

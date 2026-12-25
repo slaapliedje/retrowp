@@ -467,7 +467,13 @@ typedef enum {
        (wp_edit_set_image_size): at.section/at.paragraph name it;
        style_before/style_after are its old and new wp_image handles,
        two descriptors of the same pixels. */
-    WP_OP_SET_IMAGE
+    WP_OP_SET_IMAGE,
+    /* A picture's paragraph put in at at.paragraph, or taken out, and
+       nothing else touched (wp_edit_add_image, wp_edit_remove_image):
+       style_before its image, style_after its frame, text.length its
+       paragraph style. Each is the other's inverse. */
+    WP_OP_ADD_IMAGE,
+    WP_OP_REMOVE_IMAGE
 } wp_op_kind;
 
 typedef struct wp_op {

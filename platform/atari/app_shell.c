@@ -178,10 +178,10 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_FILE_OPEN_FROM_PI, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_FILE_SAVE_AS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 18, 1 },
     { WP_MENU_OBJ_FILE_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 11, 18, 1 },
-    { WP_MENU_OBJ_VIEW_BOX, WP_MENU_OBJ_EDIT_UNDO, WP_MENU_OBJ_EDIT_INSERTTIME, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 12, 0, 16, 9 },
-    { WP_MENU_OBJ_EDIT_COPY, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 16, 1 },
-    { WP_MENU_OBJ_EDIT_PASTE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 16, 1 },
-    { WP_MENU_OBJ_EDIT_NEXTNOTE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 16, 1 },
+    { WP_MENU_OBJ_VIEW_BOX, WP_MENU_OBJ_EDIT_UNDO, WP_MENU_OBJ_EDIT_DRAWPATTERN, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 12, 0, 18, 11 },
+    { WP_MENU_OBJ_EDIT_COPY, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
+    { WP_MENU_OBJ_EDIT_PASTE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 18, 1 },
+    { WP_MENU_OBJ_EDIT_NEXTNOTE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
     { WP_MENU_OBJ_FORMAT_BOX, WP_MENU_OBJ_TOOLS_SPELLCHECK, WP_MENU_OBJ_TOOLS_TRANSLATE, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 18, 0, 18, 13 },
     { WP_MENU_OBJ_TOOLS_THESAURUS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 0, 18, 1 },
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
@@ -216,7 +216,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        array position is nothing to the AES, and renumbering is what has
        broken this tree twice. First child of the Edit box, so its
        ob_next is Cut. OF_LASTOB lives here now. */
-    { WP_MENU_OBJ_EDIT_CUT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 0, 16, 1 },
+    { WP_MENU_OBJ_EDIT_CUT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 0, 18, 1 },
     /* File > Save As, appended for the same reason as New above: the
        AES walks ob_next, not array order. Third in the File chain, so
        its ob_next was Quit (y 3; the box went to twelve columns for the
@@ -294,11 +294,11 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        last in the Tools chain (y 11; the box to twelve rows). */
     { WP_MENU_OBJ_TOOLS_TRANSLATE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 11, 18, 1 },
     /* Edit > Next Note (M30 T30.8), appended: after Paste (y 4). */
-    { WP_MENU_OBJ_EDIT_ARRANGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 16, 1 },
+    { WP_MENU_OBJ_EDIT_ARRANGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 },
     /* Edit > Arrange... (M30 T30.9), appended: after Next Note, last in
        the Edit chain until Go to Page (y 5; the box to six rows); last in
        the array until Translate. */
-    { WP_MENU_OBJ_EDIT_GOTOPAGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 16, 1 },
+    { WP_MENU_OBJ_EDIT_GOTOPAGE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 5, 18, 1 },
     /* Tools > Translate... (M32 T32.2), appended: after Margin Note, last
        in the Tools chain (y 12; the box to thirteen rows). OF_LASTOB here
        until Go to Page. */
@@ -306,7 +306,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     /* Edit > Go to Page... (gap analysis step 3, Atari Works' ^G),
        appended: after Arrange, last in the Edit chain (y 6; the box to
        seven rows, and sixteen columns for its name). OF_LASTOB here. */
-    { WP_MENU_OBJ_EDIT_INSERTDATE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 16, 1 },
+    { WP_MENU_OBJ_EDIT_INSERTDATE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 6, 18, 1 },
     /* The Style menu (gap analysis step 4): its box between Format's
        and Help's in the dropdowns' chain, as its title is between
        theirs. Plain Text, Bold, Italic, Underline, Outline,
@@ -325,13 +325,19 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_FORMAT_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 },
     /* Edit > Insert Date and Insert Time (gap analysis step 4), appended:
        after Go to Page, last in the Edit chain (y 7 and 8; the box to nine rows). */
-    { WP_MENU_OBJ_EDIT_INSERTTIME, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 16, 1 },
-    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 16, 1 },
+    { WP_MENU_OBJ_EDIT_INSERTTIME, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 18, 1 },
+    { WP_MENU_OBJ_EDIT_DRAW, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 8, 18, 1 },
     /* File > Close and Documents... (docs.h), appended to the array but
        linked in after Open from Pi (y 3 and 4; Save and the rows below it
-       down two, the box to twelve rows). OF_LASTOB on the last. */
+       down two, the box to twelve rows). OF_LASTOB on the last
+       until Draw. */
     { WP_MENU_OBJ_FILE_DOCUMENTS, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
-    { WP_MENU_OBJ_FILE_SAVE, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 }
+    { WP_MENU_OBJ_FILE_SAVE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 },
+    /* Edit > Draw... and Draw Pattern... (M40 T40.3), appended: after
+       Insert Time, last in the Edit chain (y 9 and 10; the box to eleven
+       rows, and eighteen columns). OF_LASTOB on the last. */
+    { WP_MENU_OBJ_EDIT_DRAWPATTERN, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 9, 18, 1 },
+    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -400,6 +406,8 @@ static WP_AES_NEAR char g_text_line_spacing[] = "  Line Spacing...";
 static WP_AES_NEAR char g_text_delete_style[] = "  Delete Style...";
 static WP_AES_NEAR char g_text_insert_date[] = "  Insert Date";
 static WP_AES_NEAR char g_text_insert_time[] = "  Insert Time";
+static WP_AES_NEAR char g_text_draw[] = "  Draw...";
+static WP_AES_NEAR char g_text_draw_pattern[] = "  Draw Pattern...";
 static WP_AES_NEAR char g_text_size_up[] = "  Size +";
 static WP_AES_NEAR char g_text_size_down[] = "  Size -";
 static WP_AES_NEAR char g_text_align_left[] = "  Align Left";
@@ -629,6 +637,8 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE], g_text_delete_style);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE], g_text_insert_date);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME], g_text_insert_time);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW], g_text_draw);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN], g_text_draw_pattern);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_UP],  g_text_size_up);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SIZE_DOWN],  g_text_size_down);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_ALIGN_LEFT],  g_text_align_left);
@@ -796,7 +806,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              8   /* Desk File Edit View Tools Format Style Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  62   /* About + 12 File + 9 Edit + 3 View + 13 Tools + 11 Format + 10 Style + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  64   /* About + 12 File + 11 Edit + 3 View + 13 Tools + 11 Format + 10 Style + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this
@@ -1103,7 +1113,7 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_head != WP_MENU_OBJ_EDIT_UNDO) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO].ob_next != WP_MENU_OBJ_EDIT_CUT) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_UNDO], g_text_undo)) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_tail != WP_MENU_OBJ_EDIT_INSERTTIME) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_tail != WP_MENU_OBJ_EDIT_DRAWPATTERN) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_type != G_BOX) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_BOX].ob_flags & OF_HIDETREE) != 0) TREE_FAIL();
     if (!menu_box_placed_ok(WP_MENU_OBJ_EDIT_TITLE, WP_MENU_OBJ_EDIT_BOX)) TREE_FAIL();
@@ -1119,7 +1129,13 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_ARRANGE].ob_next != WP_MENU_OBJ_EDIT_GOTOPAGE) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_GOTOPAGE].ob_next != WP_MENU_OBJ_EDIT_INSERTDATE) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE].ob_next != WP_MENU_OBJ_EDIT_INSERTTIME) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_next != WP_MENU_OBJ_EDIT_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_next != WP_MENU_OBJ_EDIT_DRAW) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW].ob_next != WP_MENU_OBJ_EDIT_DRAWPATTERN) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN].ob_next != WP_MENU_OBJ_EDIT_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW].ob_type != G_STRING) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN].ob_type != G_STRING) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW], g_text_draw)) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN], g_text_draw_pattern)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_type != G_STRING) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE], g_text_insert_date)) TREE_FAIL();
@@ -1302,8 +1318,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Close and Documents were appended */
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
-    if ((wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_FILE_DOCUMENTS != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Draw was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_EDIT_DRAWPATTERN != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_type != G_STRING) TREE_FAIL();
@@ -6163,6 +6181,8 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_FORMAT_DELETESTYLE, WP_ACT_FORMAT_DELETESTYLE },
     { WP_MENU_OBJ_EDIT_INSERTDATE,    WP_ACT_EDIT_INSERTDATE },
     { WP_MENU_OBJ_EDIT_INSERTTIME,    WP_ACT_EDIT_INSERTTIME },
+    { WP_MENU_OBJ_EDIT_DRAW,          WP_ACT_EDIT_DRAW },
+    { WP_MENU_OBJ_EDIT_DRAWPATTERN,   WP_ACT_EDIT_DRAWPATTERN },
     { WP_MENU_OBJ_TOOLS_CONTENTS,     WP_ACT_TOOLS_CONTENTS },
     { WP_MENU_OBJ_TOOLS_INDEXENTRY,   WP_ACT_TOOLS_INDEX_MARK },
     { WP_MENU_OBJ_TOOLS_BUILDINDEX,   WP_ACT_TOOLS_INDEX },

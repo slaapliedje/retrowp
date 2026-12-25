@@ -94,6 +94,12 @@ void test_picture_select_next(void);
 void test_picture_arrange_size(void);
 void test_picture_drag_handles(void);
 void test_picture_drag_moves(void);
+void test_picture_delete_placed(void);
+void test_shape_drawn_by_hand(void);
+void test_shape_lines(void);
+void test_shape_lands_on_its_page(void);
+void test_shape_saved(void);
+void test_shape_menu(void);
 void test_booklet_order(void);
 void test_booklet_prints_sides_in_folding_order(void);
 void test_booklet_too_wide_for_the_printer(void);
@@ -1168,6 +1174,12 @@ static const test_case g_cases[] = {
     { "picture_arrange_size", test_picture_arrange_size },
     { "picture_drag_handles", test_picture_drag_handles },
     { "picture_drag_moves", test_picture_drag_moves },
+    { "picture_delete_placed", test_picture_delete_placed },
+    { "shape_drawn_by_hand", test_shape_drawn_by_hand },
+    { "shape_lines", test_shape_lines },
+    { "shape_lands_on_its_page", test_shape_lands_on_its_page },
+    { "shape_saved", test_shape_saved },
+    { "shape_menu", test_shape_menu },
     { "booklet_order", test_booklet_order },
     { "booklet_prints_sides_in_folding_order", test_booklet_prints_sides_in_folding_order },
     { "booklet_too_wide_for_the_printer", test_booklet_too_wide_for_the_printer },

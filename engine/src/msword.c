@@ -667,6 +667,7 @@ static const wp_ml_binding ml_atariworks[] = {
     ACT('v', WP_MSACTION_PASTE),
     OP('a', CTRL, WP_MLOP_SELECT_ALL),
     ACT('z', WP_MSACTION_SELECT_PICTURE),
+    ACT('d', WP_MSACTION_DRAW_PATTERN),
     /* Search (3-9 to 3-28). */
     OP('f', CTRL, WP_MLOP_FIND),
     OP('r', CTRL, WP_MLOP_REPLACE),
