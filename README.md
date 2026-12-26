@@ -176,10 +176,10 @@ And since M19:
 
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
-Released (binaries in the [v0.40.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.40.0),
+Released (binaries in the [v0.40.1 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.40.1),
 which carries everything up to the drawing tools of M40): the Atari ST,
-Amiga (MUI), Mac Classic and DOS. The other versions below are built from
-source.
+Amiga (MUI), Mac Classic, DOS, and one package for AMIX and Atari System
+V. The other versions below are built from source.
 
 | Backend | Status | Rendering |
 | --- | --- | --- |
@@ -188,8 +188,8 @@ source.
 | Amiga (ReAction, GadTools) | 🚧 runs; not yet released, and no automated gate | The same drawing as MUI's, under the other toolkits |
 | Mac Classic | ✅ released | Real QuickDraw text + dithered 1-bit blit |
 | DOS (text-mode) | ✅ released | Real B800 text; images shown as a bracketed marker (no addressable graphics exist in text mode) |
-| Unix terminal (AMIX, Atari System V; Linux for testing) | 🚧 runs on both; a `pkgadd` package, not yet released | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
-| Unix, Motif (`xretrowp`) | 🚧 runs on both; in the same package | Xlib text and pictures in a Motif window |
+| Unix terminal (AMIX, Atari System V; Linux for testing) | ✅ released, as a `pkgadd` package for AMIX and Atari System V | curses: colour where the terminal has it, reverse video on a VT100; the nearest plain letter where a character can't be shown |
+| Unix, Motif (`xretrowp`) | ✅ released, in the same package | Xlib text and pictures in a Motif window |
 | Linux, EFL (`eretrowp`) | 🚧 runs under X11; not packaged yet (`make efl`) | FreeType text and pictures in an Elementary window |
 | Sinclair QL | 🚧 runs (sQLux, MAME); not yet released | The text-mode shell on QDOS's screen; needs about 800K for a large document |
 | Atari 8-bit ([gem4xe](https://github.com/slaapliedje/gem4xe)) | 🚧 runs on the machine, not yet released | The ST's GEM shell, on GEM for a 65816-accelerated XL/XE — see [`docs/gem4xe-port.md`](docs/gem4xe-port.md) |

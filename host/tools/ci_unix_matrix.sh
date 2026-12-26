@@ -181,7 +181,7 @@ run_suite() {   # $1 target, $2 dir, $3 label
         # counts 0. So ps's listing must be written whole before it counts:
         # a ps that could not run says nothing, not 0. (ASV suites that
         # ended early at one test, 2026-12-25 and perhaps the days before,
-        # had crashed: docs/unix-platform.md, "A crash on emulated ASV".)
+        # had crashed, a Hatari bug: docs/unix-platform.md, "A crash on emulated ASV".)
         if [ "$_last" = "$_prev" ] &&
            [ "$($TOOL run "$1" 60 "ps -e > /tmp/wpps 2>/dev/null && test -s /tmp/wpps && grep -c wptests /tmp/wpps; rm -f /tmp/wpps" 2>/dev/null | tail -1)" = "0" ]; then
             _gone=$((_gone + 1))

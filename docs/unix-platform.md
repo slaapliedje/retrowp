@@ -358,22 +358,22 @@ What the runs taught:
 ### A crash on emulated ASV that depends on where code lands
 
 On 2026-12-25 the suite died on ASV of a segmentation fault, three runs
-out of three, in `drawing_arc_quarter`; the same binary passes on AMIX.
-The core shows the test's call to `wp_drawing_render` with one argument
-pushed twice: every later argument is shifted, nothing is drawn, and the
-stack is four bytes out, so the test returns to address 0. A `pea` in
-that run of pushes lies across a page boundary (0x800b3ffe), so the
-likely cause is a page fault part-way through, restarted wrongly.
+out of three, in `drawing_arc_quarter`; the same binary passes on AMIX,
+and the same objects linked 1 KB further on pass on ASV. It is Hatari's
+68030, not this code and not ASV. The core shows one argument pushed
+twice: in prefetch mode, an instruction with a `-(An)` or `(An)+` whose
+fetch-ahead touches a page not yet in memory adjusts its register twice.
+`fill_icache030` drops that fault, as it should, but `mmu030_page_fault`
+has already changed the register. A second fault in the same code undid a
+user program's stack adjustment on the kernel's stack pointer, which
+could halt the whole machine.
 
-- The same objects linked 1 KB further on pass: 895/895.
-- A program of nothing but pushes across page boundaries gives the right
-  answers while its pages are in memory. Once they had been pushed out,
-  its first run halted the emulated machine (double bus error). The same
-  memory pressure without that program does not.
-
-So it is Hatari's 68030 or ASV's kernel, not this code; which of the two,
-and whether a real TT does it, is not known. The gate now prints the
-suite's exit code: 139 in a test that passes elsewhere may be this.
+A program of nothing but pushes across page boundaries, its pages pushed
+out of memory first, halted the machine under the unfixed Hatari both
+times and is right in every case under the fixed one. Until the Hatari
+the gate runs has the fix, exit code 139 from the ASV suite, in a test
+that passes elsewhere, is probably this: point `HATARI_ASV` at a fixed
+build.
 
 ## The package
 
@@ -411,8 +411,8 @@ until the set is added and pkgadd run again. The stock AMIX test image has
 The datastream is made on the machine, by its own tools, as the gate
 does: `sh platform/unix/pkg/pkgci.sh make` in a directory holding
 `build/unixpkg`; `pkgadd -d retrowp.pkg RetroWP` installs it. The gate
-brings ASV's copy back as `$WP_UNIX_CI_DIR/retrowp.pkg`. Nothing is
-released yet.
+brings ASV's copy back as `$WP_UNIX_CI_DIR/retrowp.pkg`, which is the
+file released (v0.40.1 on).
 
 ## What the first runs found
 

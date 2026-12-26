@@ -107,8 +107,7 @@ M37, M22, M23.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and
-  DOS versions. The Unix package's licence question is settled
-  (platform/unix/sysv_rt.c, 2026-12-25).
+  DOS versions, v0.40.1 the Unix package too.
 - Still open from before: gemma2:9b as the Pi's translation model; the 4 MB
   ST's string pool; footnotes and frames in the Pi's ODT, Word and PDF.
 
