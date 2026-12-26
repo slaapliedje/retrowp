@@ -25,25 +25,37 @@ Quickest way to try it, with amiberry (https://github.com/BlitterStudio/amiberry
 
 What it does
 ------------
-Fonts, sizes, bold/italic/underline, superscript and subscript; named
-paragraph styles; footnotes; find and replace; multi-level undo.
-Page View shows the page as it will print, with zoom and a layout grid,
-newspaper columns, tables, borders and shading, frames, vector drawings,
-pictures and the bundled clipart (Tools > Insert Clipart reads the
-CLIPART folder beside the program -- keep it there). Paper sizes,
-envelopes, CD/DVD labels and label sheets; mail merge into letters,
-labels or straight to the printer. RTF in and out, Atari Works (.STW),
-WordStar, Markdown and plain text. Printing in PostScript, Epson, PCL
-or plain text.
+Fonts, sizes, bold/italic/underline/outline, superscript and subscript;
+styles you name, and style sheets to share them; type macros; footnotes
+and margin notes; a table of contents and an index; find and replace,
+Go to Page; several documents open at once; multi-level undo.
+Page View shows the page as it will print, with zoom and a layout grid;
+pictures are selected, moved and sized there with the mouse, and lines,
+boxes and ovals drawn.
+Newspaper columns, tables, borders and shading, frames, pictures stacked
+over each other, drawings, and the bundled clipart (Tools > Insert
+Clipart reads the CLIPART folder beside the program: keep it there).
+Paper sizes, booklets, envelopes, CD/DVD labels and label
+sheets; mail merge into letters, labels or straight to the printer.
+English and the Western European languages, Greek, Russian, Ukrainian,
+Belarusian and Japanese, with keyboards for each.
+RTF in and out; opens Atari Works (.STW) and WordStar; Markdown and
+plain text. Printing in PostScript, Epson, PCL or plain text.
+
+Japanese needs the files WPCJK.FNT (its characters), WPSKK.DIC (kana to
+Kanji) and WPJIS.TBL (older Japanese files) beside RETROWP.
+Nothing else reads them: leave them out if you don't write Japanese.
 
 The spelling checker on the machine reads a dictionary file
 (PROGDIR:WPSPELL.DIC, beside the program); the source repo holds only a small sample one, so
 for real checking use the offload gateway's large dictionary.
 
 Notes:
-- Ctrl+Q quits cleanly. F1 opens help. Vi-style keybindings by default
-  -- see docs/keymaps.md in the source repo for the other four schemes.
-- Advanced features (grammar/spell/thesaurus/chat/image-insert/ODT/PDF)
+- Final Writer's keys by default: Right Amiga+Q quits, Help opens the
+  manual. See docs/keymaps.md in the source repo for the other schemes
+  (vi, Emacs, WordStar, WordPerfect, MS Word, Atari Works).
+- Advanced features (grammar, large-dictionary spelling,
+  thesaurus, chat, translation, Word .docx, ODT, PDF)
   need a separate offload gateway process reachable over a real or
   emulated serial link (this build looks for "serial:aux:9600") --
   not required to try basic editing.

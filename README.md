@@ -176,10 +176,10 @@ And since M19:
 
 See [`docs/milestones.md`](docs/milestones.md) for the full history.
 
-Released (binaries in the [v0.21.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.21.0),
-which carries M20, M21 and M24): the Atari ST, Amiga, Mac Classic and
-DOS. Everything since (Cyrillic and Japanese onwards) is on `master`, not
-yet in a release.
+Released (binaries in the [v0.40.0 release](https://github.com/slaapliedje/retrowp/releases/tag/v0.40.0),
+which carries everything up to the drawing tools of M40): the Atari ST,
+Amiga (MUI), Mac Classic and DOS. The other versions below are built from
+source.
 
 | Backend | Status | Rendering |
 | --- | --- | --- |

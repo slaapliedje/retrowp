@@ -106,7 +106,8 @@ M37, M22, M23.
   Still unbound: Shift^H Header/Footer, Shift^E Export.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
-- **A release:** nothing since v0.21.0 is released.
+- **A release:** v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and
+  DOS versions. The Unix package waits on sysv_rt.c's licence.
 - Still open from before: gemma2:9b as the Pi's translation model; the 4 MB
   ST's string pool; footnotes and frames in the Pi's ODT, Word and PDF.
 
@@ -527,7 +528,7 @@ Gates (not run). retrowp host/tools: ci_atari, ci_atari_matrix, ci_atari_serial,
 - T24.6: the user's own look at the .docx in Word 2021. ms:3467
 - T20.2 / ms:2816-2817: "Decide one rule -- the caller offers Cancel, or the backend does -- for every port" (Atari radio list + Cancel unchecked). No later resolution found.
 - T31.2: tick once dos-print-ci is run against the overlaid build.
-- A release: v0.21.0 carries M20/M21/M24 only; Cyrillic, Japanese, Unix, ReAction/GadTools, M30-M32 and the QL are unreleased (README.md:162-165).
+- A release: v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and DOS; Unix, ReAction/GadTools, EFL and the QL are still source only.
 - Unix licence: whole build GPL-2.0 because of sysv_rt.c -- accept or replace before a package release. ms:3951
 - Pi: set `--llm-translate-model gemma2:9b` (memory; a deploy needs the user's yes). 
 - M35 Helios and M38 RetroWP-lite: unscoped "future" milestones awaiting a go.

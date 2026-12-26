@@ -119,8 +119,8 @@ produces -- is a "System Library" as the GPL uses that term.
              program is "or later" rather than GPLv2 alone.
   Amiga      libnix, which likewise states no licence in its
              distribution.
-  Mac        Retro68, not audited: its toolchain does not currently
-             build here, so no Mac binary is produced.
+  Mac        Retro68's run-time (libretro and newlib): its licences are
+             in Retro68's own repository, and have not been audited here.
 
 All GCC-based targets also link libgcc, which carries the GCC Runtime
 Library Exception.
