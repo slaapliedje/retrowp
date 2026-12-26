@@ -3947,8 +3947,10 @@ or run.
       about scripts whatever the admin file says, its pkgrm cannot be answered
       about a removal script and its installf -f dies of a bus error, so the
       linked program is a volatile file of the package, over a placeholder.
-      docs/unix-platform.md. Nothing released yet. Open: sysv_rt.c is GPL-2.0
-      only (manx), so the Unix build as a whole is GPL-2.0.
+      docs/unix-platform.md. Nothing released yet. sysv_rt.c was
+      manx's, GPL-2.0 only; since 2026-12-25 RetroWP has its own copy,
+      platform/unix/sysv_rt.c, under its own licence (all of the file's
+      history is the author's).
       AMIX over telnet (2026-12-12): the gate's Amiberry gets an X-Surf 100
       and a slirp forward to port 23, and the base image pings slirp's
       gateway at boot, or slirp never learns its address (the MiSTer

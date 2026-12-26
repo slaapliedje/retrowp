@@ -14,7 +14,7 @@ variable:
 
 | | | |
 |---|---|---|
-| `MANX` | `~/dev/manx` | `toolchain/sysv4-cc` and `sysv4-ld`: m68k-atari-mint-gcc given SVR4's headers and ABI, and the SVR4 linker; their header comments say how and why (4-byte alignment, pointer returns in d0 and a0, no leading underscore). `os/sysv4/sysv_rt.c` is linked in. |
+| `MANX` | `~/dev/manx` | `toolchain/sysv4-cc` and `sysv4-ld`: m68k-atari-mint-gcc given SVR4's headers and ABI, and the SVR4 linker; their header comments say how and why (4-byte alignment, pointer returns in d0 and a0, no leading underscore). The run-time pieces they leave out are `platform/unix/sysv_rt.c`, here. |
 | `ASV_CROSS` | `~/dev/amix/ashnazag/toolchain/amix` | the `m68k-cbm-sysv4` binutils |
 | `AMIX_SYSROOT` | `~/opt/amix-sysroot/sysroot` | headers and libraries copied off an AMIX system. **Never in this repository.** |
 
@@ -354,6 +354,26 @@ What the runs taught:
   fails. Found by holding the machine (UNIX_CI_HOLD=1) and logging in on
   its own screen, where the console still answered. Only the base image's
   boots use the serial console now.
+
+### A crash on emulated ASV that depends on where code lands
+
+On 2026-12-25 the suite died on ASV of a segmentation fault, three runs
+out of three, in `drawing_arc_quarter`; the same binary passes on AMIX.
+The core shows the test's call to `wp_drawing_render` with one argument
+pushed twice: every later argument is shifted, nothing is drawn, and the
+stack is four bytes out, so the test returns to address 0. A `pea` in
+that run of pushes lies across a page boundary (0x800b3ffe), so the
+likely cause is a page fault part-way through, restarted wrongly.
+
+- The same objects linked 1 KB further on pass: 895/895.
+- A program of nothing but pushes across page boundaries gives the right
+  answers while its pages are in memory. Once they had been pushed out,
+  its first run halted the emulated machine (double bus error). The same
+  memory pressure without that program does not.
+
+So it is Hatari's 68030 or ASV's kernel, not this code; which of the two,
+and whether a real TT does it, is not known. The gate now prints the
+suite's exit code: 139 in a test that passes elsewhere may be this.
 
 ## The package
 

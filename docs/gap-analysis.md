@@ -107,7 +107,8 @@ M37, M22, M23.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and
-  DOS versions. The Unix package waits on sysv_rt.c's licence.
+  DOS versions. The Unix package's licence question is settled
+  (platform/unix/sysv_rt.c, 2026-12-25).
 - Still open from before: gemma2:9b as the Pi's translation model; the 4 MB
   ST's string pool; footnotes and frames in the Pi's ODT, Word and PDF.
 
@@ -437,7 +438,7 @@ Sizes: S = hours, M = a day or two, L = a milestone-sized job.
 - Amiga Kickstart 2.04/2.05: asl.library does not open, so File Open/Save report the requester unavailable. docs/amiga-platform.md:1269-1272 (M)
 - Amiga hyphen missing at scaled bitmap sizes (diskfont scaling) -- T34.1 open. ms:4556 (S-M)
 - Atari Mega STE 1MB smoke within "a few hundred bytes" of its 8 KB headroom line (2026-11-28/12-01); much code added since (Cyrillic +2.4 KB, Japanese, M30-M32), and T26.1 records "the TOS 1.04 1MB run" not done. ms:3412-3413, 3683, 3577 (S to measure; M if it is now under)
-- Unix build is GPL-2.0 as a whole because sysv_rt.c (manx) is GPL-2.0-only -- licence caveat on a package. ms:3951-3952 (S decision)
+- Unix licence caveat (sysv_rt.c): settled 2026-12-25, RetroWP has its own GPL-2.0-or-later copy.
 
 ### 2. Deferred features (written down as "not done"/"not yet" inside ticked tasks)
 - Frames: wrap-around, clicks in a frame, Format command to make one, set height (\absh) in layout, frames on character printers. ms:2176-2179 (L)
@@ -529,7 +530,7 @@ Gates (not run). retrowp host/tools: ci_atari, ci_atari_matrix, ci_atari_serial,
 - T20.2 / ms:2816-2817: "Decide one rule -- the caller offers Cancel, or the backend does -- for every port" (Atari radio list + Cancel unchecked). No later resolution found.
 - T31.2: tick once dos-print-ci is run against the overlaid build.
 - A release: v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and DOS; Unix, ReAction/GadTools, EFL and the QL are still source only.
-- Unix licence: whole build GPL-2.0 because of sysv_rt.c -- accept or replace before a package release. ms:3951
+- Unix licence: settled 2026-12-25 (platform/unix/sysv_rt.c, GPL-2.0-or-later).
 - Pi: set `--llm-translate-model gemma2:9b` (memory; a deploy needs the user's yes). 
 - M35 Helios and M38 RetroWP-lite: unscoped "future" milestones awaiting a go.
 - T25.4: Hailo Whisper is "if it can be had" -- try, or close as CPU-stays.

@@ -165,7 +165,7 @@ gap() {
 # The suite runs in the background (a login may not outlast it) and is
 # polled; its last line is "N/M test cases passed (K skipped)".
 run_suite() {   # $1 target, $2 dir, $3 label
-    _go="cd $2 && rm -f out.txt && (nohup ./wptests > out.txt 2>&1 &) && echo started"
+    _go="cd $2 && rm -f out.txt rc.txt core && (nohup sh -c './wptests; echo \$? > rc.txt' > out.txt 2>&1 &) && echo started"
     $TOOL run "$1" 60 "$_go" | grep -q started || $TOOL run "$1" 60 "$_go" | grep -q started || {
         bad "$3" "the suite would not start"; return 1; }
     _end=$(( $(date +%s) + TEST_SECS ))
@@ -178,12 +178,10 @@ run_suite() {   # $1 target, $2 dir, $3 label
         case "$_last" in *"test cases passed"*) break ;; esac
         # Gone twice running, not once, and only while out.txt has stopped
         # growing: a ps that fails (no memory to fork in, mid-suite) also
-        # counts 0. On 2026-12-23 two ASV runs of an unchanged suite ended
-        # early this way; on 2026-12-24 two more did even with the
-        # twice-running rule, both at the same test, each reading a PASS
-        # line of a suite that was still running. So ps's listing must now
-        # be written whole before it counts: a ps that could not run says
-        # nothing, not 0.
+        # counts 0. So ps's listing must be written whole before it counts:
+        # a ps that could not run says nothing, not 0. (ASV suites that
+        # ended early at one test, 2026-12-25 and perhaps the days before,
+        # had crashed: docs/unix-platform.md, "A crash on emulated ASV".)
         if [ "$_last" = "$_prev" ] &&
            [ "$($TOOL run "$1" 60 "ps -e > /tmp/wpps 2>/dev/null && test -s /tmp/wpps && grep -c wptests /tmp/wpps; rm -f /tmp/wpps" 2>/dev/null | tail -1)" = "0" ]; then
             _gone=$((_gone + 1))
@@ -200,6 +198,9 @@ run_suite() {   # $1 target, $2 dir, $3 label
     _n="$(echo "$_last" | sed -n 's#^\([0-9]*\)/\([0-9]*\) test cases passed.*#\1#p')"
     _m="$(echo "$_last" | sed -n 's#^\([0-9]*\)/\([0-9]*\) test cases passed.*#\2#p')"
     if [ -z "$_n" ]; then
+        # An exit code says the suite ended (over 128, by a signal); none,
+        # that it was still running, or that its shell went with it.
+        echo "$3: $($TOOL run "$1" 60 "if test -f $2/rc.txt; then echo exit code; cat $2/rc.txt; else echo no exit code; fi; ls -l $2/core; ps -e | grep wptests; tail -3 $2/out.txt" 2>/dev/null)"
         bad "$3" "the suite stopped or ran past $TEST_SECS s without a result"
         return 1
     fi

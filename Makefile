@@ -1503,7 +1503,7 @@ $(UNIX_TEST_OBJ_ONLY): UNIX_CFLAGS = -m68030 -m68881 -O1 -std=gnu89 -w -MMD \
 $(UNIX_BUILD)/%.o: %.c | $(GENERATED)/help_retrowp.h
 	@mkdir -p $(UNIX_BUILD)
 	$(UNIX_CC) $(UNIX_CFLAGS) -c $< -o $@
-$(UNIX_BUILD)/sysv_rt.o: $(MANX)/os/sysv4/sysv_rt.c
+$(UNIX_BUILD)/sysv_rt.o: platform/unix/sysv_rt.c
 	@mkdir -p $(UNIX_BUILD)
 	$(UNIX_CC) -m68030 -m68881 -O2 -std=gnu99 -c $< -o $@
 $(UNIX_BIN)/wptests: $(UNIX_TEST_OBJ) $(UNIX_BUILD)/sysv_rt.o
@@ -1525,7 +1525,7 @@ UNIXAPP_DIRS  = engine/src $(RETROPLAT)/src platform/common offload/transport \
                 services/spell services/grammar platform/text platform/unix \
                 $(RETROPLAT)/backends/textcell $(RETROPLAT)/backends/unix
 UNIXAPP_SRC   = $(ENGINE_SRC) $(wildcard platform/common/*.c) $(wildcard offload/transport/*.c) \
-                $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(wildcard platform/unix/*.c) \
+                $(wildcard services/*/*.c) $(wildcard platform/text/*.c) $(filter-out %/sysv_rt.c,$(wildcard platform/unix/*.c)) \
                 $(wildcard $(RETROPLAT)/backends/textcell/*.c) $(wildcard $(RETROPLAT)/backends/unix/*.c) \
                 $(RETROPLAT)/backends/host/mem_host.c $(RETROPLAT)/backends/host/clipboard_host.c
 UNIXAPP_INC   = -Iengine/include -I$(RETROPLAT)/include -I$(RETROPLAT)/backends/textcell \
