@@ -37,7 +37,7 @@ can't be read rather than shown as garbage.
 | `w:tbl` | a row per paragraph, cells apart by tabs; a cell of several paragraphs breaks its row into them |
 | `w:br w:type="page"` / `"column"` | a new paragraph starting on a new page; a plain `w:br` a new paragraph |
 | `w:sectPr` | sections: page size and margins, the default header and footer |
-| `PAGE` (simple or complex field) in a header or footer | the engine's page number; Word's cached number is dropped |
+| `PAGE` (simple or complex field) in a header or footer | the engine's page number; Word's cached number is dropped, its format kept |
 | other fields | their shown result; the instructions are skipped |
 | `w:ins`, `w:hyperlink`, `w:sdt`, `w:smartTag`, `mc:AlternateContent` | their text (`mc:Choice`, never the repeated `mc:Fallback`) |
 
@@ -75,7 +75,7 @@ gateway's paragraph model holds:
 | a run with Greek in it | `w:lang w:val="el-GR"`, so Word checks it as Greek |
 | a run with Cyrillic in it | `w:lang` `be-BY` with ў, `uk-UA` with і ї є ґ, else `ru-RU` (M26) |
 | each section's page, orientation and margins | `w:sectPr` on the section's last paragraph (the last section's on the body) |
-| each section's header and footer | `header*.xml` / `footer*.xml`, `\|` parts on a centre and a right tab stop, `#` a `PAGE` field; every section names its own, an empty one included, since Word would otherwise give it the one before |
+| each section's header and footer | `header*.xml` / `footer*.xml`, `\|` parts on a centre and a right tab stop, `#` a `PAGE` field; every section names its own, an empty one included, since Word would otherwise give it the one before; its format, and its distance as `w:header`/`w:footer` |
 
 The default face is Arial, 12 point, and Helvetica, Times and Courier --
 the PostScript names an ST, an Amiga or a Mac writes -- become Arial,

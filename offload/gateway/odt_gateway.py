@@ -231,6 +231,62 @@ def _zip_read(zf, name):
     return data
 
 
+def _odt_faces(root):
+    """<style:font-face style:name="X" svg:font-family="'X'"
+    style:font-family-generic="roman"/>: what a style:font-name names."""
+    faces = {}
+    decls = root.find('.//' + _q('office', 'font-face-decls'))
+    for ff in decls.findall(_q('style', 'font-face')) if decls is not None else []:
+        fam = (ff.get(_q('svg', 'font-family')) or ff.get(_q('style', 'name')) or '').strip("'\"")
+        generic = ff.get(_q('style', 'font-family-generic'))
+        faces[ff.get(_q('style', 'name'))] = (fam, generic if generic in ('roman', 'swiss', 'modern', 'script', 'decorative') else None)
+    return faces
+
+
+def _odt_text_props(tp, faces, d):
+    """A <style:text-properties>'s own words put on the run d; what it
+    does not say is left as d has it."""
+    weight = tp.get(_q('fo', 'font-weight'))
+    if weight:
+        d['b'] = weight == 'bold'
+    slant = tp.get(_q('fo', 'font-style'))
+    if slant:
+        d['i'] = slant == 'italic'
+    uls = tp.get(_q('style', 'text-underline-style'))
+    if uls:
+        d['ul'] = uls != 'none'
+    tls = tp.get(_q('style', 'text-line-through-style'))
+    if tls:
+        d['strike'] = tls != 'none'
+    if tp.get(_q('style', 'text-outline')):
+        d['outl'] = tp.get(_q('style', 'text-outline')) == 'true'
+    pos = tp.get(_q('style', 'text-position'))
+    if pos:
+        if pos.startswith('super'):
+            d['super'] = True
+        elif pos.startswith('sub'):
+            d['sub'] = True
+    fsz = tp.get(_q('fo', 'font-size'))
+    if fsz and not fsz.endswith('%'):
+        d['size_twips'] = twips_from_odf_len(fsz) or d['size_twips']
+    color = tp.get(_q('fo', 'color'))
+    if color and color.startswith('#') and len(color) == 7:
+        d['color'] = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))
+    # A declared face by name, or (LibreOffice's other spelling) the
+    # family itself, inline.
+    fname = tp.get(_q('style', 'font-name'))
+    inline = tp.get(_q('fo', 'font-family'))
+    if fname:
+        fam, generic = faces.get(fname, (fname, None))
+    elif inline:
+        fam, generic = inline.strip("'\""), tp.get(_q('style', 'font-family-generic'))
+    if fname or inline:
+        d['font'] = fam or fname
+        d['family'] = ({'decorative': 'decor'}.get(generic, generic)
+                       if generic in ('roman', 'swiss', 'modern', 'script', 'decorative')
+                       else None) or font_family_guess(d['font'])
+
+
 def odt_bytes_to_paragraphs(odt_bytes):
     with zipfile.ZipFile(io.BytesIO(odt_bytes)) as zf:
         content = _zip_read(zf, 'content.xml')
@@ -238,16 +294,7 @@ def odt_bytes_to_paragraphs(odt_bytes):
 
     para_styles = {}
     text_styles = {}
-    # <style:font-face style:name="X" svg:font-family="'X'"
-    # style:font-family-generic="roman"/>: what a style:font-name names.
-    faces = {}
-    for decls in (root.find('.//' + _q('office', 'font-face-decls')),):
-        if decls is None:
-            continue
-        for ff in decls.findall(_q('style', 'font-face')):
-            fam = (ff.get(_q('svg', 'font-family')) or ff.get(_q('style', 'name')) or '').strip("'\"")
-            generic = ff.get(_q('style', 'font-family-generic'))
-            faces[ff.get(_q('style', 'name'))] = (fam, generic if generic in ('roman', 'swiss', 'modern', 'script', 'decorative') else None)
+    faces = _odt_faces(root)
     autostyles = root.find('.//' + _q('office', 'automatic-styles'))
     if autostyles is not None:
         for st in autostyles.findall(_q('style', 'style')):
@@ -274,43 +321,7 @@ def odt_bytes_to_paragraphs(odt_bytes):
                 tp = st.find(_q('style', 'text-properties'))
                 d = _new_run()
                 if tp is not None:
-                    if tp.get(_q('fo', 'font-weight')) == 'bold':
-                        d['b'] = True
-                    if tp.get(_q('fo', 'font-style')) == 'italic':
-                        d['i'] = True
-                    uls = tp.get(_q('style', 'text-underline-style'))
-                    if uls and uls != 'none':
-                        d['ul'] = True
-                    tls = tp.get(_q('style', 'text-line-through-style'))
-                    if tls and tls != 'none':
-                        d['strike'] = True
-                    if tp.get(_q('style', 'text-outline')) == 'true':
-                        d['outl'] = True
-                    pos = tp.get(_q('style', 'text-position'))
-                    if pos:
-                        if pos.startswith('super'):
-                            d['super'] = True
-                        elif pos.startswith('sub'):
-                            d['sub'] = True
-                    fsz = tp.get(_q('fo', 'font-size'))
-                    if fsz:
-                        d['size_twips'] = twips_from_odf_len(fsz) or d['size_twips']
-                    color = tp.get(_q('fo', 'color'))
-                    if color and color.startswith('#') and len(color) == 7:
-                        d['color'] = (int(color[1:3], 16), int(color[3:5], 16), int(color[5:7], 16))
-                    # A declared face by name, or (LibreOffice's other
-                    # spelling) the family itself, inline.
-                    fname = tp.get(_q('style', 'font-name'))
-                    inline = tp.get(_q('fo', 'font-family'))
-                    if fname:
-                        fam, generic = faces.get(fname, (fname, None))
-                    elif inline:
-                        fam, generic = inline.strip("'\""), tp.get(_q('style', 'font-family-generic'))
-                    if fname or inline:
-                        d['font'] = fam or fname
-                        d['family'] = ({'decorative': 'decor'}.get(generic, generic)
-                                       if generic in ('roman', 'swiss', 'modern', 'script', 'decorative')
-                                       else None) or font_family_guess(d['font'])
+                    _odt_text_props(tp, faces, d)
                 text_styles[name] = d
 
     paragraphs = []
@@ -407,28 +418,83 @@ def _margin_parts(text):
     return [parts[0], parts[1], '|'.join(parts[2:])]
 
 
-def _odt_margin_xml(text):
+def _odt_text_attrs(r, faces):
+    """A run's character format as <style:text-properties> attributes; its
+    face goes into faces, to be declared."""
+    tp_attrs = []
+    if r.get('b'):
+        tp_attrs.append('fo:font-weight="bold"')
+    if r.get('i'):
+        tp_attrs.append('fo:font-style="italic"')
+    if r.get('ul'):
+        tp_attrs.append('style:text-underline-style="solid" style:text-underline-width="auto" '
+                         'style:text-underline-color="font-color"')
+    if r.get('strike'):
+        tp_attrs.append('style:text-line-through-style="solid"')
+    if r.get('outl'):
+        tp_attrs.append('style:text-outline="true"')
+    if r.get('super'):
+        tp_attrs.append('style:text-position="super 58%"')
+    elif r.get('sub'):
+        tp_attrs.append('style:text-position="sub 58%"')
+    tp_attrs.append('fo:font-size="%.1fpt"' % (r.get('size_twips', 240) / 20.0))
+    if r.get('color'):
+        tp_attrs.append('fo:color="#%02x%02x%02x"' % r['color'])
+    if r.get('font'):
+        if r['font'] not in faces:
+            faces[r['font']] = r.get('family') or font_family_guess(r['font'])
+        tp_attrs.append('style:font-name="%s"' % xml_escape(r['font'], {'"': '&quot;'}))
+
+    return tp_attrs
+
+
+def _odt_margin_xml(text, style):
     """One header or footer paragraph: left<tab>centre<tab>right, '#' a
     live page-number field."""
     def part(t):
         return '<text:page-number text:select-page="current">1</text:page-number>'.join(
             xml_escape(seg) for seg in t.split('#'))
-    return '<text:p text:style-name="RWPMargin">%s</text:p>' % '<text:tab/>'.join(
-        part(t) for t in _margin_parts(text))
+    return '<text:p text:style-name="%s">%s</text:p>' % (style, '<text:tab/>'.join(
+        part(t) for t in _margin_parts(text)))
 
 
 class Section(tuple):
     """A section's (page, header, footer), unpacked as three as ever, and
     title_page: its first page without header and footer (RTF's
-    \\titlepg, the engine's wp_section.title_page; M30 T30.4)."""
-    def __new__(cls, page, header, footer, title_page=False):
+    \\titlepg, the engine's wp_section.title_page; M30 T30.4); looks: how
+    the header and the footer are set, each a run without text or None for
+    the default; dists: how far each is from the paper's edge in points,
+    None for the middle of its margin (M40 T40.4)."""
+    def __new__(cls, page, header, footer, title_page=False, looks=(None, None), dists=(None, None)):
         s = tuple.__new__(cls, (page, header, footer))
         s.title_page = bool(title_page)
+        s.looks = tuple(looks)
+        s.dists = tuple(dists)
         return s
 
 
 def title_page_of(sec):
     return bool(getattr(sec, 'title_page', False))
+
+
+def margin_look(sec, which):
+    """The run section sec's header (which 0) or footer (1) is set in."""
+    return getattr(sec, 'looks', (None, None))[which] or _new_run()
+
+
+def margin_place(sec, which, page):
+    """How far the header's top (which 0) or the footer's foot (1) is from
+    the paper's edge, in points: its own distance, kept out of the text,
+    or what centres the line in its margin -- the engine's
+    wp_section_margin_line_top."""
+    margin = page[4 + which]
+    h = MARGIN_LINE * _pdf_effective_size_pt(margin_look(sec, which))
+    dist = getattr(sec, 'dists', (None, None))[which]
+    return max(0.0, (margin - h) / 2.0 if dist is None else min(dist, margin - h))
+
+
+MARGIN_LINE = 1.2      # a header line's height in its size
+MARGIN_ASCENT = 0.93   # and how much of that size is above its baseline
 
 
 def _odt_title_master_name(si):
@@ -446,48 +512,85 @@ def _odt_master_name(si):
 def _odt_styles_xml(sections):
     """styles.xml: a page layout and a master page for each section
     (page, header, footer) -- size and margins in points, the header and
-    footer in it. Their paragraph style has a centre tab stop mid-column
-    and a right one at its edge (the first section's column), so the
-    three parts land where the PDF puts them."""
-    w, h, ml, mr, mt, mb = sections[0][0]
-    col = max(72.0, w - ml - mr)
-    layouts, masters = [], []
-    for si, sec in enumerate(sections):
-        page, header, footer = sec
-        w, h, ml, mr, mt, mb = page
-        layouts.append('<style:page-layout style:name="RWPPage%d">'
+    footer in it, each in a paragraph style of its own: its look, a centre
+    tab stop mid-column and a right one at the edge, so the three parts
+    land where the PDF puts them.
+
+    ODF's page margin is where the header starts, the text following the
+    header's own height: so the margin is the header's place and its
+    height the rest of the way to the text. A title page has no header and
+    so a layout of its own, the text's margins as they are."""
+    layouts, masters, styles, faces = [], [], [], {}
+
+    def layout(name, page, top, bottom, extra=''):
+        w, h, ml, mr = page[:4]
+        layouts.append('<style:page-layout style:name="%s">'
                        '<style:page-layout-properties fo:page-width="%.2fpt" fo:page-height="%.2fpt" '
                        'fo:margin-left="%.2fpt" fo:margin-right="%.2fpt" fo:margin-top="%.2fpt" '
-                       'fo:margin-bottom="%.2fpt"/></style:page-layout>' % (si + 1, w, h, ml, mr, mt, mb))
-        inner = ''
-        if header:
-            inner += '<style:header>%s</style:header>' % _odt_margin_xml(header)
-        if footer:
-            inner += '<style:footer>%s</style:footer>' % _odt_margin_xml(footer)
+                       'fo:margin-bottom="%.2fpt"/>%s</style:page-layout>' % (name, w, h, ml, mr, top, bottom, extra))
+
+    for si, sec in enumerate(sections):
+        page = sec[0]
+        col = max(72.0, page[0] - page[2] - page[3])
+        edge = [page[4], page[5]]
+        inner = extra = ''
+        for which, kind in ((0, 'header'), (1, 'footer')):
+            if not sec[1 + which]:
+                continue
+            look = margin_look(sec, which)
+            name = 'RWP%s%d' % (kind.capitalize(), si + 1)
+            styles.append('<style:style style:name="%s" style:family="paragraph">'
+                          '<style:paragraph-properties><style:tab-stops>'
+                          '<style:tab-stop style:position="%.2fpt" style:type="center"/>'
+                          '<style:tab-stop style:position="%.2fpt" style:type="right"/>'
+                          '</style:tab-stops></style:paragraph-properties>'
+                          '<style:text-properties %s/></style:style>' %
+                          (name, col / 2.0, col, ' '.join(_odt_text_attrs(look, faces))))
+            inner += '<style:%s>%s</style:%s>' % (kind, _odt_margin_xml(sec[1 + which], name), kind)
+            edge[which] = margin_place(sec, which, page)
+            height = page[4 + which] - edge[which]
+            extra += ('<style:%s-style><style:header-footer-properties fo:min-height="%.2fpt" fo:margin-%s="%.2fpt" '
+                      'style:dynamic-spacing="true"/></style:%s-style>' %
+                      (kind, height, ('bottom', 'top')[which],
+                       max(0.0, height - MARGIN_LINE * _pdf_effective_size_pt(look)), kind))
+        layout('RWPPage%d' % (si + 1), page, edge[0], edge[1], extra)
         masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPPage%d">%s'
                        '</style:master-page>' % (_odt_master_name(si), si + 1, inner))
         if title_page_of(sec):
-            masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPPage%d" '
+            layout('RWPTitlePage%d' % (si + 1), page, page[4], page[5])
+            masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPTitlePage%d" '
                            'style:next-style-name="%s"/>' % (_odt_title_master_name(si), si + 1,
                                                               _odt_master_name(si)))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<office:document-styles ' + _ODF_NS_DECLS + 'office:version="1.2">'
-            '<office:styles>'
-            '<style:style style:name="RWPMargin" style:family="paragraph">'
-            '<style:paragraph-properties><style:tab-stops>'
-            '<style:tab-stop style:position="%.2fpt" style:type="center"/>'
-            '<style:tab-stop style:position="%.2fpt" style:type="right"/>'
-            '</style:tab-stops></style:paragraph-properties>'
-            '<style:text-properties fo:font-size="10pt"/></style:style>'
-            '</office:styles>'
+            '<office:document-styles ' + _ODF_NS_DECLS + 'office:version="1.2">%s'
+            '<office:styles>%s</office:styles>'
             '<office:automatic-styles>%s</office:automatic-styles>'
             '<office:master-styles>%s</office:master-styles>'
-            '</office:document-styles>' % (col / 2.0, col, ''.join(layouts), ''.join(masters)))
+            '</office:document-styles>' % (_odt_face_decls(faces), ''.join(styles), ''.join(layouts), ''.join(masters)))
+
+
+def _odt_face_decls(faces):
+    decls = ''.join('<style:font-face style:name="%s" svg:font-family="%s"%s/>' %
+                    (xml_escape(n, {'"': '&quot;'}), xml_escape("'%s'" % n, {'"': '&quot;'}),
+                     ' style:font-family-generic="%s"' % ('decorative' if f == 'decor' else f)
+                     if f in ('roman', 'swiss', 'modern', 'script', 'decor') else '')
+                    for n, f in faces.items())
+    return '<office:font-face-decls>%s</office:font-face-decls>\n' % decls if decls else ''
 
 
 def _pt_from_odf_len(s, default):
     t = twips_from_odf_len(s)
     return t / 20.0 if t else default
+
+
+def _odt_margin_height(layout, kind):
+    """The room a page layout's header or footer takes from the text, its
+    spacing included, in points; 0 when it does not say."""
+    st = layout.find(_q('style', kind + '-style'))
+    pp = st.find(_q('style', 'header-footer-properties')) if st is not None else None
+    if pp is None:
+        return 0
+    return _pt_from_odf_len(pp.get(_q('fo', 'min-height')) or pp.get(_q('svg', 'height')) or '', 0)
 
 
 def odt_masters(odt_bytes):
@@ -504,7 +607,7 @@ def odt_masters(odt_bytes):
     masters = root.findall('.//' + _q('style', 'master-page'))
     if not masters:
         return None, {}
-    layouts = {}
+    layouts, heights = {}, {}
     for pl in root.findall('.//' + _q('style', 'page-layout')):
         pp = pl.find(_q('style', 'page-layout-properties'))
         if pp is not None:
@@ -515,6 +618,8 @@ def odt_masters(odt_bytes):
                 _pt_from_odf_len(pp.get(_q('fo', 'margin-right')), 72.0),
                 _pt_from_odf_len(pp.get(_q('fo', 'margin-top')), 72.0),
                 _pt_from_odf_len(pp.get(_q('fo', 'margin-bottom')), 72.0))
+            heights[pl.get(_q('style', 'name'))] = tuple(
+                _odt_margin_height(pl, kind) for kind in ('header', 'footer'))
 
     def margin(master, tag):
         el = master.find(_q('style', tag))
@@ -546,10 +651,58 @@ def odt_masters(odt_bytes):
             parts = [parts[1]]
         return parts if any(parts) else None
 
+    faces = _odt_faces(root)
+    named = {(st.get(_q('style', 'family')), st.get(_q('style', 'name'))): st
+             for st in root.iter(_q('style', 'style'))}
+
+    def styled(d, family, name, depth=0):
+        st = named.get((family, name))
+        if st is None or depth > 16:
+            return
+        styled(d, family, st.get(_q('style', 'parent-style-name')), depth + 1)
+        tp = st.find(_q('style', 'text-properties'))
+        if tp is not None:
+            _odt_text_props(tp, faces, d)
+
+    def look(master, tag):
+        # The first letter's: its paragraph's style, then its spans'.
+        el = master.find(_q('style', tag))
+        p_el = el.find(_q('text', 'p')) if el is not None else None
+        if p_el is None:
+            return None
+        d = _new_run()
+        styled(d, 'paragraph', p_el.get(_q('text', 'style-name')))
+
+        def first(e, d):
+            if (e.text or '').strip() or e.tag == _q('text', 'page-number'):
+                return d
+            for c in e:
+                inner = d
+                if c.tag == _q('text', 'span'):
+                    inner = dict(d)
+                    styled(inner, 'text', c.get(_q('text', 'style-name')))
+                got = first(c, inner)
+                if got is not None:
+                    return got
+                if (c.tail or '').strip():
+                    return d
+            return None
+        return first(p_el, d)
+
     info = {}
     for m in masters:
-        info[m.get(_q('style', 'name'))] = (layouts.get(m.get(_q('style', 'page-layout-name'))),
-                                            margin(m, 'header'), margin(m, 'footer'))
+        lname = m.get(_q('style', 'page-layout-name'))
+        page, texts, dists = layouts.get(lname), [], [None, None]
+        for which, kind in ((0, 'header'), (1, 'footer')):
+            texts.append(margin(m, kind))
+            # ODF's page margin stops at the header; the text is its
+            # height further in.
+            height = heights.get(lname, (0, 0))[which]
+            if page is not None and height and m.find(_q('style', kind)) is not None:
+                dists[which] = page[4 + which]
+                page = page[:4 + which] + (page[4 + which] + height,) + page[5 + which:]
+        info[m.get(_q('style', 'name'))] = Section(page, texts[0], texts[1], False,
+                                                   (look(m, 'header'), look(m, 'footer')), dists)
     default = 'Standard' if 'Standard' in info else masters[0].get(_q('style', 'name'))
     return default, info
 
@@ -622,7 +775,8 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
     default_page = (612.0, 792.0, 72.0, 72.0, 72.0, 72.0)
     if not sections:
         sections = [(page, header, footer)]
-    sections = [Section(s[0] or default_page, s[1] or '', s[2] or '', title_page_of(s)) for s in sections]
+    sections = [Section(s[0] or default_page, s[1] or '', s[2] or '', title_page_of(s),
+                        getattr(s, 'looks', (None, None)), getattr(s, 'dists', (None, None))) for s in sections]
     last_sec = -1   # the first paragraph of each section names its master page
     note_starts, note_ends = note_edges(paragraphs)
 
@@ -683,29 +837,7 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
             if note:
                 run_xml.append('<office:annotation office:name="__Annotation__%d"><dc:creator>RetroWP</dc:creator>'
                                '<text:p>%s</text:p></office:annotation>' % (note[0], _odt_text(note[1])))
-            tp_attrs = []
-            if r.get('b'):
-                tp_attrs.append('fo:font-weight="bold"')
-            if r.get('i'):
-                tp_attrs.append('fo:font-style="italic"')
-            if r.get('ul'):
-                tp_attrs.append('style:text-underline-style="solid" style:text-underline-width="auto" '
-                                 'style:text-underline-color="font-color"')
-            if r.get('strike'):
-                tp_attrs.append('style:text-line-through-style="solid"')
-            if r.get('outl'):
-                tp_attrs.append('style:text-outline="true"')
-            if r.get('super'):
-                tp_attrs.append('style:text-position="super 58%"')
-            elif r.get('sub'):
-                tp_attrs.append('style:text-position="sub 58%"')
-            tp_attrs.append('fo:font-size="%.1fpt"' % (r.get('size_twips', 240) / 20.0))
-            if r.get('color'):
-                tp_attrs.append('fo:color="#%02x%02x%02x"' % r['color'])
-            if r.get('font'):
-                if r['font'] not in faces:
-                    faces[r['font']] = r.get('family') or font_family_guess(r['font'])
-                tp_attrs.append('style:font-name="%s"' % xml_escape(r['font'], {'"': '&quot;'}))
+            tp_attrs = _odt_text_attrs(r, faces)
 
             if tp_attrs:
                 tstyle_name = 'P%dT%d' % (pi + 1, ri + 1)
@@ -721,13 +853,8 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
 
         body.append('<text:p text:style-name="%s">%s</text:p>' % (pstyle_name, ''.join(run_xml)))
 
-    decls = ''.join('<style:font-face style:name="%s" svg:font-family="%s"%s/>' %
-                    (xml_escape(n, {'"': '&quot;'}), xml_escape("'%s'" % n, {'"': '&quot;'}),
-                     ' style:font-family-generic="%s"' % ('decorative' if f == 'decor' else f)
-                     if f in ('roman', 'swiss', 'modern', 'script', 'decor') else '')
-                    for n, f in faces.items())
     content = (_ODT_CONTENT_HEADER +
-               ('<office:font-face-decls>%s</office:font-face-decls>\n' % decls if decls else '') +
+               _odt_face_decls(faces) +
                '<office:automatic-styles>\n' + '\n'.join(styles) +
                '</office:automatic-styles><office:body><office:text>' +
                ''.join(body) + '</office:text></office:body></office:document-content>')
@@ -785,16 +912,43 @@ def _rtf_escape_text(s):
     return ''.join(out)
 
 
-def _rtf_margin_group(dest, parts):
+def _rtf_run_words(r, font_num, color_index):
+    """A run's character format as control words."""
+    out = []
+    if r.get('font') in font_num:
+        out.append('\\f%d' % font_num[r['font']])
+    if r.get('b'):
+        out.append('\\b')
+    if r.get('i'):
+        out.append('\\i')
+    if r.get('ul'):
+        out.append('\\ul')
+    if r.get('strike'):
+        out.append('\\strike')
+    if r.get('outl'):
+        out.append('\\outl')
+    if r.get('super'):
+        out.append('\\super')
+    if r.get('sub'):
+        out.append('\\sub')
+    out.append('\\fs%d' % (r.get('size_twips', 240) // 10))
+    ci = color_index(r.get('color'))
+    if ci:
+        out.append('\\cf%d' % ci)
+    return ''.join(out)
+
+
+def _rtf_margin_group(dest, parts, look=''):
     """{\\header ...} in the engine's shape: parts apart by \\tab (its
-    '|'), the page number \\chpgn (its '#')."""
+    '|'), the page number \\chpgn (its '#'), look the control words it is
+    set in."""
     out = []
     for i, part in enumerate(parts):
         if i:
             out.append('\\tab ')
         for tok in part:
             out.append('\\chpgn ' if tok[0] == 'page' else _rtf_escape_text(tok[1]))
-    return '{\\%s\\pard\\plain %s}' % (dest, ''.join(out))
+    return '{\\%s\\pard\\plain%s %s}' % (dest, look, ''.join(out))
 
 
 def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sections=None):
@@ -813,9 +967,10 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
         return colors.index(rgb) + 1
 
     fonts = []    # face names, \\f1 onward; \\f0 is the reader's default
+    looks = [margin_look(sec, which) for sec in sections or [] for which in (0, 1) if sec[1 + which]]
 
-    for p in paragraphs:
-        for r in p['runs']:
+    for runs in [looks] + [p['runs'] for p in paragraphs]:
+        for r in runs:
             color_index(r.get('color'))
             if r.get('font') and r['font'] not in [f for f, _ in fonts]:
                 fonts.append((r['font'], r.get('family') or font_family_guess(r['font'])))
@@ -839,12 +994,32 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
                      tuple(int(round(v * 20)) for v in page))
     if sections and title_page_of(sections[0]):
         parts.append('\\titlepg')
-    if header:
-        parts.append(_rtf_margin_group('header', header))
-    if footer:
-        parts.append(_rtf_margin_group('footer', footer))
-    parts.append('\r\n')
     font_num = {name: i + 1 for i, (name, _) in enumerate(fonts)}
+
+    def places(sec):
+        # Where they are, unless that is the middle of the margin.
+        out = ''
+        for which, word in ((0, '\\headery'), (1, '\\footery')):
+            dist = getattr(sec, 'dists', (None, None))[which]
+            if dist is None or not sec[1 + which] or sec[0] is None:
+                continue
+            centred = margin_place(Section(sec[0], '', '', False, sec.looks), which, sec[0])
+            if abs(dist - centred) >= 1.0 and dist > 0:
+                out += word + '%d' % int(round(dist * 20))
+        return out
+
+    def group(kind, sec, which):
+        text = sec[1 + which] or []
+        look = _rtf_run_words(margin_look(sec, which), font_num, color_index) if text else ''
+        return _rtf_margin_group(kind, text, look)
+
+    first = sections[0] if sections else (page, header, footer)
+    parts.append(places(first))
+    if header:
+        parts.append(group('header', first, 0))
+    if footer:
+        parts.append(group('footer', first, 1))
+    parts.append('\r\n')
 
     cur_sec = 0
     note_starts, note_ends = note_edges(paragraphs)
@@ -862,10 +1037,11 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
                              tuple(int(round(v * 20)) for v in spage))
             if title_page_of(sections[psec]):
                 parts.append('\\titlepg')
+            parts.append(places(sections[psec]))
             if shead or phead:
-                parts.append(_rtf_margin_group('header', shead or []))
+                parts.append(group('header', sections[psec], 0))
             if sfoot or pfoot:
-                parts.append(_rtf_margin_group('footer', sfoot or []))
+                parts.append(group('footer', sections[psec], 1))
             parts.append('\r\n')
             cur_sec = psec
         parts.append('\\pard')
@@ -901,26 +1077,7 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
             if note:
                 parts.append('{\\*\\atrfstart %d}' % note[0])
             parts.append('{')
-            if r.get('font') in font_num:
-                parts.append('\\f%d' % font_num[r['font']])
-            if r.get('b'):
-                parts.append('\\b')
-            if r.get('i'):
-                parts.append('\\i')
-            if r.get('ul'):
-                parts.append('\\ul')
-            if r.get('strike'):
-                parts.append('\\strike')
-            if r.get('outl'):
-                parts.append('\\outl')
-            if r.get('super'):
-                parts.append('\\super')
-            if r.get('sub'):
-                parts.append('\\sub')
-            parts.append('\\fs%d' % (r.get('size_twips', 240) // 10))
-            ci = color_index(r.get('color'))
-            if ci:
-                parts.append('\\cf%d' % ci)
+            parts.append(_rtf_run_words(r, font_num, color_index))
             parts.append(' ')
             parts.append(_rtf_escape_text(r.get('text', '')))
             parts.append('}')
@@ -1380,16 +1537,48 @@ def rtf_margin_texts(rtf_bytes, missing=''):
     """(header, footer) the way the engine keeps them, `missing` for one
     with no group at all: the first \\header (or \\headerr) and \\footer
     (or \\footerr) group."""
+    texts = [t for t, _ in _rtf_margin_groups(rtf_bytes)]
+    return tuple(missing if t is None else t for t in texts)
+
+
+def _rtf_margin_groups(rtf_bytes):
+    """[(header, its group), (footer, its group)], (None, None) for one
+    with no group."""
     found = {}
     for m in re.finditer(rb"\{\\(header|headerr|footer|footerr)(?![a-z])", rtf_bytes):
         kind = 'header' if m.group(1).startswith(b'header') else 'footer'
         if kind not in found:
-            found[kind] = _rtf_margin_text(_rtf_group_at(rtf_bytes, m.start())[len(m.group(0)):-1])
-    return found.get('header', missing), found.get('footer', missing)
+            group = _rtf_group_at(rtf_bytes, m.start())[len(m.group(0)):-1]
+            found[kind] = (_rtf_margin_text(group), group)
+    return [found.get('header', (None, None)), found.get('footer', (None, None))]
+
+
+def _rtf_tables(rtf_bytes):
+    """The file's font and colour tables and generator, whole: what a
+    piece of it needs in front to be read by itself."""
+    out = b''
+    for word in (rb"\{\\fonttbl", rb"\{\\colortbl", rb"\{\\\*\\generator"):
+        m = re.search(word, rtf_bytes)
+        if m:
+            out += _rtf_group_at(rtf_bytes, m.start())
+    deff = re.search(rb"\\deff-?[0-9]+", rtf_bytes)
+    return b'{\\rtf1\\ansi' + (deff.group(0) if deff else b'') + out
+
+
+def _rtf_margin_look(tables, group):
+    """The format of a header's or footer's first letter, which is the
+    whole line's as the engine keeps it, by the body's own reader."""
+    group = re.sub(rb"\\chpgn(?![a-z])", rb"\\~x", group)   # a page number is a letter too
+    for p in rtf_bytes_to_paragraphs(tables + b'\\pard\\plain ' + group + b'\\par}'):
+        for r in p['runs']:
+            if r['text'].strip(' \t\u00a0'):
+                return dict(r, text='')
+    return None
 
 
 _RTF_PAGE_RE = re.compile(rb"\\(paperw|paperh|margl|margr|margt|margb)(-?[0-9]+)")
 _RTF_SECT_RE = re.compile(rb"\\sect(?![a-z])")
+_RTF_PLACE_RE = re.compile(rb"\\(header|footer)y([0-9]+)")
 _RTF_TITLEPG_RE = re.compile(rb"\\titlepg(-?[0-9]+)?(?![a-z])")
 _RTF_SECT_PAGE_RE = re.compile(rb"\\(pgwsxn|pghsxn|marglsxn|margrsxn|margtsxn|margbsxn)(-?[0-9]+)")
 
@@ -1405,6 +1594,8 @@ def rtf_sections(rtf_bytes):
     doc_page = rtf_page_setup(chunks[0])
     out = []
     page, header, footer, title = doc_page, '', '', False
+    tables = _rtf_tables(rtf_bytes)
+    looks, dists = [None, None], [None, None]
     for k, chunk in enumerate(chunks):
         if k == 0:
             page = doc_page
@@ -1413,18 +1604,23 @@ def rtf_sections(rtf_bytes):
             base = doc_page if sectd else page
             if sectd:
                 title = False
+                dists = [None, None]
             found = {}
             for m in _RTF_SECT_PAGE_RE.finditer(chunk):
                 found.setdefault(m.group(1).decode('ascii'), int(m.group(2)) / 20.0)
             page = (found.get('pgwsxn', base[0]), found.get('pghsxn', base[1]),
                     found.get('marglsxn', base[2]), found.get('margrsxn', base[3]),
                     found.get('margtsxn', base[4]), found.get('margbsxn', base[5]))
-        h, f = rtf_margin_texts(chunk, missing=None)
+        (h, hgroup), (f, fgroup) = _rtf_margin_groups(chunk)
         header = header if h is None else h
         footer = footer if f is None else f
+        looks = [look if group is None else _rtf_margin_look(tables, group)
+                 for look, group in zip(looks, (hgroup, fgroup))]
+        for m in _RTF_PLACE_RE.finditer(chunk):
+            dists[0 if m.group(1) == b'header' else 1] = int(m.group(2)) / 20.0 or None
         for m in _RTF_TITLEPG_RE.finditer(chunk):
             title = m.group(1) is None or int(m.group(1)) != 0
-        out.append(Section(page, header, footer, title))
+        out.append(Section(page, header, footer, title, looks, dists))
     return out
 
 
@@ -1936,10 +2132,10 @@ def _pdf_show(slot, text, size_pt, word_space, gids_used):
     return '[%s] TJ' % ' '.join(parts)
 
 
-def _pdf_margin_ops(text, page_no, y, m_left, column_w, used_chars):
+def _pdf_margin_ops(text, page_no, y, m_left, column_w, used_chars, run):
     """A header or footer line on one page: '|' parts left, centre and
     right (one part centred, two left and right), '#' the page number,
-    10 pt regular."""
+    set as run is."""
     if not text:
         return []
     parts = text.replace('#', str(page_no)).split('|')
@@ -1949,23 +2145,27 @@ def _pdf_margin_ops(text, page_no, y, m_left, column_w, used_chars):
         slots = [parts[0], None, parts[1]]
     else:
         slots = [parts[0], parts[1], '|'.join(parts[2:])]
-    run = {'size_twips': 200}
+    size = _pdf_effective_size_pt(run)
+    r_, g_, b_ = (c / 255.0 for c in (run.get('color') or (0, 0, 0)))
     font_name = _pdf_font_for_run(run)[0]
     ops = []
     for idx, part in enumerate(slots):
         if not part:
             continue
         pieces = _pdf_split_cjk(part, run)
-        w = sum(_pdf_text_width_pt(t, _pdf_font_for_run(r)[1], 10.0) for t, r in pieces)
+        w = sum(_pdf_text_width_pt(t, _pdf_font_for_run(r)[1], size) for t, r in pieces)
         x = m_left + (0.0 if idx == 0 else (column_w - w) / 2.0 if idx == 1 else column_w - w)
         # 0 Tw: word spacing is text state, which outlives a text object,
         # and a justified line's last setting must not space this one.
-        ops += ['BT', '%s 10.00 Tf' % font_name, '0 Tw', '0 0 0 rg', '%.2f %.2f Td' % (x, y)]
+        ops += ['BT', '%s %.2f Tf' % (font_name, size), '0 Tw', '%.3f %.3f %.3f rg' % (r_, g_, b_), '%.2f %.2f Td' % (x, y)]
         for t, r in pieces:
             if len(pieces) > 1 or r.get('cjk'):
-                ops.append('%s 10.00 Tf' % _pdf_font_for_run(r)[0])
-            ops.append(_pdf_show(_pdf_run_slot(r), t, 10.0, 0.0, used_chars))
+                ops.append('%s %.2f Tf' % (_pdf_font_for_run(r)[0], size))
+            ops.append(_pdf_show(_pdf_run_slot(r), t, size, 0.0, used_chars))
         ops.append('ET')
+        if run.get('ul'):
+            ops += ['%.3f %.3f %.3f RG' % (r_, g_, b_), '%.2f w' % max(0.5, size / 20.0),
+                    '%.2f %.2f m %.2f %.2f l S' % (x, y - size * 0.12, x + w, y - size * 0.12)]
     return ops
 
 
@@ -2170,12 +2370,20 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
     page_secs.append(cur_sec)
     media = []
     for k, ops in enumerate(pages):
-        pw, ph, ml, _, mt, mb, cw, _, _ = geometry(page_secs[k])
-        _, sec_header, sec_footer = sections[page_secs[k]]
+        pw, ph, ml, mr, mt, mb, cw, _, _ = geometry(page_secs[k])
+        sec = sections[page_secs[k]]
+        _, sec_header, sec_footer = sec
         if title_page_of(sections[page_secs[k]]) and (k == 0 or page_secs[k - 1] != page_secs[k]):
             sec_header = sec_footer = ''   # a title page: none on the section's first
-        ops += _pdf_margin_ops(sec_header, k + 1, ph - mt / 2.0, ml, cw, used_chars)
-        ops += _pdf_margin_ops(sec_footer, k + 1, mb / 2.0, ml, cw, used_chars)
+        paper = (pw, ph, ml, mr, mt, mb)
+        look = margin_look(sec, 0)
+        ops += _pdf_margin_ops(sec_header, k + 1,
+                               ph - margin_place(sec, 0, paper) - MARGIN_ASCENT * _pdf_effective_size_pt(look),
+                               ml, cw, used_chars, look)
+        look = margin_look(sec, 1)
+        ops += _pdf_margin_ops(sec_footer, k + 1,
+                               margin_place(sec, 1, paper) + (MARGIN_LINE - MARGIN_ASCENT) * _pdf_effective_size_pt(look),
+                               ml, cw, used_chars, look)
         media.append((pw, ph))
     return _pdf_assemble(pages, used_chars, media)
 
@@ -2361,7 +2569,7 @@ def handle_convert_export(payload):
         if format_id == FORMAT_ODT:
             return STATUS_OK, paragraphs_to_odt_bytes(paragraphs, page, header, footer, sections)
         if format_id == FORMAT_DOCX:
-            return STATUS_OK, paragraphs_to_docx_bytes(paragraphs, sections, _margin_parts)
+            return STATUS_OK, paragraphs_to_docx_bytes(paragraphs, sections, _margin_parts, margin_look, margin_place)
         return STATUS_OK, paragraphs_to_pdf_bytes(paragraphs, page, header, footer, sections)
     except Exception:
         return STATUS_ERR, b''

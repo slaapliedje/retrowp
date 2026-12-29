@@ -113,6 +113,7 @@ void test_atariworks_command_keys_follow_the_manual(void)
         { 'y', CTRL, WP_MSACTION_PASTE_FORMAT },
         { 'D', SCTRL, WP_MSACTION_INSERT_DATE },  /* keyboard only, 3-27 */
         { 'T', SCTRL, WP_MSACTION_INSERT_TIME },
+        { 'H', SCTRL, WP_MSACTION_HEADER_FOOTER }, /* File */
         { 'z', CTRL, WP_MSACTION_SELECT_PICTURE },
         { 'B', SCTRL, WP_MSACTION_BEEP }          /* Shift is matched exactly */
     };

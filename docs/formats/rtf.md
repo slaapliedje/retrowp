@@ -76,6 +76,10 @@ paragraph), which the ruler's tab stops can then line up.
 first-page variants (`\headerl`, `\headerf`...) are skipped. Export
 writes `{\header\pard\plain ...\par}` with the parts on a centre and a
 right tab stop and `\chpgn` for `#`.
+The first letter's character format is the whole line's
+(`header_style`/`footer_style`), written after `\plain`; `\headery` and
+`\footery` are its distance from the paper's edge, written only where it
+is not the middle of the margin.
 
 **Page breaks** -- `wp_para_style.page_break_before`. `\pagebb` sets it
 (until `\pard`); `\page` and `\sect` end the paragraph (unless one just

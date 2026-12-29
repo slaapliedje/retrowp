@@ -141,6 +141,8 @@ typedef struct {
     u8  star_pending;  /* \* just seen: the next control word may be one we read anyway */
     u8  fld_is_page;   /* the last field instruction was PAGE */
     rtf_buf margin_buf;   /* the header or footer being read */
+    u8      margin_styled;   /* its first letter seen: margin_cs is that letter's format, the line's */
+    wp_char_style margin_cs;
     rtf_buf fld_buf;      /* the field instruction being read */
     u8  break_this;    /* ...and this is that paragraph */
 
@@ -260,17 +262,7 @@ static void rtf_open_section(rtf_parser *p)
     prev = *wp_document_section_get(p->doc, p->section_idx);
     if (wp_document_section_add(p->doc, &idx) != WP_OK) { p->error = WP_NOMEM; return; }
     sec = wp_document_section_get(p->doc, idx);
-    sec->page_width = prev.page_width;
-    sec->page_height = prev.page_height;
-    sec->margin_left = prev.margin_left;
-    sec->margin_right = prev.margin_right;
-    sec->margin_top = prev.margin_top;
-    sec->margin_bottom = prev.margin_bottom;
-    sec->header = prev.header;
-    sec->footer = prev.footer;
-    sec->columns = prev.columns;
-    sec->col_gap = prev.col_gap;
-    sec->title_page = prev.title_page;
+    wp_section_setup_copy(sec, &prev);
     p->section_idx = idx;
     p->sec_has_header = p->sec_has_footer = 0;
     p->para_pending = WP_TRUE;
@@ -294,6 +286,29 @@ static void rtf_ensure_paragraph(rtf_parser *p)
     p->break_next = 0;
 }
 
+/* The character format in force at `st`, its font named in the document. */
+static wp_status rtf_state_style(rtf_parser *p, const rtf_state *st, wp_char_style *cs)
+{
+    memset(cs, 0, sizeof(*cs));
+    cs->flags = st->char_flags;
+    cs->note = st->note;
+    cs->size_twips = st->size_twips;
+    cs->color_r = st->color_r;
+    cs->color_g = st->color_g;
+    cs->color_b = st->color_b;
+    if (st->fidx > 0) {
+        u32 fi = (u32)st->fidx - 1;
+        if (!p->fmap[fi].resolved) {
+            if (wp_document_font_find_or_add(p->doc, p->ft_names.bytes + p->fmap[fi].name_off,
+                                             p->fmap[fi].name_len, p->fmap[fi].family,
+                                             &p->fmap[fi].id) != WP_OK) { return WP_NOMEM; }
+            p->fmap[fi].resolved = WP_TRUE;
+        }
+        cs->font = p->fmap[fi].id;
+    }
+    return WP_OK;
+}
+
 static void rtf_flush_run(rtf_parser *p)
 {
     rtf_state *st;
@@ -314,23 +329,7 @@ static void rtf_flush_run(rtf_parser *p)
     }
     p->run_buf.length = 0;
 
-    memset(&cs, 0, sizeof(cs));
-    cs.flags = st->char_flags;
-    cs.note = st->note;
-    cs.size_twips = st->size_twips;
-    cs.color_r = st->color_r;
-    cs.color_g = st->color_g;
-    cs.color_b = st->color_b;
-    if (st->fidx > 0) {
-        u32 fi = (u32)st->fidx - 1;
-        if (!p->fmap[fi].resolved) {
-            if (wp_document_font_find_or_add(p->doc, p->ft_names.bytes + p->fmap[fi].name_off,
-                                             p->fmap[fi].name_len, p->fmap[fi].family,
-                                             &p->fmap[fi].id) != WP_OK) { p->error = WP_NOMEM; return; }
-            p->fmap[fi].resolved = WP_TRUE;
-        }
-        cs.font = p->fmap[fi].id;
-    }
+    if (rtf_state_style(p, st, &cs) != WP_OK) { p->error = WP_NOMEM; return; }
 
     if (wp_document_cstyle_add(p->doc, &cs, &cstyle) != WP_OK) { p->error = WP_NOMEM; return; }
 
@@ -615,6 +614,15 @@ static void rtf_select_font(rtf_parser *p, rtf_state *st, i32 num)
     }
 }
 
+/* The header or footer gains something shown: its first letter's format
+   is the line's -- the model has one for the whole of it. */
+static void rtf_margin_shown(rtf_parser *p, const rtf_state *st)
+{
+    if (p->margin_styled) return;
+    if (rtf_state_style(p, st, &p->margin_cs) != WP_OK) { p->error = WP_NOMEM; return; }
+    p->margin_styled = 1;
+}
+
 static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
 {
     rtf_state *st;
@@ -637,6 +645,7 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
             u8 c = bytes[i];
             if (b == &p->margin_buf && (c == '|' || c == '#')) c = (c == '|') ? '/' : 'N';
             if (rtf_buf_append_byte(b, c) != WP_OK) { p->error = WP_NOMEM; return; }
+            if (b == &p->margin_buf && c != ' ') rtf_margin_shown(p, st);
         }
         return;
     }
@@ -1249,6 +1258,7 @@ static void rtf_pop(rtf_parser *p)
         wp_section *sec = wp_document_section_get(p->doc, p->section_idx);
         wp_bool is_header = (wp_bool)(p->stack[p->depth].dest == RTF_DEST_HEADER);
         wp_span *slot = is_header ? &sec->header : &sec->footer;
+        wp_cstyle *style = is_header ? &sec->header_style : &sec->footer_style;
         u8 *have = is_header ? &p->sec_has_header : &p->sec_has_footer;
         u32 len = p->margin_buf.length;
 
@@ -1257,6 +1267,11 @@ static void rtf_pop(rtf_parser *p)
             *have = 1;
             slot->offset = 0;
             slot->length = 0;
+            *style = 0;
+            if (len > 0 && p->margin_styled &&
+                wp_document_margin_style(p->doc, &p->margin_cs, style) != WP_OK) {
+                p->error = WP_NOMEM;
+            }
             if (len > 0 && wp_strpool_append(&p->doc->strings, p->margin_buf.bytes, len, slot) != WP_OK) {
                 p->error = WP_NOMEM;
             }
@@ -1299,6 +1314,15 @@ static void rtf_pop(rtf_parser *p)
 }
 
 /* -- control word / symbol dispatch ------------------------------------ */
+
+/* The words a header's or footer's letters take their format from. */
+static wp_bool rtf_is_char_word(const char *name)
+{
+    static const char *const words[] = { "plain", "f", "fs", "b", "i", "ul", "ulnone", "strike", "outl", "cf" };
+    u32 i;
+    for (i = 0; i < sizeof(words) / sizeof(words[0]); i++) if (strcmp(name, words[i]) == 0) return WP_TRUE;
+    return WP_FALSE;
+}
 
 static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool has_param, i32 param)
 {
@@ -1471,10 +1495,15 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
     /* Inside a captured header or footer only a few words mean anything:
        a tab is a part break ('|'), \chpgn or a PAGE field the page
        number ('#'), \par a space; paragraph and character formatting
-       there must not reach the body's state, so the rest is ignored. */
+       there must not reach the body's state, so paragraph words are
+       ignored and character words last as long as the group. */
     if (st->dest == RTF_DEST_HEADER || st->dest == RTF_DEST_FOOTER) {
         if (strcmp(name, "tab") == 0) { (void)rtf_buf_append_byte(&p->margin_buf, '|'); return; }
-        if (strcmp(name, "chpgn") == 0) { (void)rtf_buf_append_byte(&p->margin_buf, '#'); return; }
+        if (strcmp(name, "chpgn") == 0) {
+            rtf_margin_shown(p, st);
+            (void)rtf_buf_append_byte(&p->margin_buf, '#');
+            return;
+        }
         if (strcmp(name, "par") == 0 || strcmp(name, "line") == 0) {
             if (p->margin_buf.length > 0) (void)rtf_buf_append_byte(&p->margin_buf, ' ');
             return;
@@ -1483,6 +1512,7 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             /* The field's last shown result: the page number itself when
                the instruction was PAGE, which '#' stands for. */
             if (p->fld_is_page) {
+                rtf_margin_shown(p, st);
                 (void)rtf_buf_append_byte(&p->margin_buf, '#');
                 st->dest = RTF_DEST_SKIP;
                 p->fld_is_page = 0;
@@ -1492,13 +1522,16 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         if (strcmp(name, "u") == 0 && has_param) {
             u8 enc[4];
             u32 k, en = utf8_encode((u32)((param < 0) ? param + 65536 : param), enc);
+            rtf_margin_shown(p, st);
             for (k = 0; k < en; k++) (void)rtf_buf_append_byte(&p->margin_buf, enc[k]);
             p->skip = st->uc;
             return;
         }
         if (strcmp(name, "uc") == 0) { st->uc = (u8)((has_param && param >= 0 && param < 256) ? param : 1); return; }
         if (strcmp(name, "v") == 0) { st->hidden = (u8)(!has_param || param != 0); return; }
-        return;
+        /* Its character format is read like a run's; the group's end
+           puts the body's back. */
+        if (!rtf_is_char_word(name)) return;
     }
     if (st->dest == RTF_DEST_FLDINST) return;
 
@@ -1510,7 +1543,12 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         rtf_open_section(p);
         st->dest = (name[0] == 'h') ? RTF_DEST_HEADER : RTF_DEST_FOOTER;
         st->hidden = 0;
+        st->char_flags = 0;
+        st->size_twips = 240;
+        st->color_r = st->color_g = st->color_b = 0;
+        rtf_select_font(p, st, p->deff);
         p->margin_buf.length = 0;
+        p->margin_styled = 0;
         return;
     }
 
@@ -1772,6 +1810,8 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         sec->columns = 0;   /* one column, as RTF's default */
         sec->col_gap = 0;
         sec->title_page = 0;
+        sec->header_dist = 0;
+        sec->footer_dist = 0;
         return;
     }
     /* \titlepg: the section's first page has its own header and footer
@@ -1781,6 +1821,16 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         rtf_open_section(p);
         sec = wp_document_section_get(p->doc, p->section_idx);
         sec->title_page = (u8)(!has_param || param != 0);
+        return;
+    }
+    /* \headery, \footery: how far the header is from the top of the paper
+       and the footer from the bottom. */
+    if (has_param && (strcmp(name, "headery") == 0 || strcmp(name, "footery") == 0)) {
+        wp_section *sec;
+        rtf_open_section(p);
+        sec = wp_document_section_get(p->doc, p->section_idx);
+        if (param < 0 || param > 31680) return;
+        if (name[0] == 'h') sec->header_dist = param; else sec->footer_dist = param;
         return;
     }
     /* Columns (M19): \colsN and the gap between them, \colsxN. */

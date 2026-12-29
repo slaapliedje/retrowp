@@ -370,8 +370,9 @@ could halt the whole machine.
 
 A program of nothing but pushes across page boundaries, its pages pushed
 out of memory first, halted the machine under the unfixed Hatari both
-times and is right in every case under the fixed one. Until the Hatari
-the gate runs has the fix, exit code 139 from the ASV suite, in a test
+times and is right in every case under the fixed one. The Hatari the gate
+runs has the fix since 2026-12-26 (and WinUAE took it, its pull request
+776). Exit code 139 from the ASV suite under another Hatari, in a test
 that passes elsewhere, is probably this: point `HATARI_ASV` at a fixed
 build.
 

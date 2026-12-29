@@ -1612,7 +1612,11 @@ $(QL_BIN)/retrowp: $(QL_OBJ)
 	@mkdir -p $(QL_BIN)
 	cd $(QL_BUILD) && $(QL_PATH) qcc -o $(abspath $@) $(notdir $(QL_OBJ))
 	@test -s $@ || { echo "ql: qcc wrote no $@"; exit 1; }
+# qcc writes no dependency files, so every object waits on every header: a
+# struct changed in one and the objects not rebuilt opened an empty document.
+QL_HDR    = $(wildcard $(patsubst -I%,%/*.h,$(QL_INC)))
 $(QL_OBJ): | $(GENERATED)/help_retrowp.h
+$(QL_OBJ): $(QL_HDR)
 define ql_rule
 $$(QL_BUILD)/%.o: $(1)/%.c
 	@mkdir -p $$(QL_BUILD)

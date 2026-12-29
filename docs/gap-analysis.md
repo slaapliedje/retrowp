@@ -103,7 +103,8 @@ M37, M22, M23.
   2026-12-23, follow Atari Works: ^G is Go to page, ^D is left unbound,
   Insert Image and Dictate are Shift^G and Shift^V. ^K and ^Y are Copy
   and Paste Format since 2026-12-24, ^Z Select Picture since 2026-12-25.
-  Still unbound: Shift^H Header/Footer, Shift^E Export.
+  Shift^H is Format > Headers... since 2026-12-27. Still unbound:
+  Shift^E Export.
 - **T36.7:** tick it on sQLux, since MAME cannot hold the sheet?
 - **T31.2, T26.1, T24.6:** done but for one run each (Appendix C).
 - **A release:** v0.40.0 (2026-12-25) carries the ST, Amiga (MUI), Mac and
@@ -276,7 +277,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Import File Shift^O (ASCII, RTF) | has | Open reads TXT/RTF/MD/STW/WordStar, and ODT/DOCX via the Pi |
 | Export File Shift^E (ASCII, RTF) | partial | Save As by extension (RTF/TXT/MD). No Export item, and Shift^E is unbound. Writes LF/CRLF but has no CR/LF choice |
 | Load / Save Format/Style (.FMT) | has | Format > Style Sheet... (stylefile.c, M30 T30.2) |
-| Header/Footer Shift^H: text, font, size, style, distance from top/bottom | partial | PAGE_HEADER/FOOTER: one plain-text line, `\|` for parts, `#` for the page number. No font, size or style, no distance setting. ST: ruler bar only. Shift^H unbound |
+| Header/Footer Shift^H: text, font, size, style, distance from top/bottom | has | Format > Headers... on every machine, Shift^H under the Atari Works keys (M40 T40.4): each line's text, `\|` for parts, `#` for the page number; its font, size, bold, italic, underline and distance. `#D`, the date, has no counterpart |
 | Page Setup Shift^P: Letter/A4/Legal/other W×H, 4 margins, portrait/landscape | has | act_page_setup (actions.c:1124) plus more paper kinds. No "Set size to current printer". ST: ruler bar and Shift^P, not in the menu |
 | Label Setup: labels per row/column, enable, print grids, show label #s | partial | labels.c Avery sheet list through Mail Merge > Labels. No free rows×cols, grid print or label-number display |
 | Print ^P: copies, page range From/To, paper feed auto/manual | partial | Copies and From/To on this machine's printer since step 3 (2026-12-23), the Print summary's last line, every printer language and GDOS; still no manual feed, no range on the gateway's printer (its own copies), none where the printer is not chosen (Amiga). Booklet is extra |
@@ -359,7 +360,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 4. **Go to page ^G**, and ^G is taken by Insert Image. Fixing it also means freeing the key. *Done in step 3.*
 5. **Font size 1-144 typed**, not a 7-entry list. *Done in step 3 (Size > Other size...).*
 6. **Superscript/Subscript** as Style items. The model already has them. *Done in step 4: a Style menu on every machine.*
-7. **Header/Footer font, size, style and distance**: RetroWP's are plain one-liners.
+7. **Header/Footer font, size, style and distance**. *Done: Format > Headers... (M40 T40.4).*
 8. **Set Page #**: starting page number per document or section.
 9. **User-defined line spacing** (extra points). *Done: Format > Line Spacing..., as lines or at least N points.*
 10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**. *Done: ^K/^Y under the Atari Works keys, Format > Delete Style....*

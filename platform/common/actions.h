@@ -201,6 +201,7 @@ typedef enum {
        Pattern... -- the selected shape's line and fill, or the next one's. */
     WP_ACT_EDIT_DRAW,
     WP_ACT_EDIT_DRAWPATTERN,
+    WP_ACT_PAGE_MARGINLINES, /* Format > Headers...: either's text, or its font, style and place (Atari Works' Shift^H) */
     WP_ACT_COUNT
 } wp_action_id;
 

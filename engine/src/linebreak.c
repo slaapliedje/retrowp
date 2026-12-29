@@ -331,6 +331,23 @@ static wp_status line_array_ensure(wp_paragraph_layout *layout, u32 needed_count
     return WP_OK;
 }
 
+/* The room for lines the paragraph turned out not to need, given back: a
+   line's record is some hundred bytes and most paragraphs have fewer
+   than the four room is first made for, which over a long document is
+   more than its text. Laid out again to as many lines, nothing is
+   allocated. A failure keeps the room. */
+static void line_array_trim(wp_paragraph_layout *layout)
+{
+    void *less;
+
+    if (layout->line_count == 0 || layout->line_count >= layout->line_capacity) return;
+    less = mem_realloc(layout->lines, layout->line_capacity * (u32)sizeof(wp_line),
+                       layout->line_count * (u32)sizeof(wp_line));
+    if (less == NULL) return;
+    layout->lines = (wp_line *)less;
+    layout->line_capacity = layout->line_count;
+}
+
 static wp_status tab_array_ensure(wp_paragraph_layout *layout, u32 needed_count)
 {
     u32 new_cap;
@@ -630,6 +647,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
         line_box(&ig, &layout->lines[0], h, WP_TRUE, WP_TRUE);
         line_place(&ig, &layout->lines[0], WP_TRUE);
 
+        line_array_trim(layout);
         para->layout_dirty = WP_FALSE;
         return WP_OK;
     }
@@ -685,6 +703,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
         line_box(&g, &layout->lines[0], asc + below, WP_TRUE, WP_TRUE);
         line_place(&g, &layout->lines[0], WP_TRUE);
 
+        line_array_trim(layout);
         para->layout_dirty = WP_FALSE;
         return WP_OK;
     }
@@ -869,6 +888,7 @@ static wp_status relayout_para(wp_document *doc, wp_paragraph *para, i32 content
 
     font_cache_close_all(&cache);
     mem_free(tokens);
+    line_array_trim(layout);
     para->layout_dirty = WP_FALSE;
     return WP_OK;
 }

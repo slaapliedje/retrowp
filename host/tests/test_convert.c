@@ -733,6 +733,54 @@ void test_convert_greek_header_keeps_no_fallbacks(void)
     wp_document_free(&doc);
 }
 
+/* A header's look -- face, size, slant, colour -- and its distance from
+   the edge go to ODT and DOCX and back as they were, the margins under
+   them too (ODF counts a header's height from the text's margin); a
+   footer in the middle of its margin comes back as that, not as a
+   distance; and a PDF sets it in its own size. */
+void test_convert_margin_look_both_ways(void)
+{
+    static const char rtf[] =
+        "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Helvetica;}{\\f3\\froman Times New Roman;}}"
+        "{\\colortbl;\\red200\\green0\\blue0;}{\\*\\generator RetroWP;}"
+        "\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1080\\headery360"
+        "{\\header\\pard\\plain\\f3\\b\\i\\ul\\fs18\\cf1 Report\\tab \\chpgn }"
+        "{\\footer\\pard\\plain\\fs32 \\chpgn }"
+        "\\pard{\\fs24 Body}\\par}";
+    static const u8 formats[2] = { FORMAT_ODT, OFFLOAD_FORMAT_DOCX };
+    u8 *made, *back;
+    u32 made_len, back_len, k;
+
+    for (k = 0; k < 2; k++) {
+        wp_document doc;
+        const wp_section *sec;
+        const wp_char_style *cs;
+        const wp_font_desc *fd;
+
+        gateway_convert(OFFLOAD_CONVERT_EXPORT, formats[k], (const u8 *)rtf, (u32)sizeof(rtf) - 1, &made, &made_len);
+        gateway_convert(OFFLOAD_CONVERT_IMPORT, formats[k], made, made_len, &back, &back_len);
+        mem_free(made);
+        ASSERT_TRUE(format_rtf_import(back, back_len, &doc) == WP_OK);
+        mem_free(back);
+        sec = wp_document_section_get(&doc, 0);
+        ASSERT_EQ_U32((u32)sec->margin_top, 1440);
+        ASSERT_EQ_U32((u32)sec->margin_bottom, 1080);
+        ASSERT_EQ_U32((u32)sec->header_dist, 360);
+        ASSERT_EQ_U32((u32)sec->footer_dist, 0);
+        ASSERT_TRUE(sec->header_style != 0 && sec->footer_style != 0);
+        cs = wp_document_cstyle_get(&doc, sec->header_style);
+        ASSERT_EQ_U32((u32)cs->size_twips, 180);
+        ASSERT_EQ_U32(cs->flags, WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE);
+        ASSERT_EQ_U32(cs->color_r, 200);
+        fd = wp_document_font_get(&doc, cs->font);
+        ASSERT_TRUE(cs->font != 0 && fd != NULL && fd->name.length == 15 &&
+                    memcmp(wp_strpool_get(&doc.strings, fd->name), "Times New Roman", 15) == 0);
+        cs = wp_document_cstyle_get(&doc, sec->footer_style);
+        ASSERT_EQ_U32((u32)cs->size_twips, 320);
+        wp_document_free(&doc);
+    }
+}
+
 /* A request bigger than one frame goes in parts to a gateway that takes
    them: a document whose RTF is well past 64 KB goes out as ODT and
    comes back with every paragraph. */

@@ -186,8 +186,9 @@ families and the bold.
 Since 2026-11-04 an ODT carries a `styles.xml`: the page layout (size
 and margins, from the RTF's `\paperw`... -- an A4 document is A4 in
 LibreOffice) and the one master page, `Standard`, with the header and
-footer in it. Each is one paragraph in a `RWPMargin` style with a centre
-tab stop mid-column and a right one at its edge; the engine's parts
+footer in it. Each is one paragraph in a style of its own
+(`RWPHeader1`...): its typeface, size and so on, with a centre tab stop
+mid-column and a right one at its edge; the engine's parts
 (`|`: one centred, two left and right, three left, centre and right --
 the PDF's own rule) are apart by `<text:tab/>`, and `#` is a live
 `<text:page-number>` field. Import reads the same back from any ODT's
@@ -196,6 +197,14 @@ kept alone -- and hands the engine `\header`/`\footer` groups (`\tab`,
 `\chpgn`) and the page setup. Checked against real LibreOffice: it
 prints "My Report ... Page 1/2" on each page, and its own resave reads
 back to the same header, footer and page.
+
+ODF's page margin ends where the header begins, and the text follows the
+header's own height (`fo:min-height`, its spacing included). So where there
+is a header the page margin written is the header's distance from the
+paper's edge and its height the rest of the way to the text, and import
+adds the two back together. Until 2026-12-27 neither side did: a document
+from LibreOffice came in with its text margin short, and one written here
+had its text pushed down by the header.
 
 The ODT's parts other than `mimetype` are deflated now (ODF requires
 only that one stored): a document's ODT is several times smaller, which

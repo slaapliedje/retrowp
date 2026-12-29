@@ -451,17 +451,18 @@ static wp_bool restyle_selection(wp_app_ctx *ctx, i32 size_twips, wp_bool set_fo
 #define FONT_PAGE 8
 #define FONT_NAME_CAP 31
 
-static wp_status act_format_font(wp_app_ctx *ctx)
+/* The choice itself, `cur` offered (NULL: the default face); *out the
+   face picked, 0 the default. */
+static wp_status choose_font(wp_app_ctx *ctx, const wp_font_desc *cur, wp_font *out, wp_bool *out_cancelled)
 {
     u32 faces = plat_font_face_count();
     u32 total = faces + 1u, first = 0;
     static u8 names[FONT_PAGE][FONT_NAME_CAP];
     const u8 *labels[FONT_PAGE + 1];
     u32 lens[FONT_PAGE + 1];
-    const wp_font_desc *cur = (ctx->doc != NULL) ? wp_document_font_get(ctx->doc, ctx->current_font) : NULL;
     wp_font id = 0;
 
-    if (ctx->doc == NULL) return WP_OK;
+    *out_cancelled = WP_TRUE;
     if (faces == 0) {
         wp_action_tell(ctx, "This machine has one typeface");
         return WP_OK;
@@ -514,7 +515,20 @@ static wp_status act_format_font(wp_app_ctx *ctx)
         }
         break;
     }
+    *out = id;
+    *out_cancelled = WP_FALSE;
+    return WP_OK;
+}
 
+static wp_status act_format_font(wp_app_ctx *ctx)
+{
+    wp_font id = 0;
+    wp_bool cancelled;
+    wp_status st;
+
+    if (ctx->doc == NULL) return WP_OK;
+    st = choose_font(ctx, wp_document_font_get(ctx->doc, ctx->current_font), &id, &cancelled);
+    if (st != WP_OK || cancelled) return st;
     if (restyle_selection(ctx, 0, WP_TRUE, id)) return WP_OK;
     ctx->current_font = id;
     wp_action_arm_input_style(ctx);
@@ -539,6 +553,19 @@ static i32 typed_size_twips(const char *t)
     while (*t == ' ') t++;
     if (*t != '\0' || digits == 0 || v < 1 || v > 144 || (v == 144 && half != 0)) return 0;
     return v * 20 + half;
+}
+
+/* A size in points into text (8 bytes): "12", "10.5". */
+static void size_text(i32 twips, char *text)
+{
+    char d[6];
+    i32 v = twips / 20;
+    u32 k = 0, n = 0;
+
+    do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v != 0 && k < 5);
+    while (k > 0) text[n++] = d[--k];
+    if (twips % 20 >= 10) { text[n++] = '.'; text[n++] = '5'; }
+    text[n] = '\0';
 }
 
 static wp_status act_format_size(wp_app_ctx *ctx)
@@ -572,16 +599,8 @@ static wp_status act_format_size(wp_app_ctx *ctx)
     } else {
         static char text[8];
         plat_form_field f[1];
-        i32 cur = ctx->current_size_twips > 0 ? ctx->current_size_twips : 240;
-        u32 n = 0;
-        char d[6];
-        i32 v = cur / 20;
-        u32 k = 0;
 
-        do { d[k++] = (char)('0' + v % 10); v /= 10; } while (v != 0 && k < 5);
-        while (k > 0) text[n++] = d[--k];
-        if (cur % 20 >= 10) { text[n++] = '.'; text[n++] = '5'; }
-        text[n] = '\0';
+        size_text(ctx->current_size_twips > 0 ? ctx->current_size_twips : 240, text);
         memset(f, 0, sizeof(f));
         f[0].kind = PLAT_FORM_TEXT; f[0].label = "Size (1-144 pt)"; f[0].text = text; f[0].text_cap = (u32)sizeof(text);
         cancelled = WP_FALSE;
@@ -1108,6 +1127,8 @@ static void section_changed(wp_app_ctx *ctx, wp_section *sec, const wp_section *
         setup->margin_top == sec->margin_top && setup->margin_bottom == sec->margin_bottom &&
         setup->header.offset == sec->header.offset && setup->header.length == sec->header.length &&
         setup->footer.offset == sec->footer.offset && setup->footer.length == sec->footer.length &&
+        setup->header_style == sec->header_style && setup->footer_style == sec->footer_style &&
+        setup->header_dist == sec->header_dist && setup->footer_dist == sec->footer_dist &&
         setup->columns == sec->columns && setup->col_gap == sec->col_gap &&
         setup->title_page == sec->title_page) {
         return;
@@ -1420,6 +1441,142 @@ static wp_status act_page_setup(wp_app_ctx *ctx)
 
 static wp_status act_page_header(wp_app_ctx *ctx) { return open_margin_prompt(ctx, WP_TRUE); }
 static wp_status act_page_footer(wp_app_ctx *ctx) { return open_margin_prompt(ctx, WP_FALSE); }
+
+/* A header's or footer's look -- its style and its distance from the
+   paper's edge -- in the caret's section and the ones after it that carry
+   the same line the same way, as set_margin_text does its text. */
+static void set_margin_look(wp_app_ctx *ctx, wp_bool header, wp_cstyle style, i32 dist)
+{
+    u32 si = wp_keymap_cursor(ctx)->section;
+    wp_section was;
+
+    if (si >= ctx->doc->section_count) return;
+    was = *wp_document_section_get(ctx->doc, si);
+    wp_undo_group_begin(ctx->journal);
+    for (; si < ctx->doc->section_count; si++) {
+        wp_section *sec = wp_document_section_get(ctx->doc, si);
+        wp_section setup = *sec;
+        if (header) {
+            if (!same_text(ctx->doc, sec->header, was.header) || sec->header_style != was.header_style ||
+                sec->header_dist != was.header_dist) break;
+            setup.header_style = style;
+            setup.header_dist = dist;
+        } else {
+            if (!same_text(ctx->doc, sec->footer, was.footer) || sec->footer_style != was.footer_style ||
+                sec->footer_dist != was.footer_dist) break;
+            setup.footer_style = style;
+            setup.footer_dist = dist;
+        }
+        section_changed(ctx, sec, &setup);
+    }
+    wp_undo_group_end(ctx->journal);
+}
+
+/* The look's dialog: size, bold and italic, underline, how far from the
+   edge (nothing: the middle of the margin), and the face, kept or then
+   chosen from the machine's own. */
+static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
+{
+    static const char *const looks[] = { "Plain", "Bold", "Italic", "Bold Italic" };
+    static const char *const no_yes[] = { "No", "Yes" };
+    static char size[8], place[12], face[FONT_NAME_CAP + 1];
+    const char *faces[2];
+    const wp_section *sec;
+    const wp_char_style *cur;
+    const wp_font_desc *fd;
+    plat_form_field f[5];
+    wp_char_style cs;
+    wp_cstyle style;
+    const u8 *p;
+    i32 twips, dist;
+    u32 n;
+    wp_bool cancelled = WP_FALSE;
+    wp_status st;
+
+    if (!ctx->doc_loaded || wp_keymap_cursor(ctx)->section >= ctx->doc->section_count) return WP_OK;
+    sec = &ctx->doc->sections[wp_keymap_cursor(ctx)->section];
+    if ((header ? sec->header.length : sec->footer.length) == 0) {
+        wp_action_tell(ctx, header ? "There is no header yet: give its text first"
+                                   : "There is no footer yet: give its text first");
+        return WP_OK;
+    }
+    style = header ? sec->header_style : sec->footer_style;
+    dist = header ? sec->header_dist : sec->footer_dist;
+    cur = wp_document_cstyle_get(ctx->doc, style != 0 ? style : ctx->doc->default_cstyle);
+    if (cur == NULL) return WP_ERR;
+    cs = *cur;
+
+    size_text(cs.size_twips, size);
+    n = dist > 0 ? fmt_inches(dist, place) : 0;
+    place[n] = '\0';
+    fd = wp_document_font_get(ctx->doc, cs.font);
+    if (cs.font != 0 && fd != NULL) {
+        n = fd->name.length < FONT_NAME_CAP ? fd->name.length : FONT_NAME_CAP;
+        memcpy(face, wp_strpool_get(&ctx->doc->strings, fd->name), n);
+        face[n] = '\0';
+    } else {
+        strcpy(face, "Default");
+    }
+    faces[0] = face;
+    faces[1] = "Choose...";
+
+    memset(f, 0, sizeof(f));
+    f[0].kind = PLAT_FORM_TEXT;   f[0].label = "Size (1-144 pt)"; f[0].text = size; f[0].text_cap = (u32)sizeof(size);
+    f[1].kind = PLAT_FORM_CHOICE; f[1].label = "Style"; f[1].options = looks; f[1].option_count = 4;
+    f[1].index = ((cs.flags & WP_STYLE_BOLD) ? 1u : 0u) + ((cs.flags & WP_STYLE_ITALIC) ? 2u : 0u);
+    f[2].kind = PLAT_FORM_CHOICE; f[2].label = "Underline"; f[2].options = no_yes; f[2].option_count = 2;
+    f[2].index = (cs.flags & WP_STYLE_UNDERLINE) ? 1u : 0u;
+    f[3].kind = PLAT_FORM_TEXT;   f[3].label = header ? "From top (inches)" : "From foot (inches)";
+    f[3].text = place; f[3].text_cap = (u32)sizeof(place);
+    f[4].kind = PLAT_FORM_CHOICE; f[4].label = "Font"; f[4].options = faces; f[4].option_count = 2;
+    st = plat_dialog_form(ctx->window, (const u8 *)(header ? "Header Style" : "Footer Style"), 12,
+                          f, plat_font_face_count() > 0 ? 5u : 4u, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+
+    twips = typed_size_twips(size);
+    if (twips == 0) {
+        wp_action_tell(ctx, "Give a size from 1 to 144 points, as 11 or 10.5");
+        return WP_OK;
+    }
+    p = (const u8 *)place;
+    while (*p == ' ') p++;
+    if (*p == '\0') {
+        dist = 0;
+    } else {
+        dist = parse_length(&p, p + strlen((const char *)p));
+        if (dist < 0 || dist > sec->page_height) {
+            wp_action_tell(ctx, "Give the distance in inches, as 0.5, or leave it empty");
+            return WP_OK;
+        }
+    }
+    if (f[4].index == 1) {
+        st = choose_font(ctx, cs.font != 0 ? fd : NULL, &cs.font, &cancelled);
+        if (st != WP_OK || cancelled) return st;
+    }
+    cs.size_twips = twips;
+    cs.flags = (u16)(cs.flags & ~(WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE));
+    if (f[1].index & 1u) cs.flags |= WP_STYLE_BOLD;
+    if (f[1].index & 2u) cs.flags |= WP_STYLE_ITALIC;
+    if (f[2].index != 0) cs.flags |= WP_STYLE_UNDERLINE;
+    if (wp_document_margin_style(ctx->doc, &cs, &style) != WP_OK) {
+        wp_action_tell(ctx, "Not enough memory for that");
+        return WP_OK;
+    }
+    set_margin_look(ctx, header, style, dist);
+    return WP_OK;
+}
+
+/* Format > Headers... (Atari Works' Shift^H): the text of either,
+   or its look. */
+static wp_status act_header_footer(wp_app_ctx *ctx)
+{
+    static const char *const labels[] = { "Header text...", "Footer text...", "Header style...", "Footer style..." };
+    u32 picked = 0;
+
+    if (!ctx->doc_loaded || !wp_action_choose(ctx, "Header and Footer", labels, 4, 0, &picked)) return WP_OK;
+    if (picked < 2) return open_margin_prompt(ctx, (wp_bool)(picked == 0));
+    return margin_look_dialog(ctx, (wp_bool)(picked == 2));
+}
 
 static void toggle_tab(wp_para_style *ps, i32 x)
 {
@@ -2851,6 +3008,9 @@ static void tell_printed(wp_app_ctx *ctx, u32 pages);
 
 #define STYLE_PICK_MAX 64
 
+/* Style... and Delete Style... list their names here; one is open at a time. */
+static char g_style_names[STYLE_PICK_MAX][48];
+
 /* Every style to offer: RetroWP's own, then the document's others. */
 static u32 style_choices(wp_app_ctx *ctx, char names[][48], u32 cap)
 {
@@ -2883,7 +3043,7 @@ static u32 style_choices(wp_app_ctx *ctx, char names[][48], u32 cap)
    are offered again by Style... once deleted, as they always are. */
 static wp_status act_delete_style(wp_app_ctx *ctx)
 {
-    static char names[STYLE_PICK_MAX][48];
+    char (*names)[48] = g_style_names;
     static u16 ids[STYLE_PICK_MAX];
     const char *labels[9];
     u32 count = 0, first = 0, picked = 0, shown, i;
@@ -2925,7 +3085,7 @@ static wp_status act_delete_style(wp_app_ctx *ctx)
    caret's) put in it. */
 static wp_status act_format_style(wp_app_ctx *ctx)
 {
-    static char names[STYLE_PICK_MAX][48];
+    char (*names)[48] = g_style_names;
     const char *labels[9];
     u32 count, first = 0, picked = 0, shown, i;
     u16 id;
@@ -4183,8 +4343,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_PARA_INDENT_LESS,  WP_MENU_NONE,   "Indent Less",    0,        0,    act_para_indent_less, NULL },
     { WP_ACT_PARA_INDENT_MORE,  WP_MENU_NONE,   "Indent More",    0,        0,    act_para_indent_more, NULL },
     { WP_ACT_PARA_PAGE_BREAK,   WP_MENU_NONE,   "Page Break",     0,        0,    act_para_page_break, NULL },
-    { WP_ACT_PAGE_HEADER,       WP_MENU_FORMAT, "Header...",      0,        0,    act_page_header, NULL },
-    { WP_ACT_PAGE_FOOTER,       WP_MENU_FORMAT, "Footer...",      0,        0,    act_page_footer, NULL },
+    { WP_ACT_PAGE_HEADER,       WP_MENU_NONE,   "Header...",      0,        0,    act_page_header, NULL },
+    { WP_ACT_PAGE_FOOTER,       WP_MENU_NONE,   "Footer...",      0,        0,    act_page_footer, NULL },
     { WP_ACT_FORMAT_FONT,       WP_MENU_STYLE,  "Font...",        0,        0,    act_format_font, NULL },
     { WP_ACT_PAGE_SETUP,        WP_MENU_FILE,   "Page Setup...",  0,        0,    act_page_setup, NULL },
     { WP_ACT_SECTION_BREAK,     WP_MENU_FORMAT, "Section Break",  0,        0,    act_section_break, NULL },
@@ -4232,7 +4392,8 @@ const wp_action g_wp_actions[WP_ACT_COUNT] = {
     { WP_ACT_FILE_DOCUMENTS,  WP_MENU_FILE,  "Documents...",   0,       0,    wp_docs_dialog, NULL },
     { WP_ACT_EDIT_SELECTPICTURE, WP_MENU_NONE,  "Select Picture", 0,        0,    act_select_picture, NULL },
     { WP_ACT_EDIT_DRAW,       WP_MENU_EDIT,  "Draw...",        0,       0,    act_edit_draw, NULL },
-    { WP_ACT_EDIT_DRAWPATTERN, WP_MENU_EDIT, "Draw Pattern...", 0,      0,    act_edit_draw_pattern, NULL }
+    { WP_ACT_EDIT_DRAWPATTERN, WP_MENU_EDIT, "Draw Pattern...", 0,      0,    act_edit_draw_pattern, NULL },
+    { WP_ACT_PAGE_MARGINLINES, WP_MENU_FORMAT, "Headers...",       0,  0,    act_header_footer, NULL }
 };
 
 const char *wp_action_help_node(wp_action_id id, u32 *len)

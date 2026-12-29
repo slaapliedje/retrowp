@@ -174,6 +174,7 @@ The Atari's keys are Atari Works'. ^ is Control.
 
   ^N new        ^O open       ^S save     Shift^S save as
   ^P print      Shift^P page setup        ^W close
+  Shift^H headers and footers
   ^X cut        ^C copy       ^V paste    ^A select all
   Undo key      undo          Help key    this manual
   ^F find       ^R replace    ^J spelling Shift^J thesaurus
@@ -269,8 +270,8 @@ the mouse. Its buttons, left to right:
               footer, which start as this section's. Backspace
               at the start of a section removes the break)
   Header, Footer (a line printed at the top or bottom of every
-              page; the Format menu has them too on the Amiga
-              and Mac)
+              page; Format > Headers... has them too, and the
+              typeface, size and place of each)
   Page Setup (the paper -- Letter, A4, Legal, A5, envelopes,
               index cards, CD/DVD labels and inserts, other
               sheets or a size you type -- upright or on its side,
@@ -481,6 +482,11 @@ one part is centred, two go left and right, three left, centre
 and right. A # is the page number. For example:
 
   My Report|Page #
+
+Format > Headers... has both, and Header style and Footer style:
+the size, bold or italic, underline and typeface the line is
+set in, and how far it is from the edge of the paper. With no
+distance given it is in the middle of the margin.
 
 Format > Title Page leaves the first page of the section you are
 in without its header and footer -- a cover page -- and choosing

@@ -165,19 +165,18 @@ def _ppr_xml(p, sect_xml=''):
     return '<w:pPr>%s%s</w:pPr>' % (''.join(out), sect_xml)
 
 
-def _margin_xml(text, column_twips, margin_parts):
+def _margin_xml(text, column_twips, margin_parts, look):
     """A header or footer part: one paragraph, its parts on a centre tab
-    mid-column and a right tab at the column's edge, '#' a PAGE field."""
+    mid-column and a right tab at the column's edge, '#' a PAGE field, all in the run
+    look's format."""
     def part(t):
         pieces = _clean(t).split('#')
         out = []
         for k, piece in enumerate(pieces):
             if k:
-                out.append('<w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:sz w:val="20"/></w:rPr>'
-                           '<w:t>1</w:t></w:r></w:fldSimple>')
+                out.append('<w:fldSimple w:instr=" PAGE ">%s</w:fldSimple>' % _run_xml(look, '1'))
             if piece:
-                out.append('<w:r><w:rPr><w:sz w:val="20"/>%s</w:rPr><w:t xml:space="preserve">%s</w:t></w:r>' %
-                           ('<w:lang w:val="el-GR"/>' if _is_greek(piece) else '', _esc(piece)))
+                out.append(_run_xml(look, piece))
         return ''.join(out)
     tab = '<w:r><w:tab/></w:r>'
     parts = margin_parts(text) if text else ['', '', '']
@@ -191,16 +190,18 @@ def _part(root_tag, inner):
             '<w:%s xmlns:w="%s" xmlns:r="%s">%s</w:%s>' % (root_tag, _W, _R, inner, root_tag)).encode('utf-8')
 
 
-def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
+def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts, margin_look, margin_place):
     """sections: (page, header, footer) per section as odt_gateway's
     rtf_sections gives them (page in points, None for US Letter); each
     paragraph's 'section' indexes it. margin_parts: odt_gateway's, the
-    left/centre/right split every format shares."""
+    left/centre/right split every format shares; margin_look and
+    margin_place too, a header's or footer's format and its place."""
     sections = sections or [(None, '', '')]
     titles = [bool(getattr(s, 'title_page', False)) for s in sections]
+    given = sections
     sections = [(s[0] or _DEFAULT_PAGE, s[1] or '', s[2] or '') for s in sections]
 
-    # Header and footer parts, one per distinct text. A section names
+    # Header and footer parts, one per distinct text and format. A section names
     # its own even when empty, since Word gives a section that names none
     # the one before it -- and the engine has already carried a header
     # on from section to section where the document meant it to.
@@ -209,8 +210,8 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
     any_header = any(h for _, h, _ in sections)
     any_footer = any(f for _, _, f in sections)
 
-    def margin_ref(kind, text, column):
-        key = (kind, text, column)
+    def margin_ref(kind, text, column, look):
+        key = (kind, text, column, tuple(sorted(look.items())))
         if key not in margin_ids:
             n = len(margin_ids) + 1
             rid = 'rIdM%d' % n
@@ -218,7 +219,7 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
             margin_ids[key] = rid
             rels.append((rid, _REL_HEADER if kind == 'header' else _REL_FOOTER, name))
             extra_parts.append((name, kind, _part('hdr' if kind == 'header' else 'ftr',
-                                                  _margin_xml(text, column, margin_parts))))
+                                                  _margin_xml(text, column, margin_parts, look))))
         return margin_ids[key]
 
     def sect_pr(si):
@@ -226,14 +227,15 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts):
         column = max(1440, _twips(w - ml - mr))
         refs = ''
         if any_header:
-            refs += '<w:headerReference w:type="default" r:id="%s"/>' % margin_ref('header', header, column)
+            refs += '<w:headerReference w:type="default" r:id="%s"/>' % margin_ref('header', header, column, margin_look(given[si], 0))
         if any_footer:
-            refs += '<w:footerReference w:type="default" r:id="%s"/>' % margin_ref('footer', footer, column)
+            refs += '<w:footerReference w:type="default" r:id="%s"/>' % margin_ref('footer', footer, column, margin_look(given[si], 1))
         orient = ' w:orient="landscape"' if w > h else ''
         return ('<w:sectPr>%s<w:pgSz w:w="%d" w:h="%d"%s/>'
                 '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>'
                 '%s</w:sectPr>' % (refs, _twips(w), _twips(h), orient, _twips(mt), _twips(mr), _twips(mb), _twips(ml),
-                                   _twips(mt / 2.0), _twips(mb / 2.0),
+                                   _twips(margin_place(given[si], 0, sections[si][0])),
+                                   _twips(margin_place(given[si], 1, sections[si][0])),
                                    # A title page: Word's first-page header, which there is none of.
                                    '<w:titlePg/>' if titles[si] else ''))
 

@@ -301,7 +301,8 @@
 /* Edit > Draw... and Draw Pattern... (M40 T40.3), appended last in the Edit chain. */
 #define WP_MENU_OBJ_EDIT_DRAW              89
 #define WP_MENU_OBJ_EDIT_DRAWPATTERN       90
-#define WP_MENU_OBJ_COUNT        91
+#define WP_MENU_OBJ_FORMAT_HEADERFOOTER    91
+#define WP_MENU_OBJ_COUNT        92
 
 extern WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT];
 

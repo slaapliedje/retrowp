@@ -41,6 +41,15 @@ static void record(u16 line, const u16 *tabs, u32 nt, const char *field, u16 lef
     put16(len); put16(next_fields); putz(6);
 }
 
+/* A header's or footer's look, 46 bytes: the face's name, its number,
+   size and effects, and its distance in inches as a double. */
+static void margin_look(const char *face, u16 size, u16 effects, u16 hi, u16 rest)
+{
+    put_name(face, 32);
+    put16(0x14AC); put16(size); put16(effects);
+    put16(hi); put16(rest); put16(rest); put16(rest);
+}
+
 /* Version 11: an 8.5 x 11 page, margins 1, 1, 0.75, 0.5 inch; three
    paragraphs (justified with a centre tab; centred, bold by its
    record, with a merge field; left, with an underlined word); a GEM
@@ -63,8 +72,10 @@ static void build_v11(void)
     puts_("11");
     putz(0x22 - 2);
     for (i = 0; i < 6; i++) for (k = 0; k < 8; k++) put8(reals[i][k]);
-    put_name("Price List#RPage #P", 0xC8 - 0x52);     /* the header, then its face */
-    put_name("#C- #p -#R#D", 0x13E - 0xC8);           /* the footer, then its face */
+    put_name("Price List#RPage #P", 72);
+    margin_look("Humanist 521 Bold", 14, 8, 0x3FE0, 0);          /* half an inch */
+    put_name("#C- #p -#R#D", 72);
+    margin_look("Dutch 801 Roman (TM)", 9, 0, 0x3FD6, 0x6666);   /* 0.35 */
     put16(26); put16(0x0802); put16(1); put16(1);
     put16(3);    /* paragraphs */
     put16(3);    /* lines */
@@ -158,6 +169,20 @@ void test_format_stw_reads_text_styles_and_page(void)
                 memcmp(wp_strpool_get(&doc.strings, sec->header), "Price List|Page #", 17) == 0);
     ASSERT_TRUE(sec->footer.length == 7 &&
                 memcmp(wp_strpool_get(&doc.strings, sec->footer), "|- # -|", 7) == 0);
+    /* And each one's look: the weight in the face's name and the
+       underline, the size, how far from the paper's edge. */
+    cs = wp_document_cstyle_get(&doc, sec->header_style);
+    ASSERT_TRUE(sec->header_style != 0 && cs != NULL);
+    ASSERT_EQ_U32(cs->flags, WP_STYLE_BOLD | WP_STYLE_UNDERLINE);
+    ASSERT_EQ_U32((u32)cs->size_twips, 280);
+    fd = wp_document_font_get(&doc, cs->font);
+    ASSERT_TRUE(fd != NULL && fd->name.length == 12 &&
+                memcmp(wp_strpool_get(&doc.strings, fd->name), "Humanist 521", 12) == 0);
+    ASSERT_EQ_U32((u32)sec->header_dist, 720);
+    cs = wp_document_cstyle_get(&doc, sec->footer_style);
+    ASSERT_EQ_U32((u32)cs->size_twips, 180);
+    ASSERT_EQ_U32(cs->flags, 0);
+    ASSERT_EQ_U32((u32)sec->footer_dist, 504);
 
     /* The Atari set's e-acute and i-diaeresis, as UTF-8; justified. */
     run_text(&doc, 0, 0, t, sizeof(t));

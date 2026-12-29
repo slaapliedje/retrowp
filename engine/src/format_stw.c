@@ -187,34 +187,40 @@ static wp_bool ends_with(const u8 *s, u32 n, const char *suffix, u32 *cut)
 /* The run style: the face named for font_id less a weight or slant in
    its name ("Humanist 521 Bold Italic" is Humanist 521, bold, italic),
    the size in points, GEM effects 1 bold and 8 underline. */
+static wp_status stw_char_style(stw_ctx *c, const u8 *nm, u32 n, u16 size, u16 effects, wp_char_style *cs)
+{
+    u32 cut;
+
+    cs->flags = 0;
+    if (effects & 1u) cs->flags |= WP_STYLE_BOLD;
+    if (effects & 8u) cs->flags |= WP_STYLE_UNDERLINE;
+    if (effects & 16u) cs->flags |= WP_STYLE_OUTLINE;   /* VDI's outlined bit */
+    if (size >= 4 && size <= 144) cs->size_twips = (i32)size * 20;
+    if (nm == NULL || n == 0) return WP_OK;
+    if (ends_with(nm, n, " Italic", &cut) || ends_with(nm, n, " Oblique", &cut)) {
+        cs->flags |= WP_STYLE_ITALIC;
+        n = cut;
+    }
+    if (ends_with(nm, n, " Bold", &cut) || ends_with(nm, n, " Black", &cut)) {
+        cs->flags |= WP_STYLE_BOLD;
+        n = cut;
+    }
+    return wp_document_font_find_or_add(c->doc, nm, n, wp_font_family_guess(nm, n), &cs->font);
+}
+
 static wp_status stw_style(stw_ctx *c, wp_cstyle *out)
 {
     const wp_char_style *base = wp_document_cstyle_get(c->doc, c->doc->default_cstyle);
     wp_char_style cs;
     const u8 *nm;
-    u32 n = 0, cut;
+    u32 n = 0;
     wp_status st;
 
     if (base == NULL) return WP_ERR;
     cs = *base;
-    cs.flags = 0;
-    if (c->effects & 1u) cs.flags |= WP_STYLE_BOLD;
-    if (c->effects & 8u) cs.flags |= WP_STYLE_UNDERLINE;
-    if (c->effects & 16u) cs.flags |= WP_STYLE_OUTLINE;   /* VDI's outlined bit */
-    if (c->size >= 4 && c->size <= 144) cs.size_twips = (i32)c->size * 20;
     nm = font_name(c->m, c->font_id, &n);
-    if (nm != NULL && n > 0) {
-        if (ends_with(nm, n, " Italic", &cut) || ends_with(nm, n, " Oblique", &cut)) {
-            cs.flags |= WP_STYLE_ITALIC;
-            n = cut;
-        }
-        if (ends_with(nm, n, " Bold", &cut) || ends_with(nm, n, " Black", &cut)) {
-            cs.flags |= WP_STYLE_BOLD;
-            n = cut;
-        }
-        st = wp_document_font_find_or_add(c->doc, nm, n, wp_font_family_guess(nm, n), &cs.font);
-        if (st != WP_OK) return st;
-    }
+    st = stw_char_style(c, nm, n, c->size, c->effects, &cs);
+    if (st != WP_OK) return st;
     return wp_document_cstyle_find_or_add(c->doc, &cs, out);
 }
 
@@ -496,6 +502,23 @@ static wp_status stw_margin_text(wp_document *doc, const u8 *t, wp_span *out)
     return wp_strpool_append(&doc->strings, buf, len, out);
 }
 
+/* A header's or footer's look, the 46 bytes after its text: the face's
+   name (32), its number, size and effects as a run's, and how far the
+   line is from the paper's edge, in inches. */
+static wp_status stw_margin_look(stw_ctx *c, const u8 *f, wp_bool single, wp_cstyle *style, i32 *dist)
+{
+    wp_char_style cs = *wp_document_cstyle_get(c->doc, c->doc->default_cstyle);
+    wp_status st;
+    i32 d = real_twips(f + 38, single);
+    u32 n = 0;
+
+    while (n < 32 && f[n] != 0) n++;
+    st = stw_char_style(c, f, n, rd16(f + 34), rd16(f + 36), &cs);
+    if (st == WP_OK) st = wp_document_margin_style(c->doc, &cs, style);
+    *dist = d > 0 ? d : 0;
+    return st;
+}
+
 wp_status format_stw_import(const u8 *bytes, u32 len, wp_document *doc)
 {
     stw_map m;
@@ -549,9 +572,13 @@ wp_status format_stw_import(const u8 *bytes, u32 len, wp_document *doc)
     }
 
     /* The header (after the page's reals) and the footer (after the
-       header's face), each 72 bytes. */
+       header's look), each 72 bytes and its look. */
     st = stw_margin_text(doc, bytes + 0x52, &c.sec->header);
     if (st == WP_OK) st = stw_margin_text(doc, bytes + 0xC8, &c.sec->footer);
+    if (st == WP_OK && c.sec->header.length > 0)
+        st = stw_margin_look(&c, bytes + 0x9A, single, &c.sec->header_style, &c.sec->header_dist);
+    if (st == WP_OK && c.sec->footer.length > 0)
+        st = stw_margin_look(&c, bytes + 0x110, single, &c.sec->footer_style, &c.sec->footer_dist);
     if (st != WP_OK) { mem_free(c.scratch); wp_document_free(doc); return st; }
 
     /* The body, a paragraph at a time, each in its own record's style

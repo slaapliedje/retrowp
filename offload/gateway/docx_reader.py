@@ -563,7 +563,7 @@ class _Docx(object):
                             # Its shown result is skipped; the number
                             # itself is what a header or footer keeps.
                             field[-1] = 'page'
-                            self._add_text(para, PAGE_MARK, para['_base_run'])
+                            self._add_text(para, PAGE_MARK, props)
                         continue
                     if field and field[-1] == 'page':
                         continue
@@ -604,7 +604,10 @@ class _Docx(object):
             elif ln in ('hyperlink', 'ins', 'smartTag', 'customXml', 'fldSimple', 'dir', 'bdo',
                         'moveTo'):
                 if ln == 'fldSimple' and field_is_page(_attr(c, 'instr')):
-                    self._add_text(para, PAGE_MARK, para['_base_run'])
+                    # Set as its shown result is.
+                    shown = _child(c, 'r')
+                    self._add_text(para, PAGE_MARK, self._run_props(
+                        para['_base_run'], _child(shown, 'rPr') if shown is not None else None))
                     continue
                 para = self._walk_runs(c, para, out, field)
             elif ln == 'sdt':
@@ -707,7 +710,8 @@ class _Docx(object):
     def _margin(self, sect, kind):
         """The default header/footer of a section as the engine's parts
         (odt_masters' shape): [] for one that is empty, None when the
-        section names none (and so has the one before it)."""
+        section names none (and so has the one before it); and the
+        format of its first letter."""
         for ref in sect:
             if _local(ref.tag) != kind + 'Reference':
                 continue
@@ -716,22 +720,26 @@ class _Docx(object):
             target = self.rels.get(_attr(ref, 'id'))
             root = self._xml(target) if target else None
             if root is None:
-                return []
+                return [], None
             paras = []
             self.paragraphs_of(root, paras)
             for p in paras:
                 t = ''.join(r['text'] for r in p['runs'])
                 if t.strip():
-                    return _margin_parts_from(t, p.get('align', 'left')) or []
-            return []
-        return None
+                    look = next(dict(r, text='') for r in p['runs'] if r['text'].strip())
+                    look.pop('_key', None)
+                    return _margin_parts_from(t, p.get('align', 'left')) or [], look
+            return [], None
+        return None, None
 
     def section_info(self, sect):
         if sect is None:
             return _Section(None, None, None)
         pg = _child(sect, 'pgSz')
         mar = _child(sect, 'pgMar')
-        page = None
+        page, dists = None, (None, None)
+        if mar is not None:
+            dists = tuple(abs(_int(_attr(mar, k), 720)) / 20.0 for k in ('header', 'footer'))
         if pg is not None:
             w = _int(_attr(pg, 'w'), 12240) / 20.0
             h = _int(_attr(pg, 'h'), 15840) / 20.0
@@ -742,15 +750,19 @@ class _Docx(object):
             page = (w, h, m[0], m[1], m[2], m[3])
         tp = _child(sect, 'titlePg')
         title = tp is not None and (_attr(tp, 'val') or 'true') not in ('0', 'false', 'off')
-        return _Section(page, self._margin(sect, 'header'), self._margin(sect, 'footer'), title)
+        (header, hlook), (footer, flook) = self._margin(sect, 'header'), self._margin(sect, 'footer')
+        return _Section(page, header, footer, title, (hlook, flook), dists)
 
 
 class _Section(tuple):
-    """(page, header, footer), and title_page from w:titlePg -- the shape
-    odt_gateway's Section has."""
-    def __new__(cls, page, header, footer, title_page=False):
+    """(page, header, footer), title_page from w:titlePg, and the header's
+    and footer's looks and distances -- the shape odt_gateway's Section
+    has."""
+    def __new__(cls, page, header, footer, title_page=False, looks=(None, None), dists=(None, None)):
         s = tuple.__new__(cls, (page, header, footer))
         s.title_page = bool(title_page)
+        s.looks = tuple(looks)
+        s.dists = tuple(dists)
         return s
 
 
@@ -801,7 +813,7 @@ def docx_bytes_to_paragraphs(data, new_para, new_run, family_guess, zip_read):
             body = el
     paragraphs = []
     if body is None:
-        return paragraphs, [(None, None, None)]
+        return paragraphs, [_Section(None, None, None)]
     d.paragraphs_of(body, paragraphs)
     final_sect = _child(body, 'sectPr')
 
@@ -827,7 +839,10 @@ def docx_bytes_to_paragraphs(data, new_para, new_run, family_guess, zip_read):
         page, header, footer = sections[k]
         sections[k] = _Section(page, sections[k - 1][1] if header is None else header,
                                sections[k - 1][2] if footer is None else footer,
-                               getattr(sections[k], 'title_page', False))
+                               sections[k].title_page,
+                               (sections[k - 1].looks[0] if header is None else sections[k].looks[0],
+                                sections[k - 1].looks[1] if footer is None else sections[k].looks[1]),
+                               sections[k].dists)
     for p in paragraphs:
         p.pop('_base_run', None)
         for r in p['runs']:

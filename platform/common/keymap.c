@@ -473,7 +473,8 @@ static const struct { u8 ms; u8 act; } g_mw_actions[] = {
     { WP_MSACTION_PASTE_FORMAT,     WP_ACT_FORMAT_STYLE },
     { WP_MSACTION_INSERT_DATE,      WP_ACT_EDIT_INSERTDATE },
     { WP_MSACTION_INSERT_TIME,      WP_ACT_EDIT_INSERTTIME },
-    { WP_MSACTION_CLOSE,            WP_ACT_FILE_CLOSE }
+    { WP_MSACTION_CLOSE,            WP_ACT_FILE_CLOSE },
+    { WP_MSACTION_HEADER_FOOTER,    WP_ACT_PAGE_MARGINLINES }
 };
 
 static const wp_ml_layout *mw_layout_of(wp_keymap_id id)

@@ -407,22 +407,6 @@ wp_status wp_edit_remove_empty_paragraph(wp_document *doc, wp_undo_journal *jour
     return push_para_op(doc, journal, op, WP_OP_REMOVE_PARA, section, paragraph, style, trow, tflags);
 }
 
-/* A section's page setup, everything but its paragraphs. */
-static void copy_setup(wp_section *dst, const wp_section *src)
-{
-    dst->page_width = src->page_width;
-    dst->page_height = src->page_height;
-    dst->margin_left = src->margin_left;
-    dst->margin_right = src->margin_right;
-    dst->margin_top = src->margin_top;
-    dst->margin_bottom = src->margin_bottom;
-    dst->header = src->header;
-    dst->footer = src->footer;
-    dst->columns = src->columns;
-    dst->col_gap = src->col_gap;
-    dst->title_page = src->title_page;
-}
-
 static void section_dirty(wp_section *sec)
 {
     u32 pi;
@@ -444,9 +428,9 @@ wp_status wp_edit_set_section(wp_document *doc, wp_undo_journal *journal,
         return WP_NOMEM;
     }
     memset(pair, 0, 2u * sizeof(wp_section));
-    copy_setup(&pair[0], sec);
-    copy_setup(&pair[1], setup);
-    copy_setup(sec, setup);
+    wp_section_setup_copy(&pair[0], sec);
+    wp_section_setup_copy(&pair[1], setup);
+    wp_section_setup_copy(sec, setup);
     section_dirty(sec);
     op->kind = (u8)WP_OP_SET_SECTION;
     op->at.section = section;
@@ -1240,14 +1224,14 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
         if (st == WP_OK && op->extra != NULL) {
             wp_section *back = &doc->sections[op->at.section];
             const wp_section *was = (const wp_section *)op->extra;
-            copy_setup(back, was);
+            wp_section_setup_copy(back, was);
         }
         return st;
     }
     if (op->kind == (u8)WP_OP_SET_SECTION) {
         sec = wp_document_section_get(doc, op->at.section);
         if (sec != NULL && op->extra != NULL) {
-            copy_setup(sec, &((const wp_section *)op->extra)[0]);
+            wp_section_setup_copy(sec, &((const wp_section *)op->extra)[0]);
             section_dirty(sec);
         }
         return WP_OK;
@@ -1259,7 +1243,7 @@ static wp_status apply_single_undo_op(wp_document *doc, wp_op *op)
         if (st == WP_OK && op->extra != NULL) {
             wp_section *back = &doc->sections[op->at.section + 1];
             const wp_section *was = (const wp_section *)op->extra;
-            copy_setup(back, was);
+            wp_section_setup_copy(back, was);
         }
         return st;
     }
@@ -1427,7 +1411,7 @@ static wp_status apply_single_redo_op(wp_document *doc, wp_op *op)
     if (op->kind == (u8)WP_OP_SET_SECTION) {
         sec = wp_document_section_get(doc, op->at.section);
         if (sec == NULL || op->extra == NULL) return WP_RANGE;
-        copy_setup(sec, &((const wp_section *)op->extra)[1]);
+        wp_section_setup_copy(sec, &((const wp_section *)op->extra)[1]);
         section_dirty(sec);
         return WP_OK;
     }

@@ -112,6 +112,45 @@ wp_section *wp_document_section_get(wp_document *doc, u32 index)
     return &doc->sections[index];
 }
 
+void wp_section_setup_copy(wp_section *dst, const wp_section *src)
+{
+    dst->page_width = src->page_width;
+    dst->page_height = src->page_height;
+    dst->margin_left = src->margin_left;
+    dst->margin_right = src->margin_right;
+    dst->margin_top = src->margin_top;
+    dst->margin_bottom = src->margin_bottom;
+    dst->header = src->header;
+    dst->footer = src->footer;
+    dst->header_style = src->header_style;
+    dst->footer_style = src->footer_style;
+    dst->header_dist = src->header_dist;
+    dst->footer_dist = src->footer_dist;
+    dst->columns = src->columns;
+    dst->col_gap = src->col_gap;
+    dst->title_page = src->title_page;
+}
+
+wp_status wp_document_margin_style(wp_document *doc, const wp_char_style *cs, wp_cstyle *out)
+{
+    wp_status st = wp_document_cstyle_find_or_add(doc, cs, out);
+    if (st == WP_OK && *out == doc->default_cstyle) *out = 0;
+    return st;
+}
+
+i32 wp_section_margin_line_top(const wp_section *sec, wp_bool header, i32 h)
+{
+    i32 margin = header ? sec->margin_top : sec->margin_bottom;
+    i32 dist = header ? sec->header_dist : sec->footer_dist;
+
+    if (dist <= 0) return header ? margin / 2 - h / 2 : sec->page_height - margin / 2 - h / 2;
+    /* Not into the text: moved towards the paper's edge, as far as there
+       is paper. */
+    if (dist > margin - h) dist = margin - h;
+    if (dist < 0) dist = 0;
+    return header ? dist : sec->page_height - dist - h;
+}
+
 static wp_status para_table_grow(wp_section *section, u32 needed_count)
 {
     u32 new_cap;

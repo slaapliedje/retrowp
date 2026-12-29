@@ -840,11 +840,23 @@ static void set_section(prn_state *s, const wp_section *sec)
     }
 }
 
+/* A character format as the printer's style bits. */
+static u8 style_attr(const wp_char_style *cs)
+{
+    u8 a = 0;
+    if (cs->flags & WP_STYLE_BOLD) a |= PRN_A_BOLD;
+    if (cs->flags & WP_STYLE_ITALIC) a |= PRN_A_ITALIC;
+    if (cs->flags & WP_STYLE_UNDERLINE) a |= PRN_A_UNDER;
+    return a;
+}
+
 /* A header or footer for the current page, laid into s->hb across the
    column: '|' parts left, centre, right (one part centred, two left and
    right, a fourth and later joined to the third), '#' the page number. */
-static void put_margin_line(prn_state *s, wp_span span)
+static void put_margin_line(prn_state *s, wp_span span, wp_cstyle style)
 {
+    const wp_char_style *cs = style != 0 ? wp_document_cstyle_get(s->doc, style) : NULL;
+    u8 look = 0;
     const u8 *src = wp_strpool_get(&s->doc->strings, span);
     u8 (*part)[PRN_MAX_COLS + 1] = s->part;
     u32 plen[3], nparts = 1, i, w = 0;
@@ -876,6 +888,8 @@ static void put_margin_line(prn_state *s, wp_span span)
     }
 
     memset(s->hb, ' ', s->cols);
+    memset(s->ja, 0, s->cols);   /* the space between the parts stays plain */
+    if (cs != NULL) look = style_attr(cs);
     {
         /* Which slot each part fills: one part is the centre. */
         u32 slot_of[3];
@@ -888,9 +902,10 @@ static void put_margin_line(prn_state *s, wp_span span)
                    : slot_of[i] == 1 ? (s->cols - n) / 2u
                    : s->cols - n;
             memcpy(s->hb + at, part[i], n);
+            memset(s->ja + at, look, n);
         }
     }
-    drv_line(s, s->hb, s->za, s->cols);
+    drv_line(s, s->hb, s->ja, s->cols);
 }
 
 static void blank_lines(prn_state *s, u32 n)
@@ -901,6 +916,11 @@ static void blank_lines(prn_state *s, u32 n)
 static void begin_page(prn_state *s)
 {
     u32 hrow = s->top / 2u;
+
+    if (s->sec->header_dist > 0 && s->top > 0) {   /* so far from the paper's edge, in whole lines */
+        hrow = twips_to(s->sec->header_dist, s->lpi);
+        if (hrow > s->top - 1u) hrow = s->top - 1u;
+    }
 
     if (s->page_no == 0) drv_begin_doc(s);   /* with the first page: no pages, no bytes */
     s->page_no++;
@@ -924,7 +944,7 @@ static void begin_page(prn_state *s)
     drv_begin_page(s);
     if (s->sec->header.length > 0 && s->top > 0 && !s->bare) {
         blank_lines(s, hrow);
-        put_margin_line(s, s->sec->header);
+        put_margin_line(s, s->sec->header, s->sec->header_style);
         blank_lines(s, s->top - hrow - 1);
     } else {
         blank_lines(s, s->top);
@@ -935,8 +955,13 @@ static void end_page(prn_state *s)
 {
     if (!s->page_open) return;
     if (s->sec->footer.length > 0 && s->bottom > 0 && !s->bare) {
-        blank_lines(s, s->body - s->row + (s->bottom - 1) / 2u);
-        put_margin_line(s, s->sec->footer);
+        u32 above = (s->bottom - 1u) / 2u;
+        if (s->sec->footer_dist > 0) {
+            u32 below = twips_to(s->sec->footer_dist, s->lpi);
+            above = below >= s->bottom ? 0u : s->bottom - 1u - below;
+        }
+        blank_lines(s, s->body - s->row + above);
+        put_margin_line(s, s->sec->footer, s->sec->footer_style);
     }
     drv_end_page(s);
     if (s->muted) {
@@ -1353,12 +1378,7 @@ static void print_paragraph(prn_state *s, const wp_paragraph *para, u8 *buf, u8 
         for (ri = 0; ri < para->run_count; ri++) {
             const wp_run *run = &para->runs[ri];
             const wp_char_style *cs = wp_document_cstyle_get(s->doc, run->style);
-            u8 a = 0;
-            if (cs != NULL) {
-                if (cs->flags & WP_STYLE_BOLD) a |= PRN_A_BOLD;
-                if (cs->flags & WP_STYLE_ITALIC) a |= PRN_A_ITALIC;
-                if (cs->flags & WP_STYLE_UNDERLINE) a |= PRN_A_UNDER;
-            }
+            u8 a = cs != NULL ? style_attr(cs) : 0;
             n += encode_text(s, wp_strpool_get(&s->doc->strings, run->text),
                              run->text.length, buf + n, abuf + n, a);
         }

@@ -351,20 +351,7 @@ wp_status wp_merge_document(wp_document *doc, const wp_merge_data *d, u32 *copie
             st = wp_document_section_add(doc, &ns);
             if (st != WP_OK) break;
             src = wp_document_section_get(doc, s);
-            {
-                wp_section *dst = wp_document_section_get(doc, ns);
-                dst->page_width = src->page_width;
-                dst->page_height = src->page_height;
-                dst->margin_left = src->margin_left;
-                dst->margin_right = src->margin_right;
-                dst->margin_top = src->margin_top;
-                dst->margin_bottom = src->margin_bottom;
-                dst->header = src->header;
-                dst->footer = src->footer;
-                dst->columns = src->columns;
-                dst->col_gap = src->col_gap;
-                dst->title_page = src->title_page;
-            }
+            wp_section_setup_copy(wp_document_section_get(doc, ns), src);
             for (pi = 0; pi < wp_document_section_get(doc, s)->para_count && st == WP_OK; pi++) {
                 st = copy_para(doc, s, pi, ns, d, rec);
             }

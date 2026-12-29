@@ -297,6 +297,14 @@ typedef struct {
        top and bottom margins (PDF; RTF's \header/\footer). */
     wp_span header;
     wp_span footer;
+    /* How each is set (Atari Works' Header/Footer dialog): one character
+       style for the whole line (0: the document's default), and how far the line's top is from the top of the paper, or
+       its foot from the bottom, in twips (0: the middle of the margin).
+       RTF's own formatting in \header/\footer, and \headery/\footery. */
+    wp_cstyle header_style;
+    wp_cstyle footer_style;
+    i32 header_dist;
+    i32 footer_dist;
     /* Columns (M19): the text set in this many newspaper columns (0 or 1:
        one), col_gap twips between them (0: half an inch). Each column is
        wp_section_column_twips wide; on paper a column filled goes on in
@@ -621,6 +629,20 @@ wp_status wp_paragraph_run_add(wp_paragraph *para, wp_span text, wp_cstyle style
 wp_status wp_paragraph_run_reserve(wp_paragraph *para, u32 count);
 
 wp_section   *wp_document_section_get(wp_document *doc, u32 index);
+
+/* A section's page setup -- everything but its paragraphs -- onto
+   another: paper, margins, header and footer with their style and
+   distance, columns, title page. The one list of those fields. */
+void wp_section_setup_copy(wp_section *dst, const wp_section *src);
+
+/* `cs` as a header_style or footer_style: 0 where it is the document's
+   default look, else its handle, added if new. */
+wp_status wp_document_margin_style(wp_document *doc, const wp_char_style *cs, wp_cstyle *out);
+
+/* The top of a header, or of a footer, `h` twips tall, down from the top
+   of the page: where the section puts it (header_dist, footer_dist, kept
+   out of the text), or centred in the margin. */
+i32 wp_section_margin_line_top(const wp_section *sec, wp_bool header, i32 h);
 wp_paragraph *wp_section_paragraph_get(wp_section *section, u32 index);
 /* Paragraphs first..first+count-1 let go (their runs and layouts), the
    rest moved up. No undo: for building a document, not editing one. */

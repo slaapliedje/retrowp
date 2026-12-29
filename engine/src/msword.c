@@ -691,6 +691,7 @@ static const wp_ml_binding ml_atariworks[] = {
     /* Search > Go to page (3-9). ^D, Atari Works' Draw Pattern, has no
        counterpart here and is left unbound. */
     ACT('g', WP_MSACTION_GOTO_PAGE),
+    SACT('h', WP_MSACTION_HEADER_FOOTER),
     /* Format (3-24): ^K Copy Format, ^Y Paste Format -- named paragraph
        formats, which RetroWP's styles are (keymap.c maps them). */
     ACT('k', WP_MSACTION_COPY_FORMAT),

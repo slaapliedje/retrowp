@@ -167,6 +167,16 @@ static u32 rtf_color_index(rtf_color_table *ct, u8 r, u8 g, u8 b)
     return 0;
 }
 
+/* A character format's colour and face, for the tables. */
+static void rtf_use_style(const wp_char_style *cs, rtf_color_table *ct)
+{
+    if (cs == NULL) return;
+    rtf_color_index(ct, cs->color_r, cs->color_g, cs->color_b);
+    if (cs->font != 0 && cs->font < 256u) {
+        ct->font_used[cs->font >> 3] = (u8)(ct->font_used[cs->font >> 3] | (1u << (cs->font & 7u)));
+    }
+}
+
 static void rtf_build_color_table(const wp_document *doc, rtf_color_table *ct)
 {
     u32 si, pi;
@@ -177,15 +187,13 @@ static void rtf_build_color_table(const wp_document *doc, rtf_color_table *ct)
 
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
+        if (sec->header_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->header_style), ct);
+        if (sec->footer_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->footer_style), ct);
         for (pi = 0; pi < sec->para_count; pi++) {
             const wp_paragraph *para = &sec->paras[pi];
             u16 ri;
             for (ri = 0; ri < para->run_count; ri++) {
-                const wp_char_style *cs = wp_document_cstyle_get(doc, para->runs[ri].style);
-                if (cs != NULL) rtf_color_index(ct, cs->color_r, cs->color_g, cs->color_b);
-                if (cs != NULL && cs->font != 0 && cs->font < 256u) {
-                    ct->font_used[cs->font >> 3] = (u8)(ct->font_used[cs->font >> 3] | (1u << (cs->font & 7u)));
-                }
+                rtf_use_style(wp_document_cstyle_get(doc, para->runs[ri].style), ct);
             }
         }
     }
@@ -194,12 +202,7 @@ static void rtf_build_color_table(const wp_document *doc, rtf_color_table *ct)
            and colour even where no run is in it. */
         u16 id;
         for (id = 1; id < doc->named_count; id++) {
-            const wp_char_style *cs = wp_document_cstyle_get(doc, doc->named[id].chars);
-            if (cs == NULL) continue;
-            rtf_color_index(ct, cs->color_r, cs->color_g, cs->color_b);
-            if (cs->font != 0 && cs->font < 256u) {
-                ct->font_used[cs->font >> 3] = (u8)(ct->font_used[cs->font >> 3] | (1u << (cs->font & 7u)));
-            }
+            rtf_use_style(wp_document_cstyle_get(doc, doc->named[id].chars), ct);
         }
     }
 }
@@ -216,9 +219,12 @@ static void rtf_emit_columns(rtf_writer *w, const wp_section *sec)
     rtf_write_str(w, "\\colsx"); rtf_write_i32(w, sec->col_gap > 0 ? sec->col_gap : 720);
 }
 
-/* A title page: the section's first page without header and footer. */
-static void rtf_emit_title_page(rtf_writer *w, const wp_section *sec)
+/* The header's and footer's places, and a title page: the section's
+   first page without them. */
+static void rtf_emit_margin_words(rtf_writer *w, const wp_section *sec)
 {
+    if (sec->header_dist > 0) { rtf_write_str(w, "\\headery"); rtf_write_i32(w, sec->header_dist); }
+    if (sec->footer_dist > 0) { rtf_write_str(w, "\\footery"); rtf_write_i32(w, sec->footer_dist); }
     if (sec->title_page) rtf_write_str(w, "\\titlepg");
 }
 
@@ -292,7 +298,7 @@ static void rtf_emit_header(rtf_writer *w, const wp_document *doc, const rtf_col
         rtf_write_str(w, "\\margt");  rtf_write_i32(w, sec->margin_top);
         rtf_write_str(w, "\\margb");  rtf_write_i32(w, sec->margin_bottom);
         rtf_emit_columns(w, sec);
-        rtf_emit_title_page(w, sec);
+        rtf_emit_margin_words(w, sec);
         rtf_write_str(w, "\r\n");
     }
 }
@@ -779,7 +785,8 @@ static void rtf_emit_row_shape(rtf_writer *w, const wp_table_row *row)
    on tab stops -- one part centred, two left and right, three left,
    centre and right -- and '#' as \chpgn, the page number. */
 static void rtf_emit_margin_text(rtf_writer *w, const wp_document *doc, const wp_section *sec,
-                                 const char *dest, wp_span text)
+                                 const char *dest, wp_span text, wp_cstyle style,
+                                 const rtf_color_table *ct)
 {
     const u8 *b = wp_strpool_get(&doc->strings, text);
     i32 col = sec->page_width - sec->margin_left - sec->margin_right;
@@ -795,6 +802,7 @@ static void rtf_emit_margin_text(rtf_writer *w, const wp_document *doc, const wp
         if (parts >= 3) { rtf_write_str(w, "\\tqc\\tx"); rtf_write_i32(w, col / 2); }
         rtf_write_str(w, "\\tqr\\tx"); rtf_write_i32(w, col);
     }
+    if (style != 0) rtf_emit_char_props(w, wp_document_cstyle_get(doc, style), ct);
     rtf_write_str(w, " ");
     start = 0;
     for (i = 0; i <= text.length; i++) {
@@ -829,17 +837,17 @@ static void rtf_emit_document(rtf_writer *w, const wp_document *doc, const rtf_c
             rtf_write_str(w, "\\margtsxn"); rtf_write_i32(w, sec->margin_top);
             rtf_write_str(w, "\\margbsxn"); rtf_write_i32(w, sec->margin_bottom);
             rtf_emit_columns(w, sec);
-            rtf_emit_title_page(w, sec);
+            rtf_emit_margin_words(w, sec);
             rtf_write_str(w, "\r\n");
         }
         /* Its header and footer -- an empty one only where the section
            before had one, which is how a section says it has none (a
            reader carries the last one on otherwise). */
         if (sec->header.length > 0 || (prev != NULL && prev->header.length > 0)) {
-            rtf_emit_margin_text(w, doc, sec, "header", sec->header);
+            rtf_emit_margin_text(w, doc, sec, "header", sec->header, sec->header_style, ct);
         }
         if (sec->footer.length > 0 || (prev != NULL && prev->footer.length > 0)) {
-            rtf_emit_margin_text(w, doc, sec, "footer", sec->footer);
+            rtf_emit_margin_text(w, doc, sec, "footer", sec->footer, sec->footer_style, ct);
         }
         for (pi = 0; pi < sec->para_count; pi++) {
             const wp_paragraph *para = &sec->paras[pi];

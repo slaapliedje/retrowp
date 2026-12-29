@@ -187,7 +187,7 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_TOOLS_GRAMMARCHECK, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_TOOLS_CHAT, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 18, 1 },
     { WP_MENU_OBJ_TOOLS_INSERTFIELD, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
-    { WP_MENU_OBJ_STYLE_BOX, WP_MENU_OBJ_FORMAT_ALIGN_LEFT, WP_MENU_OBJ_FORMAT_DELETESTYLE, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 25, 0, 18, 11 },
+    { WP_MENU_OBJ_STYLE_BOX, WP_MENU_OBJ_FORMAT_ALIGN_LEFT, WP_MENU_OBJ_FORMAT_HEADERFOOTER, G_BOX, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 25, 0, 18, 12 },
     { WP_MENU_OBJ_FORMAT_ITALIC, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 1, 18, 1 },
     { WP_MENU_OBJ_FORMAT_UNDERLINE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 2, 18, 1 },
     { WP_MENU_OBJ_FORMAT_OUTLINE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 3, 18, 1 },
@@ -321,8 +321,8 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
        Marks (y 9; the box to ten rows). */
     { WP_MENU_OBJ_FORMAT_DELETESTYLE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 9, 18, 1 },
     /* Format > Delete Style... (gap analysis step 4), appended: after Line
-       Spacing, last in the Format chain (y 10; the box to eleven rows). */
-    { WP_MENU_OBJ_FORMAT_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 },
+       Spacing (y 10; the box to eleven rows). */
+    { WP_MENU_OBJ_FORMAT_HEADERFOOTER, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 },
     /* Edit > Insert Date and Insert Time (gap analysis step 4), appended:
        after Go to Page, last in the Edit chain (y 7 and 8; the box to nine rows). */
     { WP_MENU_OBJ_EDIT_INSERTTIME, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 7, 18, 1 },
@@ -335,9 +335,13 @@ WP_AES_NEAR OBJECT wp_menu_tree[WP_MENU_OBJ_COUNT] = {
     { WP_MENU_OBJ_FILE_SAVE, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 4, 18, 1 },
     /* Edit > Draw... and Draw Pattern... (M40 T40.3), appended: after
        Insert Time, last in the Edit chain (y 9 and 10; the box to eleven
-       rows, and eighteen columns). OF_LASTOB on the last. */
+       rows, and eighteen columns). */
     { WP_MENU_OBJ_EDIT_DRAWPATTERN, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 9, 18, 1 },
-    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 }
+    { WP_MENU_OBJ_EDIT_BOX, -1, -1, G_STRING, OF_NONE, OS_NORMAL, OB_SPEC_ZERO, 0, 10, 18, 1 },
+    /* Format > Headers... (M40 T40.4), appended: after Delete Style,
+       last in the Format chain (y 11; the box to twelve rows). OF_LASTOB on
+       the last. */
+    { WP_MENU_OBJ_FORMAT_BOX, -1, -1, G_STRING, OF_LASTOB, OS_NORMAL, OB_SPEC_ZERO, 0, 11, 18, 1 }
 };
 
 /* T169: how many text fragments the paint loop has actually drawn since
@@ -401,6 +405,7 @@ static WP_AES_NEAR char g_text_italic[] = "  Italic";
 static WP_AES_NEAR char g_text_underline[] = "  Underline";
 static WP_AES_NEAR char g_text_outline[] = "  Outline";
 static WP_AES_NEAR char g_text_title_page[] = "  Title Page";
+static WP_AES_NEAR char g_text_header_footer[] = "  Headers...";
 static WP_AES_NEAR char g_text_tab_marks[] = "  Tab Marks...";
 static WP_AES_NEAR char g_text_line_spacing[] = "  Line Spacing...";
 static WP_AES_NEAR char g_text_delete_style[] = "  Delete Style...";
@@ -635,6 +640,7 @@ void wp_menu_tree_init(short wcell, short hcell,
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_TABMARKS], g_text_tab_marks);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_SPACING], g_text_line_spacing);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE], g_text_delete_style);
+    OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_HEADERFOOTER], g_text_header_footer);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTDATE], g_text_insert_date);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_INSERTTIME], g_text_insert_time);
     OB_SPEC_SET_STRING(wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW], g_text_draw);
@@ -806,7 +812,7 @@ static wp_bool child_chain_ok(short parent)
    the table nor the local-item list, i.e. drawn, highlightable, and
    silently inert. Bumping it remains the prompt to go wire the item up. */
 #define WP_ATARI_MENU_TITLES              8   /* Desk File Edit View Tools Format Style Help */
-#define WP_ATARI_MENU_DISPATCHED_LEAVES  64   /* About + 12 File + 11 Edit + 3 View + 13 Tools + 11 Format + 10 Style + 3 Help */
+#define WP_ATARI_MENU_DISPATCHED_LEAVES  65   /* About + 12 File + 11 Edit + 3 View + 13 Tools + 12 Format + 10 Style + 3 Help */
 #define WP_ATARI_MENU_INERT_LEAVES        7   /* separator + 6 AES-reserved Desk slots */
 
 /* Defined next to the dispatch table it validates, far below -- this
@@ -1192,7 +1198,7 @@ wp_bool wp_menu_tree_selfcheck(void)
 
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_next != WP_MENU_OBJ_STYLE_BOX) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_head != WP_MENU_OBJ_FORMAT_ALIGN_LEFT) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_tail != WP_MENU_OBJ_FORMAT_DELETESTYLE) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_tail != WP_MENU_OBJ_FORMAT_HEADERFOOTER) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_type != G_BOX) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_BOX].ob_flags & OF_HIDETREE) != 0) TREE_FAIL();
     if (!menu_box_placed_ok(WP_MENU_OBJ_FORMAT_TITLE, WP_MENU_OBJ_FORMAT_BOX)) TREE_FAIL();
@@ -1209,7 +1215,10 @@ wp_bool wp_menu_tree_selfcheck(void)
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_TITLEPAGE].ob_next != WP_MENU_OBJ_FORMAT_TABMARKS) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_TABMARKS].ob_next != WP_MENU_OBJ_FORMAT_SPACING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_SPACING].ob_next != WP_MENU_OBJ_FORMAT_DELETESTYLE) TREE_FAIL();
-    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE].ob_next != WP_MENU_OBJ_FORMAT_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE].ob_next != WP_MENU_OBJ_FORMAT_HEADERFOOTER) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_HEADERFOOTER].ob_next != WP_MENU_OBJ_FORMAT_BOX) TREE_FAIL();
+    if (wp_menu_tree[WP_MENU_OBJ_FORMAT_HEADERFOOTER].ob_type != G_STRING) TREE_FAIL();
+    if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_HEADERFOOTER], g_text_header_footer)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE].ob_type != G_STRING) TREE_FAIL();
     if (!OB_SPEC_IS_STRING(wp_menu_tree[WP_MENU_OBJ_FORMAT_DELETESTYLE], g_text_delete_style)) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_FORMAT_SPACING].ob_type != G_STRING) TREE_FAIL();
@@ -1320,8 +1329,9 @@ wp_bool wp_menu_tree_selfcheck(void)
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_CLOSE].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
     if ((wp_menu_tree[WP_MENU_OBJ_FILE_DOCUMENTS].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Draw was appended */
     if ((wp_menu_tree[WP_MENU_OBJ_EDIT_DRAW].ob_flags & OF_LASTOB) != 0) TREE_FAIL();
-    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
-    if (WP_MENU_OBJ_EDIT_DRAWPATTERN != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
+    if ((wp_menu_tree[WP_MENU_OBJ_EDIT_DRAWPATTERN].ob_flags & OF_LASTOB) != 0) TREE_FAIL(); /* cleared when Headers was appended */
+    if ((wp_menu_tree[WP_MENU_OBJ_FORMAT_HEADERFOOTER].ob_flags & OF_LASTOB) == 0) TREE_FAIL();
+    if (WP_MENU_OBJ_FORMAT_HEADERFOOTER != WP_MENU_OBJ_COUNT - 1) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_CONTENTS].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_INDEXENTRY].ob_type != G_STRING) TREE_FAIL();
     if (wp_menu_tree[WP_MENU_OBJ_TOOLS_BUILDINDEX].ob_type != G_STRING) TREE_FAIL();
@@ -6183,6 +6193,7 @@ static const wp_menu_action_pair g_menu_actions[] = {
     { WP_MENU_OBJ_EDIT_INSERTTIME,    WP_ACT_EDIT_INSERTTIME },
     { WP_MENU_OBJ_EDIT_DRAW,          WP_ACT_EDIT_DRAW },
     { WP_MENU_OBJ_EDIT_DRAWPATTERN,   WP_ACT_EDIT_DRAWPATTERN },
+    { WP_MENU_OBJ_FORMAT_HEADERFOOTER, WP_ACT_PAGE_MARGINLINES },
     { WP_MENU_OBJ_TOOLS_CONTENTS,     WP_ACT_TOOLS_CONTENTS },
     { WP_MENU_OBJ_TOOLS_INDEXENTRY,   WP_ACT_TOOLS_INDEX_MARK },
     { WP_MENU_OBJ_TOOLS_BUILDINDEX,   WP_ACT_TOOLS_INDEX },

@@ -217,10 +217,13 @@ static u32 header_part(const u8 *text, u32 len, u32 *pos, wp_bool last, u32 page
     return n;
 }
 
-/* The header or footer, its text centred on the margin's middle line. */
+/* The header or footer, in its own style, where the section puts it: the
+   middle of the margin unless it says how far from the paper's edge. */
 static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_section *sec,
-                             wp_span span, i32 mid_twips, u32 page_no)
+                             wp_bool header, u32 page_no)
 {
+    wp_span span = header ? sec->header : sec->footer;
+    wp_cstyle style = header ? sec->header_style : sec->footer_style;
     const u8 *text;
     const wp_char_style *cs;
     plat_font *font = NULL;
@@ -230,7 +233,7 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
 
     if (span.length == 0) return;
     text = wp_strpool_get(&doc->strings, span);
-    cs = wp_document_cstyle_get(doc, doc->default_cstyle);
+    cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
     if (text == NULL || cs == NULL) return;
     for (i = 0; i < span.length && parts < 3; i++) if (text[i] == '|') parts++;
     if (open_zoomed(doc, cs, &font) != WP_OK) return;
@@ -240,7 +243,7 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
 
     left = sec->margin_left;
     right = sec->page_width - sec->margin_right;
-    baseline = mid_twips - (fm.ascent + fm.descent) / 2 + fm.ascent;
+    baseline = wp_section_margin_line_top(sec, header, fm.ascent + fm.descent) + fm.ascent;
     if (at_y(fr, baseline - fm.ascent) < fr->clip_y0 || at_y(fr, baseline + fm.descent) > fr->clip_y1) {
         plat_font_close(font);   /* off a screen's view */
         return;
@@ -259,7 +262,7 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
         (void)wp_dev_text(fr->dev->gc, font, doc, cs, at_x(fr, x), at_y(fr, baseline),
                           at_x(fr, x + w) - at_x(fr, x),
                           at_y(fr, baseline + fm.descent) - at_y(fr, baseline - fm.ascent),
-                          buf, n, 0, 0, 0);
+                          buf, n, cs->color_r, cs->color_g, cs->color_b);
     }
     plat_font_close(font);
 }
@@ -282,8 +285,8 @@ static u32 section_first_page(const wp_section *sec)
 static void begin_page(wp_document *doc, const page_frame *fr, const wp_section *sec, u32 page, u32 page_no)
 {
     if (sec->title_page && page == section_first_page(sec)) return;
-    draw_margin_text(doc, fr, sec, sec->header, sec->margin_top / 2, page_no);
-    draw_margin_text(doc, fr, sec, sec->footer, sec->page_height - sec->margin_bottom / 2, page_no);
+    draw_margin_text(doc, fr, sec, WP_TRUE, page_no);
+    draw_margin_text(doc, fr, sec, WP_FALSE, page_no);
 }
 
 /* A picture's frame, one device pixel wide. */

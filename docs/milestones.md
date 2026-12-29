@@ -4856,6 +4856,25 @@ From docs/gap-analysis.md, items 12 to 14.
   with 1 MB, the Mac, Motif and EFL (the EFL gate does it); compiled only on
   the Amiga, as T40.2. Not done: a tool palette on
   the screen, hatched patterns, colours, freehand and polygons.
+- [x] **T40.4 Headers and footers in their own type.** Format > Headers...
+  (Shift^H under Atari Works' keys), in the ST's menu too: the text of
+  either, or its size, bold, italic, underline, typeface and distance from
+  the paper's edge. One format for the whole line, as in Atari Works
+  (`header_style`, `header_dist` and the footer's in `wp_section`); a line
+  that has none looks and saves as before. Kept in RTF (`\headery`,
+  `\footery`), read from .STW (the 46 bytes after each line's text: the
+  specimens' distances match Atari Works' own RTF exports), and through
+  the Pi in PDF, DOCX and ODT. Found and fixed on the way: an ODT from
+  LibreOffice with a header came in with its margins short, and one written
+  here had its text pushed down by the header's height; a DOCX page number
+  lost its format; the PDF's plain header was 10 pt where the page shows 12.
+  Memory: the 1 MB Mega STE check and DOS's sheet had run down to their
+  floors, so a paragraph's layout now gives back the lines it does not use
+  (room was made for four, some 440 bytes, whatever its length): DOS has
+  151,897 bytes free with the sheet open, from 119,695. And the QL's
+  objects now follow the headers they read: built from a mix of old and
+  new, it opened an empty document.
+  Not done: more than one format in a line; the date.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).

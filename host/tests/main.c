@@ -38,6 +38,12 @@ void test_stylemenu_super_and_sub_exclude_each_other(void);
 void test_stylemenu_plain_text_clears_the_letters(void);
 void test_stylemenu_without_a_selection_sets_what_is_typed(void);
 void test_stylemenu_control_l_is_plain_text(void);
+void test_marginlook_rtf_both_ways(void);
+void test_marginlook_plain_stays_plain(void);
+void test_marginlook_place(void);
+void test_marginlook_page_view(void);
+void test_marginlook_printer(void);
+void test_marginlook_dialog(void);
 void test_linespacing_typed_values(void);
 void test_linespacing_dialog_sets_the_paragraphs(void);
 void test_deletestyle_keeps_the_look(void);
@@ -951,6 +957,7 @@ void test_rulerbar_has_font_and_size(void);
 void test_convert_pdf_export_picks_faces_by_family(void);
 void test_convert_pdf_sets_greek(void);
 void test_convert_greek_header_keeps_no_fallbacks(void);
+void test_convert_margin_look_both_ways(void);
 void test_rulerbar_panel_look_follows_the_colour_count(void);
 void test_rulerbar_dragging_indents(void);
 void test_rulerbar_dragging_tabs(void);
@@ -1130,6 +1137,12 @@ static const test_case g_cases[] = {
     { "stylemenu_plain_text_clears_the_letters", test_stylemenu_plain_text_clears_the_letters },
     { "stylemenu_without_a_selection_sets_what_is_typed", test_stylemenu_without_a_selection_sets_what_is_typed },
     { "stylemenu_control_l_is_plain_text", test_stylemenu_control_l_is_plain_text },
+    { "marginlook_rtf_both_ways", test_marginlook_rtf_both_ways },
+    { "marginlook_plain_stays_plain", test_marginlook_plain_stays_plain },
+    { "marginlook_place", test_marginlook_place },
+    { "marginlook_page_view", test_marginlook_page_view },
+    { "marginlook_printer", test_marginlook_printer },
+    { "marginlook_dialog", test_marginlook_dialog },
     { "linespacing_typed_values", test_linespacing_typed_values },
     { "linespacing_dialog_sets_the_paragraphs", test_linespacing_dialog_sets_the_paragraphs },
     { "deletestyle_keeps_the_look", test_deletestyle_keeps_the_look },
@@ -1964,6 +1977,7 @@ static const test_case g_cases[] = {
     { "convert_pdf_export_picks_faces_by_family", test_convert_pdf_export_picks_faces_by_family },
     { "convert_pdf_sets_greek", test_convert_pdf_sets_greek },
     { "convert_greek_header_keeps_no_fallbacks", test_convert_greek_header_keeps_no_fallbacks },
+    { "convert_margin_look_both_ways", test_convert_margin_look_both_ways },
     { "rulerbar_panel_look_follows_the_colour_count", test_rulerbar_panel_look_follows_the_colour_count },
     { "rulerbar_dragging_indents", test_rulerbar_dragging_indents },
     { "rulerbar_dragging_tabs", test_rulerbar_dragging_tabs },
