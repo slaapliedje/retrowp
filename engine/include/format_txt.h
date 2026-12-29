@@ -37,6 +37,12 @@ u16 format_txt_guess_codepage(const u8 *bytes, u32 len);
    turned to UTF-8 first. WP_UNSUPPORTED for Japanese with no WPJIS.TBL. */
 wp_status format_txt_import_codepage(const u8 *bytes, u32 len, u16 codepage, wp_document *doc);
 
+/* How both exports below end a line: LF unless told otherwise. */
+#define WP_TXT_LF   0
+#define WP_TXT_CRLF 1
+#define WP_TXT_CR   2
+void format_txt_set_line_end(u8 line_end);
+
 /* Exports doc as UTF-8 plaintext into out (caller-owned, out_cap bytes).
    *out_len is always set to the exact number of bytes the export needs,
    whether or not it fit. Returns WP_RANGE (nothing written) if out_cap is

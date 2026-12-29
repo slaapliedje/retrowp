@@ -279,7 +279,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Load / Save Format/Style (.FMT) | has | Format > Style Sheet... (stylefile.c, M30 T30.2) |
 | Header/Footer Shift^H: text, font, size, style, distance from top/bottom | has | Format > Headers... on every machine, Shift^H under the Atari Works keys (M40 T40.4): each line's text, `\|` for parts, `#` for the page number; its font, size, bold, italic, underline and distance. `#D`, the date, has no counterpart |
 | Page Setup Shift^P: Letter/A4/Legal/other W×H, 4 margins, portrait/landscape | has | act_page_setup (actions.c:1124) plus more paper kinds. No "Set size to current printer". ST: ruler bar and Shift^P, not in the menu |
-| Label Setup: labels per row/column, enable, print grids, show label #s | partial | labels.c Avery sheet list through Mail Merge > Labels. No free rows×cols, grid print or label-number display |
+| Label Setup: labels per row/column, enable, print grids, show label #s | has | Mail Merge > Labels: labels.c's Avery sheets or any across x down, then Label Setup's grid and numbers (M40 T40.5) |
 | Print ^P: copies, page range From/To, paper feed auto/manual | partial | Copies and From/To on this machine's printer since step 3 (2026-12-23), the Print summary's last line, every printer language and GDOS; still no manual feed, no range on the gateway's printer (its own copies), none where the printer is not chosen (Amiga). Booklet is extra |
 | Print progress: copy/page/label counters, ^C cancels | partial | status-line messages only; no ^C cancel found |
 | Print Labels / Print Merge | has / partial | FILE_MERGE (letters, labels, one at a time) from a CSV/tab text file. Cannot read an Atari Works database (.STD/.DBF), which AW's merges use |
@@ -304,10 +304,10 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Item | RetroWP | Where / what differs |
 |---|---|---|
 | Full/Small Window | has | GEM fuller (WM_FULLED) |
-| Preferences: default font and size | missing | no default-font setting in Settings |
-| Preferences: Imperial/Metric | partial | inputs accept cm/mm. Display and default units are inches |
-| Preferences: currency, number punctuation, short-date format | missing | (feeds date insertion, also missing) |
-| Preferences: ASCII line ends CR/LF, LF, CR; "line ends only after paragraphs" | partial | reads all three. No write choice |
+| Preferences: default font and size | has | Settings > Preferences (M40 T40.6) |
+| Preferences: Imperial/Metric | has | the ruler, and lengths shown and typed (M40 T40.6) |
+| Preferences: currency, number punctuation, short-date format | partial | five date styles (M40 T40.6). Currency and number punctuation are for the spreadsheet |
+| Preferences: ASCII line ends CR/LF, LF, CR; "line ends only after paragraphs" | has | reads and writes all three; a line end only after a paragraph, always (M40 T40.6) |
 | Spelling prefs: language, user dictionary, ignore 1-letter words, ignore words with digits, hyphen parts separately | partial | A user dictionary since step 3 (WPUSER.DIC, Add to my words). Words are letters only, so digits and hyphens already split them; no language choice or one-letter option |
 | Activate Document (several open documents) | has | File > Documents... on every machine; one window shows one at a time, where Atari Works gives each a window |
 | Show/Hide Ruler | missing | the ruler bar is always on |
@@ -349,7 +349,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 |---|---|---|
 | ^T swap, ^M merge paragraphs | has | WP_MLOP_TRANSPOSE, MERGE_PARAS |
 | Shift^C / Shift^U / Shift^L case | has | WP_MLOP_CASE_* |
-| Shift^D date, Shift^T time | has | Edit > Insert Date / Insert Time on every machine, Shift^D/Shift^T under the Atari Works keys, through retroplat's new plat_clock_now (step 4 parity, 2026-12-24). The format is fixed ("24 December 2026", "14:05") until Preferences exist; the ZX has no clock |
+| Shift^D date, Shift^T time | has | Edit > Insert Date / Insert Time on every machine, Shift^D/Shift^T under the Atari Works keys, through retroplat's new plat_clock_now (step 4 parity, 2026-12-24). Preferences has five date styles; the ZX has no clock |
 | Double-click word, Shift+double-click line, Ctrl+double-click paragraph | has | selunit.c (keymaps.md) |
 
 ### Missing or partial, ranked (most-used first)
@@ -370,8 +370,8 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).
 16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**.
-17. **Label Setup's free rows×cols, grid and label numbers**.
-18. **Preferences**: default font and size, metric display, export line-end choice.
+17. **Label Setup's free rows×cols, grid and label numbers**. *Done (M40 T40.5).*
+18. **Preferences**: default font and size, metric display, export line-end choice. *Done: File > Settings > Preferences (M40 T40.6).*
 19. **Show/Hide Ruler**.
 20. **Thesaurus without the Pi**: AW shipped a local one.
 21. **Audio marginalia** (STe/Falcon).

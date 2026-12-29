@@ -463,8 +463,10 @@ page. Choose Labels and the document is one label: pick the
 sheet -- Avery's Letter sheets (5160 address, 5163 shipping, 5167
 return, business cards ...) or A4 ones (L7160, L7163, L7651 ...)
 -- and RetroWP sets the page to it and fills it, one record a
-label. For a sheet not listed, choose "Across x down" (3x8, say)
-after setting Page Setup's margins to the sheet's. A document with
+label. For a sheet not listed, choose "Across x down"
+after setting Page Setup's margins to the sheet's. Label Setup
+then asks how many there are each way, and for any sheet whether
+to print a grid, to cut by, and each label's number. A document with
 no fields can still make a sheet of labels: Mail Merge offers a
 copy of the text on every label -- a sheet of return addresses.
 Either way the result is a new document:
@@ -692,7 +694,7 @@ sends every save; it says nothing unless a copy fails.
 @endnode
 
 @node Settings "Settings"
-File > Settings changes, in one dialog:
+File > Settings has two parts. This machine... changes:
 
   Documents folder   where Open and Save start for a new document
   Dictionary folder  where WPSPELL.DIC, your own words
@@ -721,6 +723,17 @@ as far as both ends go; a speed the chosen port cannot reach is
 refused, naming the port's own top speed. Fonts are
 the system's own (GDOS, the Amiga's FONTS:, the Mac's System), so
 there is no folder for them here.
+
+Preferences... is how you like to write:
+
+  New text's size    and font, for a new document (Default is the
+                     machine's own typeface, 12 points)
+  Units              Inches or Centimetres: the ruler, and the
+                     lengths shown and asked for. One typed with
+                     in, cm or mm after it is always that
+  Dates              how Insert Date writes the day
+  Text file lines    what ends each line of a .TXT file. All
+                     three kinds open either way
 
 OK keeps the settings in the configuration file, so they are
 there the next time; Cancel changes nothing.

@@ -38,10 +38,12 @@ static wp_key_event key_char(u32 codepoint)
    wp_vimode_state's own two 128-byte cmdline/search buffers; a future
    scheme that embeds a large fixed array instead of mem_alloc'ing it
    (wp_keymap_state's own documented discipline) fails this test
-   immediately instead of silently growing every wp_app_ctx instance. */
+   immediately instead of silently growing every wp_app_ctx instance.
+   The settings are left out: text the writer chose, longer with each
+   one added, and nothing to do with a scheme. */
 void test_keymap_app_ctx_size_stays_under_ceiling(void)
 {
-    ASSERT_TRUE(sizeof(wp_app_ctx) < 2048u);
+    ASSERT_TRUE(sizeof(wp_app_ctx) - sizeof(wp_settings) < 2048u);
 }
 
 void test_keymap_init_selects_vi_and_seeds_cursor_at_doc_start(void)

@@ -14,6 +14,7 @@
 #include "pageview.h"
 #include "paper.h"
 #include "labels.h"
+#include "prefs.h"
 #include "actions.h"
 #ifndef WP_NO_PAGE_CANVAS
 #include "drawshape.h"
@@ -225,6 +226,7 @@ void wp_action_replace_document(wp_app_ctx *ctx, wp_document *fresh)
         wp_document_free(ctx->doc);
     }
     *ctx->doc = *fresh;
+    wp_prefs_new_document(&ctx->settings, ctx->doc);   /* an empty one: the writer's own face and size */
     wp_undo_journal_init(ctx->journal);
     ctx->doc_generation = wp_app_ctx_new_generation();
 
@@ -289,7 +291,7 @@ static const wp_char_style *style_before(wp_app_ctx *ctx, wp_pos pos)
                                                          : ctx->doc->default_cstyle);
 }
 
-static void sync_input_style(wp_app_ctx *ctx)
+void wp_action_sync_input_style(wp_app_ctx *ctx)
 {
     const wp_char_style *cs = style_before(ctx, *wp_keymap_cursor(ctx));
 
@@ -335,7 +337,7 @@ void wp_action_after_key(wp_app_ctx *ctx, wp_pos before, wp_bool inserted_char)
         ctx->input_at = after;
         return;
     }
-    if (!pos_equal(before, after) || (inserted_char && ctx->input_armed)) sync_input_style(ctx);
+    if (!pos_equal(before, after) || (inserted_char && ctx->input_armed)) wp_action_sync_input_style(ctx);
 }
 
 static wp_status act_format_bold(wp_app_ctx *ctx)
@@ -453,7 +455,7 @@ static wp_bool restyle_selection(wp_app_ctx *ctx, i32 size_twips, wp_bool set_fo
 
 /* The choice itself, `cur` offered (NULL: the default face); *out the
    face picked, 0 the default. */
-static wp_status choose_font(wp_app_ctx *ctx, const wp_font_desc *cur, wp_font *out, wp_bool *out_cancelled)
+wp_status wp_action_choose_font(wp_app_ctx *ctx, const wp_font_desc *cur, wp_font *out, wp_bool *out_cancelled)
 {
     u32 faces = plat_font_face_count();
     u32 total = faces + 1u, first = 0;
@@ -527,7 +529,7 @@ static wp_status act_format_font(wp_app_ctx *ctx)
     wp_status st;
 
     if (ctx->doc == NULL) return WP_OK;
-    st = choose_font(ctx, wp_document_font_get(ctx->doc, ctx->current_font), &id, &cancelled);
+    st = wp_action_choose_font(ctx, wp_document_font_get(ctx->doc, ctx->current_font), &id, &cancelled);
     if (st != WP_OK || cancelled) return st;
     if (restyle_selection(ctx, 0, WP_TRUE, id)) return WP_OK;
     ctx->current_font = id;
@@ -537,7 +539,7 @@ static wp_status act_format_font(wp_app_ctx *ctx)
 
 /* A typed size: whole points or a half, 1 to 144 (Atari Works'
    Fonts dialog takes 1-144), as twips; 0 for anything else. */
-static i32 typed_size_twips(const char *t)
+i32 wp_action_typed_size(const char *t)
 {
     i32 v = 0, half = 0;
     u32 digits = 0;
@@ -556,7 +558,7 @@ static i32 typed_size_twips(const char *t)
 }
 
 /* A size in points into text (8 bytes): "12", "10.5". */
-static void size_text(i32 twips, char *text)
+void wp_action_size_text(i32 twips, char *text)
 {
     char d[6];
     i32 v = twips / 20;
@@ -600,13 +602,13 @@ static wp_status act_format_size(wp_app_ctx *ctx)
         static char text[8];
         plat_form_field f[1];
 
-        size_text(ctx->current_size_twips > 0 ? ctx->current_size_twips : 240, text);
+        wp_action_size_text(ctx->current_size_twips > 0 ? ctx->current_size_twips : 240, text);
         memset(f, 0, sizeof(f));
         f[0].kind = PLAT_FORM_TEXT; f[0].label = "Size (1-144 pt)"; f[0].text = text; f[0].text_cap = (u32)sizeof(text);
         cancelled = WP_FALSE;
         st = plat_dialog_form(ctx->window, (const u8 *)"Font Size", 9, f, 1, &cancelled);
         if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
-        size = typed_size_twips(text);
+        size = wp_action_typed_size(text);
         if (size == 0) {
             wp_action_tell(ctx, "Give a size from 1 to 144 points, as 11 or 10.5");
             return WP_OK;
@@ -1211,10 +1213,11 @@ static wp_section *caret_section(wp_app_ctx *ctx)
     return (ctx->doc_loaded && si < ctx->doc->section_count) ? wp_document_section_get(ctx->doc, si) : NULL;
 }
 
-/* twips as inches, to two places with the zeros dropped: "1", "0.75". */
-static u32 fmt_inches(i32 twips, char *out)
+/* twips as inches, or centimetres where the writer prefers them (prefs.h),
+   to two places with the zeros dropped: "1", "0.75". */
+static u32 fmt_length(i32 twips, char *out)
 {
-    i32 h = (twips * 100 + 720) / 1440;    /* hundredths, rounded */
+    i32 h = (twips * (wp_prefs_metric() ? 254 : 100) + 720) / 1440;    /* hundredths, rounded */
     char d[12];
     u32 n = 0, k = 0;
     i32 whole = h / 100, frac = h % 100;
@@ -1229,8 +1232,19 @@ static u32 fmt_inches(i32 twips, char *out)
     return n;
 }
 
+/* `before` with "inches" or "cm" after it, then `after`: a label for a
+   length. One at a time. */
+static const char *length_label(const char *before, const char *after)
+{
+    static char label[80];
+    strcpy(label, before);
+    strcat(label, wp_prefs_metric() ? "cm" : "inches");
+    strcat(label, after);
+    return label;
+}
+
 /* One length off the front of text: a number, optionally with a decimal
-   part, optionally "cm", "mm" or "in" (inches by default). Twips, or -1
+   part, optionally "cm", "mm" or "in" (the preferred unit by default). Twips, or -1
    for none. */
 static i32 parse_length(const u8 **pp, const u8 *end)
 {
@@ -1263,6 +1277,7 @@ static i32 parse_length(const u8 **pp, const u8 *end)
     if (whole > 100) return -1;
     if (end - p >= 2 && (p[0] | 32) == 'i' && (p[1] | 32) == 'n') *pp = p + 2;
     else if (p < end && *p == '"') *pp = p + 1;
+    else if (wp_prefs_metric()) return (i32)(((long)whole * 144000L + ((long)frac * 144000L) / scale + 127L) / 254L);
     return whole * 1440 + (frac * 1440) / scale;
 }
 
@@ -1424,17 +1439,17 @@ static wp_status act_page_setup(wp_app_ctx *ctx)
     } else if (chosen == 7) {
         static char cur[48];
         u32 n = 0;
-        n += fmt_inches(sec->page_width, cur + n);  cur[n++] = ' ';
-        n += fmt_inches(sec->page_height, cur + n);
-        wp_prompt_begin(ctx, "Paper size, inches (width height; or cm, mm):", (const u8 *)cur, n, paper_size_done);
+        n += fmt_length(sec->page_width, cur + n);  cur[n++] = ' ';
+        n += fmt_length(sec->page_height, cur + n);
+        wp_prompt_begin(ctx, length_label("Paper size, ", " (width height):"), (const u8 *)cur, n, paper_size_done);
     } else {
         static char cur[48];
         u32 n = 0;
-        n += fmt_inches(sec->margin_left, cur + n);   cur[n++] = ' ';
-        n += fmt_inches(sec->margin_right, cur + n);  cur[n++] = ' ';
-        n += fmt_inches(sec->margin_top, cur + n);    cur[n++] = ' ';
-        n += fmt_inches(sec->margin_bottom, cur + n);
-        wp_prompt_begin(ctx, "Margins, inches (left right top bottom):", (const u8 *)cur, n, margins_done);
+        n += fmt_length(sec->margin_left, cur + n);   cur[n++] = ' ';
+        n += fmt_length(sec->margin_right, cur + n);  cur[n++] = ' ';
+        n += fmt_length(sec->margin_top, cur + n);    cur[n++] = ' ';
+        n += fmt_length(sec->margin_bottom, cur + n);
+        wp_prompt_begin(ctx, length_label("Margins, ", " (left right top bottom):"), (const u8 *)cur, n, margins_done);
     }
     return WP_OK;
 }
@@ -1506,8 +1521,8 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
     if (cur == NULL) return WP_ERR;
     cs = *cur;
 
-    size_text(cs.size_twips, size);
-    n = dist > 0 ? fmt_inches(dist, place) : 0;
+    wp_action_size_text(cs.size_twips, size);
+    n = dist > 0 ? fmt_length(dist, place) : 0;
     place[n] = '\0';
     fd = wp_document_font_get(ctx->doc, cs.font);
     if (cs.font != 0 && fd != NULL) {
@@ -1526,14 +1541,14 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
     f[1].index = ((cs.flags & WP_STYLE_BOLD) ? 1u : 0u) + ((cs.flags & WP_STYLE_ITALIC) ? 2u : 0u);
     f[2].kind = PLAT_FORM_CHOICE; f[2].label = "Underline"; f[2].options = no_yes; f[2].option_count = 2;
     f[2].index = (cs.flags & WP_STYLE_UNDERLINE) ? 1u : 0u;
-    f[3].kind = PLAT_FORM_TEXT;   f[3].label = header ? "From top (inches)" : "From foot (inches)";
+    f[3].kind = PLAT_FORM_TEXT;   f[3].label = length_label(header ? "From top (" : "From foot (", ")");
     f[3].text = place; f[3].text_cap = (u32)sizeof(place);
     f[4].kind = PLAT_FORM_CHOICE; f[4].label = "Font"; f[4].options = faces; f[4].option_count = 2;
     st = plat_dialog_form(ctx->window, (const u8 *)(header ? "Header Style" : "Footer Style"), 12,
                           f, plat_font_face_count() > 0 ? 5u : 4u, &cancelled);
     if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
 
-    twips = typed_size_twips(size);
+    twips = wp_action_typed_size(size);
     if (twips == 0) {
         wp_action_tell(ctx, "Give a size from 1 to 144 points, as 11 or 10.5");
         return WP_OK;
@@ -1545,12 +1560,12 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
     } else {
         dist = parse_length(&p, p + strlen((const char *)p));
         if (dist < 0 || dist > sec->page_height) {
-            wp_action_tell(ctx, "Give the distance in inches, as 0.5, or leave it empty");
+            wp_action_tell(ctx, "Give the distance as a number, as 0.5, or leave it empty");
             return WP_OK;
         }
     }
     if (f[4].index == 1) {
-        st = choose_font(ctx, cs.font != 0 ? fd : NULL, &cs.font, &cancelled);
+        st = wp_action_choose_font(ctx, cs.font != 0 ? fd : NULL, &cs.font, &cancelled);
         if (st != WP_OK || cancelled) return st;
     }
     cs.size_twips = twips;
@@ -1723,9 +1738,9 @@ static wp_status act_format_tab_marks(wp_app_ctx *ctx)
     /* Offered: the paragraph's last stop (a contents line's page numbers
        go to its right one), else an inch. */
     memset(f, 0, sizeof(f));
-    n = fmt_inches(ps != NULL && ps->tab_count > 0 ? ps->tab_pos[ps->tab_count - 1] : 1440, where);
+    n = fmt_length(ps != NULL && ps->tab_count > 0 ? ps->tab_pos[ps->tab_count - 1] : 1440, where);
     where[n] = '\0';
-    f[0].kind = PLAT_FORM_TEXT;   f[0].label = "Place (inches)"; f[0].text = where; f[0].text_cap = (u32)sizeof(where);
+    f[0].kind = PLAT_FORM_TEXT;   f[0].label = length_label("Place (", ")"); f[0].text = where; f[0].text_cap = (u32)sizeof(where);
     f[1].kind = PLAT_FORM_CHOICE; f[1].label = "Kind";   f[1].options = kinds;   f[1].option_count = 5;
     f[2].kind = PLAT_FORM_CHOICE; f[2].label = "Leader"; f[2].options = leaders; f[2].option_count = 4;
     if (ps != NULL && ps->tab_count > 0) {
@@ -1737,7 +1752,7 @@ static wp_status act_format_tab_marks(wp_app_ctx *ctx)
     p = (const u8 *)where;
     pos = parse_length(&p, p + strlen(where));
     if (pos <= 0) {
-        wp_action_tell(ctx, "Give the tab's place in inches, as 6.5");
+        wp_action_tell(ctx, "Give the tab's place as a number, as 6.5");
         return WP_OK;
     }
     g_set_tab_pos = pos;
@@ -3699,24 +3714,24 @@ static wp_status act_edit_arrange(wp_app_ctx *ctx)
     }
     if (chosen == 6) {
         static char size[24];
-        u32 n = fmt_inches(img->display_width_twips, size);
+        u32 n = fmt_length(img->display_width_twips, size);
         size[n++] = ' ';
-        n += fmt_inches(img->display_height_twips, size + n);
-        wp_prompt_begin(ctx, "Size, inches (width [height]):", (const u8 *)size, n, arrange_size_done);
+        n += fmt_length(img->display_height_twips, size + n);
+        wp_prompt_begin(ctx, length_label("Size, ", " (width [height]):"), (const u8 *)size, n, arrange_size_done);
         return WP_OK;
     }
     if (chosen == 0) {
         static char cur[48];
         u32 n = 0;
         if (fr != NULL && fr->xref == (u8)WP_FRAME_X_PAGE && fr->yref == (u8)WP_FRAME_Y_PAGE) {
-            n += fmt_inches(fr->x, cur + n); cur[n++] = ' ';
-            n += fmt_inches(fr->y, cur + n);
-            if (fr->w > 0) { cur[n++] = ' '; n += fmt_inches(fr->w, cur + n); }
+            n += fmt_length(fr->x, cur + n); cur[n++] = ' ';
+            n += fmt_length(fr->y, cur + n);
+            if (fr->w > 0) { cur[n++] = ' '; n += fmt_length(fr->w, cur + n); }
         } else {
-            n += fmt_inches(sec->margin_left, cur + n); cur[n++] = ' ';
-            n += fmt_inches(sec->margin_top, cur + n);
+            n += fmt_length(sec->margin_left, cur + n); cur[n++] = ' ';
+            n += fmt_length(sec->margin_top, cur + n);
         }
-        wp_prompt_begin(ctx, "Position, inches from the page's corner (across down [width]):",
+        wp_prompt_begin(ctx, length_label("Position, ", " from the page's corner (across down [width]):"),
                         (const u8 *)cur, n, arrange_position_done);
         return WP_OK;
     }
@@ -3968,7 +3983,7 @@ static u32 put_num(char *out, u32 n, u32 v, u32 width)
     return n;
 }
 
-u32 wp_action_date_text(const void *tv, char *out, u32 cap)
+u32 wp_action_date_text(const void *tv, u8 style, char *out, u32 cap)
 {
     static const char *const months[] = {
         "January", "February", "March", "April", "May", "June", "July",
@@ -3978,11 +3993,32 @@ u32 wp_action_date_text(const void *tv, char *out, u32 cap)
     u32 n = 0, m;
 
     if (cap < 24 || t->month < 1 || t->month > 12) { if (cap > 0) out[0] = '\0'; return 0; }
-    n = put_num(out, n, t->day, 1);
-    out[n++] = ' ';
-    for (m = 0; months[t->month - 1][m] != '\0'; m++) out[n++] = months[t->month - 1][m];
-    out[n++] = ' ';
-    n = put_num(out, n, t->year, 4);
+    if (style == WP_DATES_ISO) {
+        n = put_num(out, n, t->year, 4);
+        out[n++] = '-';
+        n = put_num(out, n, t->month, 2);
+        out[n++] = '-';
+        n = put_num(out, n, t->day, 2);
+    } else if (style == WP_DATES_DMYN || style == WP_DATES_MDYN) {
+        n = put_num(out, n, style == WP_DATES_DMYN ? t->day : t->month, 2);
+        out[n++] = '/';
+        n = put_num(out, n, style == WP_DATES_DMYN ? t->month : t->day, 2);
+        out[n++] = '/';
+        n = put_num(out, n, t->year, 4);
+    } else {
+        if (style != WP_DATES_MDY) {
+            n = put_num(out, n, t->day, 1);
+            out[n++] = ' ';
+        }
+        for (m = 0; months[t->month - 1][m] != '\0'; m++) out[n++] = months[t->month - 1][m];
+        out[n++] = ' ';
+        if (style == WP_DATES_MDY) {
+            n = put_num(out, n, t->day, 1);
+            out[n++] = ',';
+            out[n++] = ' ';
+        }
+        n = put_num(out, n, t->year, 4);
+    }
     out[n] = '\0';
     return n;
 }
@@ -4015,7 +4051,7 @@ static wp_status insert_clock_text(wp_app_ctx *ctx, wp_bool time_of_day)
         wp_action_tell(ctx, "This machine has no clock to ask");
         return WP_OK;
     }
-    n = time_of_day ? wp_action_time_text(&t, text, sizeof(text)) : wp_action_date_text(&t, text, sizeof(text));
+    n = time_of_day ? wp_action_time_text(&t, text, sizeof(text)) : wp_action_date_text(&t, ctx->settings.date_style, text, sizeof(text));
     if (n == 0) {
         wp_action_tell(ctx, "The clock gave no date");
         return WP_OK;
@@ -4091,6 +4127,9 @@ static wp_bool read_merge_data(wp_app_ctx *ctx, wp_merge_data *data)
     return WP_TRUE;
 }
 
+/* Label Setup's marks (WP_LABELS_GRID, _NUMBERS), kept for the next. */
+static u32 g_label_marks;
+
 /* Merged -- as letters, a copy of the document a record, or as labels,
    `across` by `down` to a page (on `sheet`'s paper when one was chosen)
    -- and the result put on screen as a new document with no file, so
@@ -4116,7 +4155,7 @@ static wp_status merge_data(wp_app_ctx *ctx, wp_merge_data *data, wp_bool labels
         across = sheet->across;
         down = sheet->down;
     }
-    st = labels ? wp_merge_labels(&merged, data, across, down, gap, &copies)
+    st = labels ? wp_merge_labels(&merged, data, across, down, gap, g_label_marks, &copies)
                 : wp_merge_document(&merged, data, &copies);
     wp_merge_data_free(data);
     if (st == WP_UNSUPPORTED || st == WP_RANGE) {   /* refused before anything changed */
@@ -4166,11 +4205,10 @@ static wp_status merge_labels_now(wp_app_ctx *ctx, u32 across, u32 down, const w
     return merge_data(ctx, &data, WP_TRUE, across, down, sheet);
 }
 
-static wp_status merge_with(wp_app_ctx *ctx, wp_bool labels, u32 across, u32 down)
+static wp_status merge_letters(wp_app_ctx *ctx)
 {
     wp_merge_data data;
 
-    if (labels) return merge_labels_now(ctx, across, down, NULL);
     if (!read_merge_data(ctx, &data)) return WP_OK;
     return merge_data(ctx, &data, WP_FALSE, 0, 0, NULL);
 }
@@ -4194,20 +4232,50 @@ static wp_status merge_print_now(wp_app_ctx *ctx)
     return st;
 }
 
-/* "3x8" (or "3 x 8", "3*8", "3,8"): labels across and down. */
-static void labels_done(wp_app_ctx *ctx, const u8 *text, u32 len)
+/* A whole number typed, spaces round it allowed; 0 for anything else. */
+static u32 typed_count(const char *t)
 {
-    u32 i = 0, a = 0, d = 0;
+    u32 v = 0;
+    while (*t == ' ') t++;
+    while (*t >= '0' && *t <= '9' && v < 1000u) v = v * 10u + (u32)(*t++ - '0');
+    while (*t == ' ') t++;
+    return *t == '\0' ? v : 0;
+}
 
-    while (i < len && text[i] == ' ') i++;
-    while (i < len && text[i] >= '0' && text[i] <= '9' && a < 1000) a = a * 10u + (u32)(text[i++] - '0');
-    while (i < len && (text[i] == ' ' || text[i] == 'x' || text[i] == 'X' || text[i] == '*' || text[i] == ',')) i++;
-    while (i < len && text[i] >= '0' && text[i] <= '9' && d < 1000) d = d * 10u + (u32)(text[i++] - '0');
-    if (a < 1 || a > WP_MAX_CELLS || d < 1 || d > 60) {
-        wp_action_tell(ctx, "Labels: across x down, such as 3x8 (1 to 16 across, 1 to 60 down)");
-        return;
+/* Label Setup (Atari Works' own dialog): labels across and down where
+   the sheet is not one of ours, a grid to cut by, each label's number. */
+static wp_status label_setup(wp_app_ctx *ctx, const wp_label_sheet *sheet)
+{
+    static const char *const no_yes[] = { "No", "Yes" };
+    static char across[4] = "3", down[4] = "8";
+    plat_form_field f[4];
+    wp_bool cancelled = WP_FALSE;
+    u32 n = 0, a = 0, d = 0;
+    wp_status st;
+
+    memset(f, 0, sizeof(f));
+    if (sheet == NULL) {
+        f[0].kind = PLAT_FORM_TEXT; f[0].label = "Across (1-16)"; f[0].text = across; f[0].text_cap = (u32)sizeof(across);
+        f[1].kind = PLAT_FORM_TEXT; f[1].label = "Down (1-60)";   f[1].text = down;   f[1].text_cap = (u32)sizeof(down);
+        n = 2;
     }
-    (void)merge_with(ctx, WP_TRUE, a, d);
+    f[n].kind = f[n + 1u].kind = PLAT_FORM_CHOICE;
+    f[n].options = f[n + 1u].options = no_yes;
+    f[n].option_count = f[n + 1u].option_count = 2;
+    f[n].label = "Grid lines";        f[n].index = (g_label_marks & WP_LABELS_GRID) ? 1u : 0u;
+    f[n + 1u].label = "Label numbers"; f[n + 1u].index = (g_label_marks & WP_LABELS_NUMBERS) ? 1u : 0u;
+    st = plat_dialog_form(ctx->window, (const u8 *)"Label Setup", 11, f, n + 2u, &cancelled);
+    if (st != WP_OK || cancelled) return st == WP_UNSUPPORTED ? WP_OK : st;
+    if (sheet == NULL) {
+        a = typed_count(across);
+        d = typed_count(down);
+        if (a < 1 || a > WP_MAX_CELLS || d < 1 || d > 60) {
+            wp_action_tell(ctx, "Labels: 1 to 16 across, 1 to 60 down");
+            return WP_OK;
+        }
+    }
+    g_label_marks = (f[n].index != 0 ? WP_LABELS_GRID : 0u) | (f[n + 1u].index != 0 ? WP_LABELS_NUMBERS : 0u);
+    return merge_labels_now(ctx, a, d, sheet);
 }
 
 /* Labels: a sheet by name -- Letter's or A4's -- or across x down typed,
@@ -4221,9 +4289,7 @@ static wp_status choose_label_sheet(wp_app_ctx *ctx)
 
     if (!wp_action_choose(ctx, "Labels", top, 3, 0, &chosen)) return WP_OK;
     if (chosen == 2) {
-        wp_prompt_begin(ctx, "Labels across x down (the page's margins are the sheet's):",
-                        (const u8 *)"3x8", 3, labels_done);
-        return WP_OK;
+        return label_setup(ctx, NULL);   /* the page's margins are the sheet's */
     }
     for (i = 0; i < wp_label_sheet_count() && n < 9; i++) {
         const wp_label_sheet *t = wp_label_sheet_get(i);
@@ -4234,7 +4300,7 @@ static wp_status choose_label_sheet(wp_app_ctx *ctx)
     if (n == 0 || !wp_action_choose(ctx, chosen == 0 ? "Letter labels" : "A4 labels", names, n, 0, &picked)) {
         return WP_OK;
     }
-    return merge_labels_now(ctx, 0, 0, sheets[picked]);
+    return label_setup(ctx, sheets[picked]);
 }
 
 /* File > Mail Merge: letters (a copy a record, a page each) or labels
@@ -4267,15 +4333,20 @@ static wp_status act_file_merge(wp_app_ctx *ctx)
                            &cancelled, &picked) != WP_OK || cancelled) {
         return WP_OK;
     }
-    if (picked == 0) return merge_with(ctx, WP_FALSE, 0, 0);
+    if (picked == 0) return merge_letters(ctx);
     if (picked == 2) return merge_print_now(ctx);
     return choose_label_sheet(ctx);
 }
 
-/* File > Settings (settings.h). */
+/* File > Settings: the machine's (settings.h) or the writer's (prefs.h). */
 static wp_status act_file_settings(wp_app_ctx *ctx)
 {
-    (void)wp_action_settings(ctx);
+    static const char *const which[] = { "This machine...", "Preferences..." };
+    u32 picked = 0;
+
+    if (!wp_action_choose(ctx, "Settings", which, 2, 0, &picked)) return WP_OK;
+    if (picked == 0) (void)wp_action_settings(ctx);
+    else (void)wp_prefs_dialog(ctx);
     return WP_OK;
 }
 

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <stddef.h>
 #include <string.h>
+#include "prefs.h"
 #include "rulerbar.h"
 #include "app_ctx.h"
 #include "keymap.h"
@@ -449,6 +450,16 @@ static void triangle(plat_gc *gc, i32 cx, i32 y, i32 size, wp_bool down)
     }
 }
 
+/* An inch's or centimetre's number beside its tick. */
+static void ruler_number(plat_gc *gc, plat_font *font, i32 x, i32 y, i32 v)
+{
+    char d[3];
+    u32 n = 0;
+    if (v >= 10) d[n++] = (char)('0' + (v / 10) % 10);
+    d[n++] = (char)('0' + v % 10);
+    (void)plat_draw_text(gc, font, x + 2, y, (const u8 *)d, n, 0, 0, 0);
+}
+
 static void paint_ruler_px(plat_gc *gc, plat_font *font, i32 ascent,
                            const wp_rulerbar *rb, const wp_para_style *ps, i32 wrap)
 {
@@ -476,7 +487,16 @@ static void paint_ruler_px(plat_gc *gc, plat_font *font, i32 ascent,
 
     /* Ticks: inches tall and numbered, halves medium, quarters and
        eighths short (eighths only where there is room to see them). */
-    for (t = 180; t < wrap; t += 180) {
+    if (wp_prefs_metric()) {
+        /* Centimetres tall and numbered, halves short. */
+        i32 k;
+        for (k = 1; (t = (k * 28346 + 50) / 100) < wrap; k++) {
+            i32 len = (k & 1) ? h / 5 + 1 : h / 2;
+            i32 x = x0 + rb->twips_to_x(t);
+            (void)plat_fill_rect(gc, x, base - len, 1, len, 0, 0, 0);
+            if ((k & 1) == 0 && font != NULL) ruler_number(gc, font, x, top + ascent, k / 2);
+        }
+    } else for (t = 180; t < wrap; t += 180) {
         i32 x = x0 + rb->twips_to_x(t);
         i32 len;
 
@@ -485,14 +505,7 @@ static void paint_ruler_px(plat_gc *gc, plat_font *font, i32 ascent,
         else if (t % 360 == 0 || eighth_px >= 5) len = h / 5 + 1;
         else continue;
         (void)plat_fill_rect(gc, x, base - len, 1, len, 0, 0, 0);
-        if (t % 1440 == 0 && font != NULL) {
-            char d[3];
-            u32 n = 0;
-            i32 inch = t / 1440;
-            if (inch >= 10) d[n++] = (char)('0' + inch / 10);
-            d[n++] = (char)('0' + inch % 10);
-            (void)plat_draw_text(gc, font, x + 2, top + ascent, (const u8 *)d, n, 0, 0, 0);
-        }
+        if (t % 1440 == 0 && font != NULL) ruler_number(gc, font, x, top + ascent, t / 1440);
     }
 
     if (ps == NULL) return;
@@ -523,7 +536,7 @@ static void paint_ruler_px(plat_gc *gc, plat_font *font, i32 ascent,
 }
 
 /* DOS: one row of characters, one per cell, from the column's left
-   edge. Inches are digits, half inches ':', the rest '.'; the margins
+   edge. Inches (or centimetres) are digits, half inches ':', the rest '.'; the margins
    are [ and ], indents > (first line) < (right) and | (left), and tab
    stops L R C D -- each mark overwriting the scale under it. */
 static void paint_ruler_text(plat_gc *gc, plat_font *font, const wp_rulerbar *rb,
@@ -542,7 +555,10 @@ static void paint_ruler_text(plat_gc *gc, plat_font *font, const wp_rulerbar *rb
         i32 t = rb->x_to_twips(c);
         i32 next = rb->x_to_twips(c + 1);
         /* A mark belongs to the cell its position falls in. */
-        if (c > 0 && (t / 1440) != (next / 1440) && next % 1440 != 0) line[c] = (char)('0' + ((next / 1440) % 10));
+        if (wp_prefs_metric()) {
+            i32 cm = next * 100 / 56693;
+            line[c] = (c > 0 && cm != t * 100 / 56693) ? (char)('0' + cm % 10) : '.';
+        } else if (c > 0 && (t / 1440) != (next / 1440) && next % 1440 != 0) line[c] = (char)('0' + ((next / 1440) % 10));
         else if (c > 0 && t % 1440 == 0) line[c] = (char)('0' + ((t / 1440) % 10));
         else if (c > 0 && t % 720 == 0) line[c] = ':';
         else line[c] = '.';

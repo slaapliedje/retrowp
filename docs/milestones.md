@@ -4875,6 +4875,15 @@ From docs/gap-analysis.md, items 12 to 14.
   objects now follow the headers they read: built from a mix of old and
   new, it opened an empty document.
   Not done: more than one format in a line; the date.
+- [x] **T40.5 Label Setup.** After the sheet: how many across and down where
+  it is not one of ours, a grid to cut by (the cells' borders, halfway
+  between two labels) and each label's number (6 pt, before its text).
+- [x] **T40.6 Preferences.** File > Settings asks which: This machine... (as
+  before) or Preferences... (`platform/common/prefs.c`): a new document's
+  typeface and size, inches or centimetres (rulers and every length), five
+  date styles, a text file's line ends. A text file with an old Mac's lone
+  CRs came in as one line; it is read now. Atari Works' currency and number
+  punctuation are the spreadsheet's.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).

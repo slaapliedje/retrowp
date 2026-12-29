@@ -2630,9 +2630,10 @@ void test_actions_insert_clipart(void)
     ctx_teardown(&doc, &journal, &ctx);
 }
 
-/* Mail Merge as labels: the choice, "Across x down", then the grid in
-   the status line (its "3x8" taken as offered), then the data -- a
-   table of labels. */
+/* Mail Merge as labels: the choice, "Across x down", then Label
+   Setup (its 3 by 8 taken as offered; then with a bad count, which
+   changes nothing), then the data -- a table of labels, ruled and
+   numbered where that is asked for, and remembered. */
 void test_actions_mail_merge_labels(void)
 {
     wp_document doc;
@@ -2648,10 +2649,18 @@ void test_actions_mail_merge_labels(void)
     ctx.pick_path = pick_merge_data;
     window_host_next_choice(1);   /* Labels */
     window_host_next_choice(2);   /* Across x down... */
+    window_host_form_edit(0, "17", -1);
     ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
-    ASSERT_TRUE(ctx.prompt.active);
-    (void)wp_keymap_feed_key(&ctx, key_special(WP_KEY_ENTER), 0);
-    ASSERT_TRUE(!ctx.prompt.active);
+    ASSERT_EQ_STR(window_host_last_title(), "Labels: 1 to 16 across, 1 to 60 down");
+    ASSERT_EQ_U32(doc.sections[0].para_count, 1);
+    window_host_next_choice(1);
+    window_host_next_choice(2);
+    window_host_form_edit(0, "3", -1);
+    window_host_form_edit(2, "", 1);
+    window_host_form_edit(3, "", 1);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    ASSERT_EQ_U32(wp_document_trow_get(&doc, doc.sections[0].paras[0].trow)->cell_borders[2], WP_BORDER_BOX);
+    ASSERT_EQ_U32(doc.sections[0].paras[0].run_count, 2);
     ASSERT_EQ_U32(doc.sections[0].para_count, 6);   /* four labels, two empty to fill the row of three */
     ASSERT_TRUE(doc.sections[0].paras[0].trow != 0);
     ASSERT_EQ_STR(ctx.doc_path, "");
@@ -2682,6 +2691,8 @@ void test_actions_mail_merge_label_sheet(void)
     window_host_next_choice(1);   /* Labels */
     window_host_next_choice(0);   /* Letter sheets... */
     window_host_next_choice(0);   /* 5160 Address (30) */
+    window_host_form_edit(0, "", 0);   /* Label Setup: no grid, no numbers */
+    window_host_form_edit(1, "", 0);
     ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
     ASSERT_EQ_STR(window_host_last_title(), "Merged 31 records");
     sec = wp_document_section_get(&doc, 0);

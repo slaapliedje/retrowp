@@ -147,7 +147,7 @@ void test_merge_labels(void)
     sec->margin_left = sec->margin_right = 1800;
     sec->margin_top = sec->margin_bottom = 1440;
     ASSERT_TRUE(wp_merge_data_read((const u8 *)csv, (u32)strlen(csv), &d) == WP_OK);
-    ASSERT_TRUE(wp_merge_labels(&doc, &d, 2, 3, 0, &copies) == WP_OK);
+    ASSERT_TRUE(wp_merge_labels(&doc, &d, 2, 3, 0, 0, &copies) == WP_OK);
     ASSERT_EQ_U32(copies, 5);
     sec = wp_document_section_get(&doc, 0);
     ASSERT_EQ_U32(sec->para_count, 5 * 2 + 1);   /* five labels of two lines, one empty */
@@ -200,10 +200,53 @@ void test_merge_labels(void)
     /* A label holding a table is refused, nothing changed; so are 17 across. */
     ASSERT_TRUE(format_txt_import((const u8 *)tmpl, (u32)strlen(tmpl), &doc) == WP_OK);
     ASSERT_TRUE(wp_merge_data_read((const u8 *)csv, (u32)strlen(csv), &d) == WP_OK);
-    ASSERT_TRUE(wp_merge_labels(&doc, &d, 17, 3, 0, &copies) == WP_RANGE);
+    ASSERT_TRUE(wp_merge_labels(&doc, &d, 17, 3, 0, 0, &copies) == WP_RANGE);
     wp_section_paragraph_get(wp_document_section_get(&doc, 0), 0)->trow = 1;
-    ASSERT_TRUE(wp_merge_labels(&doc, &d, 2, 3, 0, &copies) == WP_UNSUPPORTED);
+    ASSERT_TRUE(wp_merge_labels(&doc, &d, 2, 3, 0, 0, &copies) == WP_UNSUPPORTED);
     ASSERT_EQ_U32(wp_document_section_get(&doc, 0)->para_count, 2);
+    wp_merge_data_free(&d);
+    wp_document_free(&doc);
+}
+
+/* Label Setup's marks: the grid a rule round every cell, in RTF too;
+   the numbers small before each label's first line and not in the
+   filled-out empties; the sheet still ten rows of exactly their pitch. */
+void test_merge_labels_grid_and_numbers(void)
+{
+    static const char tmpl[] = "\xc2\xabName\xc2\xbb\nx\n";
+    static u8 rtf[65536];
+    char csv[128];
+    wp_document doc;
+    wp_merge_data d;
+    wp_section *sec;
+    const wp_table_row *row;
+    u32 copies = 0, k, n = 0;
+
+    strcpy(csv, "Name\n");
+    for (k = 0; k < 11; k++) strcat(csv, "Ann\n");
+    ASSERT_TRUE(format_txt_import((const u8 *)tmpl, (u32)strlen(tmpl), &doc) == WP_OK);
+    ASSERT_TRUE(wp_merge_data_read((const u8 *)csv, (u32)strlen(csv), &d) == WP_OK);
+    ASSERT_TRUE(wp_merge_labels(&doc, &d, 1, 10, 0, WP_LABELS_GRID | WP_LABELS_NUMBERS, &copies) == WP_OK);
+    ASSERT_EQ_U32(copies, 11);
+    sec = wp_document_section_get(&doc, 0);
+    row = wp_document_trow_get(&doc, sec->paras[0].trow);
+    ASSERT_TRUE(row != NULL && row->cell_borders[0] == WP_BORDER_BOX);
+    {
+        const wp_paragraph *last = wp_section_paragraph_get(sec, 20);   /* the eleventh's first line */
+        const wp_run *num = &last->runs[0];
+        ASSERT_EQ_U32(last->run_count, 2);
+        ASSERT_TRUE(num->text.length == 3 && memcmp(wp_strpool_get(&doc.strings, num->text), "11 ", 3) == 0);
+        ASSERT_EQ_U32((u32)wp_document_cstyle_get(&doc, num->style)->size_twips, 120);
+        ASSERT_TRUE(memcmp(wp_strpool_get(&doc.strings, last->runs[1].text), "Ann", 3) == 0);
+        ASSERT_EQ_U32(wp_section_paragraph_get(sec, 21)->run_count, 1);   /* its second has none */
+    }
+    for (k = 0; k < sec->para_count; k++) wp_section_paragraph_get(sec, k)->layout_dirty = WP_TRUE;
+    (void)wp_pageview_relayout(&doc, 0);
+    ASSERT_EQ_U32(((const wp_paragraph_layout *)sec->paras[18].layout)->lines[0].page, 0);   /* the tenth */
+    ASSERT_EQ_U32(((const wp_paragraph_layout *)sec->paras[20].layout)->lines[0].page, 1);   /* the eleventh */
+    ASSERT_TRUE(format_rtf_export(&doc, rtf, sizeof(rtf) - 1, &n) == WP_OK);
+    rtf[n] = '\0';
+    ASSERT_TRUE(strstr((const char *)rtf, "\\clbrdrt") != NULL);
     wp_merge_data_free(&d);
     wp_document_free(&doc);
 }
@@ -220,7 +263,7 @@ void test_merge_row_height_in_rtf(void)
 
     ASSERT_TRUE(format_txt_import((const u8 *)tmpl, (u32)strlen(tmpl), &doc) == WP_OK);
     ASSERT_TRUE(wp_merge_data_read((const u8 *)csv, (u32)strlen(csv), &d) == WP_OK);
-    ASSERT_TRUE(wp_merge_labels(&doc, &d, 3, 10, 0, &copies) == WP_OK);
+    ASSERT_TRUE(wp_merge_labels(&doc, &d, 3, 10, 0, 0, &copies) == WP_OK);
     ASSERT_TRUE(format_rtf_export(&doc, rtf, sizeof(rtf) - 1, &n) == WP_OK);
     rtf[n] = '\0';
     ASSERT_TRUE(strstr((const char *)rtf, "\\trrh-") != NULL);

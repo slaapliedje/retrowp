@@ -50,7 +50,8 @@ wp_status format_txt_import(const u8 *bytes, u32 len, wp_document *doc)
 
     line_start = 0;
     for (i = 0; i < len; i++) {
-        if (bytes[i] == '\n') {
+        if (bytes[i] == '\n' || (bytes[i] == '\r' && i + 1 < len && bytes[i + 1] != '\n') ||
+            (bytes[i] == '\r' && i + 1 == len)) {   /* LF, CR LF, or an old Mac's CR */
             u32 line_end = i;
             if (line_end > line_start && bytes[line_end - 1] == '\r') line_end--;
 
@@ -68,10 +69,27 @@ wp_status format_txt_import(const u8 *bytes, u32 len, wp_document *doc)
     return WP_OK;
 }
 
+static u8 g_line_end = WP_TXT_LF;
+
+void format_txt_set_line_end(u8 line_end)
+{
+    g_line_end = line_end <= WP_TXT_CR ? line_end : (u8)WP_TXT_LF;
+}
+
+/* A line's end, and its length. */
+static const u8 *line_end_bytes(u32 *n)
+{
+    static const u8 crlf[2] = { 0x0D, 0x0A };
+    *n = g_line_end == WP_TXT_CRLF ? 2u : 1u;
+    return g_line_end == WP_TXT_LF ? crlf + 1 : crlf;
+}
+
 static u32 export_size(const wp_document *doc)
 {
     u32 total = 0;
-    u32 si, pi;
+    u32 si, pi, el;
+
+    (void)line_end_bytes(&el);
 
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
@@ -82,7 +100,7 @@ static u32 export_size(const wp_document *doc)
             for (ri = 0; ri < para->run_count; ri++) {
                 total += para->runs[ri].text.length;
             }
-            total += 1; /* trailing '\n' */
+            total += el;
         }
     }
     return total;
@@ -93,7 +111,8 @@ wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
 {
     u32 needed = export_size(doc);
     u32 written = 0;
-    u32 si, pi;
+    u32 si, pi, el;
+    const u8 *end = line_end_bytes(&el);
 
     if (out_len) *out_len = needed;
     if (needed > out_cap) return WP_RANGE;
@@ -111,8 +130,8 @@ wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
                     written += span.length;
                 }
             }
-            out[written] = '\n';
-            written++;
+            memcpy(out + written, end, el);
+            written += el;
         }
     }
 
@@ -122,8 +141,8 @@ wp_status format_txt_export(const wp_document *doc, u8 *out, u32 out_cap,
 wp_status format_txt_export_stream(const wp_document *doc, wp_export_write_fn fn, void *user,
                                     u32 *out_len)
 {
-    u32 si, pi;
-    static const u8 nl = '\n';
+    u32 si, pi, el;
+    const u8 *end = line_end_bytes(&el);
 
     wp_sink_begin(fn, user);
     for (si = 0; si < doc->section_count; si++) {
@@ -136,7 +155,7 @@ wp_status format_txt_export_stream(const wp_document *doc, wp_export_write_fn fn
                 wp_span span = para->runs[ri].text;
                 if (span.length > 0) wp_sink_put(wp_strpool_get(&doc->strings, span), span.length);
             }
-            wp_sink_put(&nl, 1);
+            wp_sink_put(end, el);
         }
     }
     if (out_len) *out_len = export_size(doc);

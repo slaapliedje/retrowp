@@ -187,6 +187,7 @@ static void rtf_build_color_table(const wp_document *doc, rtf_color_table *ct)
 
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
+        rtf_use_style(wp_document_cstyle_get(doc, doc->default_cstyle), ct);
         if (sec->header_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->header_style), ct);
         if (sec->footer_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->footer_style), ct);
         for (pi = 0; pi < sec->para_count; pi++) {
@@ -802,7 +803,12 @@ static void rtf_emit_margin_text(rtf_writer *w, const wp_document *doc, const wp
         if (parts >= 3) { rtf_write_str(w, "\\tqc\\tx"); rtf_write_i32(w, col / 2); }
         rtf_write_str(w, "\\tqr\\tx"); rtf_write_i32(w, col);
     }
-    if (style != 0) rtf_emit_char_props(w, wp_document_cstyle_get(doc, style), ct);
+    {
+        /* None of its own is the document's default, said where that is
+           not what \plain means. */
+        const wp_char_style *cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
+        if (cs != NULL && (style != 0 || cs->size_twips != 240 || cs->font != 0)) rtf_emit_char_props(w, cs, ct);
+    }
     rtf_write_str(w, " ");
     start = 0;
     for (i = 0; i <= text.length; i++) {

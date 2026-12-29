@@ -55,6 +55,12 @@ typedef struct {
     u16  autosave_minutes;          /* 0 = off */
     u8   backup;                    /* 1 = keep NAME.BAK */
     u8   pi_copy;                   /* 1 = every save also goes to the Pi */
+    /* Preferences (prefs.h). */
+    char font[32];                  /* a new document's face; "" the machine's own */
+    u16  font_half_points;          /* and size; 0 = 12 pt */
+    u8   metric;                    /* 1 = centimetres */
+    u8   date_style;                /* wp_date_style */
+    u8   line_end;                  /* a text file's: WP_TXT_LF, _CRLF, _CR */
 } wp_settings;
 
 /* Everything at its default: autosave 5 minutes, the rest empty/off. */

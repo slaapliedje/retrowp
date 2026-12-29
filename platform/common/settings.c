@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "settings.h"
+#include "prefs.h"
 #include "app_ctx.h"
 #include "actions.h"
 #include "autosave.h"
@@ -23,6 +24,11 @@ void wp_settings_defaults(wp_settings *s)
     s->autosave_minutes = WP_AUTOSAVE_DEFAULT_MINUTES;
     s->backup = 0;
     s->pi_copy = 0;
+    s->font[0] = '\0';
+    s->font_half_points = 0;
+    s->metric = 0;
+    s->date_style = 0;
+    s->line_end = 0;
 }
 
 /* The clipart folder in the data folder (one program, one of these).
@@ -55,6 +61,7 @@ void wp_settings_apply(wp_app_ctx *ctx)
     ctx->recovery_path = ctx->settings.recovery[0] != '\0' ? ctx->settings.recovery
                                                            : ctx->recovery_default;
     ctx->autosave.minutes = ctx->settings.autosave_minutes;
+    wp_prefs_apply(&ctx->settings);
     offload_set_speed_limit(ctx->settings.link_max);
     if (ctx->clipart_default != NULL) {
         char name[9];

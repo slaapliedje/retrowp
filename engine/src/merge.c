@@ -265,8 +265,35 @@ static wp_status copy_para(wp_document *doc, u32 from, u32 pi, u32 to, const wp_
     return WP_OK;
 }
 
+/* A label's number, small, before its first paragraph's text. */
+#define LABEL_NUMBER_TWIPS 120
+static wp_status number_label(wp_document *doc, wp_paragraph *p, u32 number)
+{
+    wp_char_style cs = *wp_document_cstyle_get(doc, doc->default_cstyle);
+    wp_cstyle style;
+    wp_span span;
+    wp_run run;
+    char text[12];
+    u32 n = (u32)sizeof(text);
+    u16 at, k;
+    wp_status st;
+
+    if (p->kind != (u8)WP_PARA_TEXT) return WP_OK;   /* a picture: nowhere to put it */
+    text[--n] = ' ';
+    do { text[--n] = (char)('0' + number % 10u); number /= 10u; } while (number > 0);
+    cs.size_twips = LABEL_NUMBER_TWIPS;
+    st = wp_document_cstyle_find_or_add(doc, &cs, &style);
+    if (st == WP_OK) st = wp_strpool_append(&doc->strings, (const u8 *)text + n, (u32)sizeof(text) - n, &span);
+    if (st == WP_OK) st = wp_paragraph_run_add(p, span, style, &at);
+    if (st != WP_OK) return st;
+    run = p->runs[at];
+    for (k = at; k > 0; k--) p->runs[k] = p->runs[k - 1];
+    p->runs[0] = run;
+    return WP_OK;
+}
+
 wp_status wp_merge_labels(wp_document *doc, const wp_merge_data *d, u32 across, u32 down,
-                          i32 gap, u32 *copies_out)
+                          i32 gap, u32 marks, u32 *copies_out)
 {
     wp_section *sec;
     wp_table_row row;
@@ -292,6 +319,10 @@ wp_status wp_merge_labels(wp_document *doc, const wp_merge_data *d, u32 across, 
     row.cell_count = (u8)across;
     for (k = 0; k < across; k++) row.cell_right[k] = (i32)(((u32)column * (k + 1u)) / across);
     row.height = -(text_h / (i32)down);
+    if (marks & WP_LABELS_GRID) {
+        for (k = 0; k < across; k++) row.cell_borders[k] = WP_BORDER_BOX;
+        row.border_kind = (u8)WP_BORDER_SINGLE;
+    }
     st = wp_document_trow_find_or_add(doc, &row, &handle);
     if (st != WP_OK) return st;
 
@@ -308,6 +339,7 @@ wp_status wp_merge_labels(wp_document *doc, const wp_merge_data *d, u32 across, 
                     np->tflags = WP_TCELL_END;
                     if (col == across - 1) np->tflags |= WP_TROW_END;
                 }
+                if (pi == 0 && (marks & WP_LABELS_NUMBERS)) st = number_label(doc, np, rec + 1u);
             }
         }
         if (st == WP_OK) {

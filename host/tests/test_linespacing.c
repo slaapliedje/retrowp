@@ -228,12 +228,12 @@ void test_insert_date_and_time(void)
 
     memset(&t, 0, sizeof(t));
     t.year = 1992; t.month = 3; t.day = 7; t.hour = 9; t.minute = 5; t.second = 30;
-    ASSERT_EQ_U32(12, wp_action_date_text(&t, text, sizeof(text)));
+    ASSERT_EQ_U32(12, wp_action_date_text(&t, 0, text, sizeof(text)));
     ASSERT_EQ_STR("7 March 1992", text);
     ASSERT_EQ_U32(5, wp_action_time_text(&t, text, sizeof(text)));
     ASSERT_EQ_STR("09:05", text);
     t.month = 13;
-    ASSERT_EQ_U32(0, wp_action_date_text(&t, text, sizeof(text)));
+    ASSERT_EQ_U32(0, wp_action_date_text(&t, 0, text, sizeof(text)));
     t.month = 12; t.day = 24; t.year = 2026; t.hour = 23; t.minute = 59;
 
     ASSERT_TRUE(d != NULL && d->group == WP_MENU_EDIT && tm != NULL && tm->group == WP_MENU_EDIT);

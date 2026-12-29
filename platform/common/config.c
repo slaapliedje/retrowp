@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stddef.h>
 #include "config.h"
+#include "prefs.h"
 #include "autosave.h"
 #include "format_prn.h"
 #include "platform.h"
@@ -155,6 +156,37 @@ static void parse_line(const u8 *bytes, u32 len, wp_config *out)
         const u8 *v = bytes + val_start;
         if (ascii_ieq(v, val_len, "on")) out->settings.pi_copy = 1;
         else if (ascii_ieq(v, val_len, "off")) out->settings.pi_copy = 0;
+        return;
+    }
+    if (ascii_ieq(bytes + key_start, key_len, "font")) {
+        u32 n = val_len < sizeof(out->settings.font) - 1 ? val_len : (u32)sizeof(out->settings.font) - 1;
+        memcpy(out->settings.font, bytes + val_start, n);
+        out->settings.font[n] = '\0';
+        return;
+    }
+    if (ascii_ieq(bytes + key_start, key_len, "fontsize")) {
+        const u8 *v = bytes + val_start;
+        u32 n = (val_len > 0 && val_len <= 3 && v[0] >= '0' && v[0] <= '9') ? parse_num(v, val_len) : 0;
+        out->settings.font_half_points = (u16)(n >= 2 && n <= 288 ? n : 0);
+        return;
+    }
+    if (ascii_ieq(bytes + key_start, key_len, "units")) {
+        if (ascii_ieq(bytes + val_start, val_len, "cm")) out->settings.metric = 1;
+        else if (ascii_ieq(bytes + val_start, val_len, "inches")) out->settings.metric = 0;
+        return;
+    }
+    if (ascii_ieq(bytes + key_start, key_len, "dates")) {
+        u8 i;
+        for (i = 0; i < WP_DATES_COUNT; i++) {
+            if (ascii_ieq(bytes + val_start, val_len, wp_prefs_date_words[i])) out->settings.date_style = i;
+        }
+        return;
+    }
+    if (ascii_ieq(bytes + key_start, key_len, "lineends")) {
+        u8 i;
+        for (i = 0; i < 3; i++) {
+            if (ascii_ieq(bytes + val_start, val_len, wp_prefs_end_words[i])) out->settings.line_end = i;
+        }
         return;
     }
     if (ascii_ieq(bytes + key_start, key_len, "return")) {
@@ -420,9 +452,10 @@ wp_status wp_config_save_return(const char *native_path, const char *text)
 wp_status wp_config_save_settings(const char *native_path, const wp_settings *s)
 {
     static const char *const keys[] = { "docdir", "datadir", "recovery", "autosave", "backup", "offload",
-                                        "picopy", "machine", "linkmax" };
-    const char *values[9];
-    char minutes[12], linkmax[12];
+                                        "picopy", "machine", "linkmax",
+                                        "font", "fontsize", "units", "dates", "lineends" };
+    const char *values[14];
+    char minutes[12], linkmax[12], fontsize[12];
 
     values[0] = s->docdir;
     values[1] = s->datadir;
@@ -435,5 +468,11 @@ wp_status wp_config_save_settings(const char *native_path, const wp_settings *s)
     values[7] = s->machine;
     if (s->link_max == 0) values[8] = "";
     else { put_num(linkmax, s->link_max); values[8] = linkmax; }
-    return save_keys(native_path, keys, values, 9);
+    values[9] = s->font;
+    if (s->font_half_points == 0) values[10] = "";
+    else { put_num(fontsize, s->font_half_points); values[10] = fontsize; }
+    values[11] = s->metric ? "cm" : "inches";
+    values[12] = wp_prefs_date_words[s->date_style < WP_DATES_COUNT ? s->date_style : 0];
+    values[13] = wp_prefs_end_words[s->line_end < 3 ? s->line_end : 0];
+    return save_keys(native_path, keys, values, 14);
 }

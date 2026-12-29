@@ -44,6 +44,11 @@ void test_marginlook_place(void);
 void test_marginlook_page_view(void);
 void test_marginlook_printer(void);
 void test_marginlook_dialog(void);
+void test_prefs_dialog_and_config(void);
+void test_prefs_new_document_look(void);
+void test_prefs_line_ends(void);
+void test_prefs_dates(void);
+void test_prefs_metric_lengths(void);
 void test_linespacing_typed_values(void);
 void test_linespacing_dialog_sets_the_paragraphs(void);
 void test_deletestyle_keeps_the_look(void);
@@ -763,6 +768,7 @@ void test_merge_reads_tabs(void);
 void test_merge_document(void);
 void test_merge_fields_in_rtf(void);
 void test_merge_labels(void);
+void test_merge_labels_grid_and_numbers(void);
 void test_merge_row_height_in_rtf(void);
 void test_merge_apply_and_restore(void);
 void test_format_stw_reads_version_10_page(void);
@@ -1143,6 +1149,11 @@ static const test_case g_cases[] = {
     { "marginlook_page_view", test_marginlook_page_view },
     { "marginlook_printer", test_marginlook_printer },
     { "marginlook_dialog", test_marginlook_dialog },
+    { "prefs_dialog_and_config", test_prefs_dialog_and_config },
+    { "prefs_new_document_look", test_prefs_new_document_look },
+    { "prefs_line_ends", test_prefs_line_ends },
+    { "prefs_dates", test_prefs_dates },
+    { "prefs_metric_lengths", test_prefs_metric_lengths },
     { "linespacing_typed_values", test_linespacing_typed_values },
     { "linespacing_dialog_sets_the_paragraphs", test_linespacing_dialog_sets_the_paragraphs },
     { "deletestyle_keeps_the_look", test_deletestyle_keeps_the_look },
@@ -1794,6 +1805,7 @@ static const test_case g_cases[] = {
     { "merge_document", test_merge_document },
     { "merge_fields_in_rtf", test_merge_fields_in_rtf },
     { "merge_labels", test_merge_labels },
+    { "merge_labels_grid_and_numbers", test_merge_labels_grid_and_numbers },
     { "merge_row_height_in_rtf", test_merge_row_height_in_rtf },
     { "merge_apply_and_restore", test_merge_apply_and_restore },
     { "format_stw_reads_version_10_page", test_format_stw_reads_version_10_page },

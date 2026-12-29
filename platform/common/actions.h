@@ -378,10 +378,19 @@ void wp_action_tell(struct wp_app_ctx *ctx, const char *msg);
    so 0 is also "1 line": a caller tells the two apart itself. */
 i32 wp_action_typed_spacing(const char *t, wp_bool at_least);
 
+/* The pieces of the Font and Size dialogs others use (prefs.c): a face
+   chosen, `cur` offered (NULL the default), *out 0 for the default; a
+   size as text (8 bytes) and typed text as a size in twips, 0 for none;
+   and the style typing takes, read again from the text at the caret. */
+wp_status wp_action_choose_font(struct wp_app_ctx *ctx, const wp_font_desc *cur, wp_font *out, wp_bool *out_cancelled);
+void wp_action_size_text(i32 twips, char *text);
+i32 wp_action_typed_size(const char *t);
+void wp_action_sync_input_style(struct wp_app_ctx *ctx);
+
 /* Insert Date's and Insert Time's text for `t` (platform.h's
    plat_datetime), NUL-terminated in out (cap at least 24): "24 December
    2026" and "14:05". Returns the length. */
-u32 wp_action_date_text(const void *t, char *out, u32 cap);
+u32 wp_action_date_text(const void *t, u8 style, char *out, u32 cap);   /* a wp_date_style (prefs.h) */
 u32 wp_action_time_text(const void *t, char *out, u32 cap);
 
 /* Where a bitmap read on the machine goes, and what it must fit: the
