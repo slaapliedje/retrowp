@@ -92,6 +92,7 @@ _TAB_KINDS = {'left': 'left', 'start': 'left', 'right': 'right', 'end': 'right',
 # Where a PAGE field stood, until the margin reader turns it into the
 # engine's page-number part. NUL cannot occur in XML text.
 PAGE_MARK = '\x00PAGE\x00'
+DATE_MARK = '\x00DATE\x00'   # in a header or footer alone: in the body the date shown is kept
 
 
 def _local(tag):
@@ -163,6 +164,7 @@ class _Docx(object):
         self.numbering = self._numbering()
         self.counters = {}
         self.comments = self._comments()
+        self.in_margin = False   # reading a header or footer
         self.cur_note = None    # the comment whose range the text is in, (id, text)
 
     def _comments(self):
@@ -559,7 +561,10 @@ class _Docx(object):
                             field.pop()
                         continue
                     if field and field[-1] == 'instr':
-                        if xl == 'instrText' and field_is_page(x.text):
+                        if xl == 'instrText' and self.in_margin and field_is(x.text, 'DATE'):
+                            field[-1] = 'page'
+                            self._add_text(para, DATE_MARK, props)
+                        elif xl == 'instrText' and field_is(x.text, 'PAGE'):
                             # Its shown result is skipped; the number
                             # itself is what a header or footer keeps.
                             field[-1] = 'page'
@@ -603,10 +608,15 @@ class _Docx(object):
                     self.cur_note = None
             elif ln in ('hyperlink', 'ins', 'smartTag', 'customXml', 'fldSimple', 'dir', 'bdo',
                         'moveTo'):
-                if ln == 'fldSimple' and field_is_page(_attr(c, 'instr')):
+                mark = None
+                if ln == 'fldSimple' and field_is(_attr(c, 'instr'), 'PAGE'):
+                    mark = PAGE_MARK
+                elif ln == 'fldSimple' and self.in_margin and field_is(_attr(c, 'instr'), 'DATE'):
+                    mark = DATE_MARK
+                if mark is not None:
                     # Set as its shown result is.
                     shown = _child(c, 'r')
-                    self._add_text(para, PAGE_MARK, self._run_props(
+                    self._add_text(para, mark, self._run_props(
                         para['_base_run'], _child(shown, 'rPr') if shown is not None else None))
                     continue
                 para = self._walk_runs(c, para, out, field)
@@ -710,8 +720,8 @@ class _Docx(object):
     def _margin(self, sect, kind):
         """The default header/footer of a section as the engine's parts
         (odt_masters' shape): [] for one that is empty, None when the
-        section names none (and so has the one before it); and the
-        format of its first letter."""
+        section names none (and so has the one before it); and each
+        part's format, its first letter's."""
         for ref in sect:
             if _local(ref.tag) != kind + 'Reference':
                 continue
@@ -722,13 +732,13 @@ class _Docx(object):
             if root is None:
                 return [], None
             paras = []
+            self.in_margin = True
             self.paragraphs_of(root, paras)
+            self.in_margin = False
             for p in paras:
-                t = ''.join(r['text'] for r in p['runs'])
-                if t.strip():
-                    look = next(dict(r, text='') for r in p['runs'] if r['text'].strip())
-                    look.pop('_key', None)
-                    return _margin_parts_from(t, p.get('align', 'left')) or [], look
+                if ''.join(r['text'] for r in p['runs']).strip():
+                    parts, looks = _margin_parts_from(p['runs'], p.get('align', 'left'))
+                    return parts or [], looks
             return [], None
         return None, None
 
@@ -766,39 +776,45 @@ class _Section(tuple):
         return s
 
 
-def field_is_page(instr):
-    return bool(instr) and instr.strip().split(' ')[0].upper() == 'PAGE'
+def field_is(instr, word):
+    return bool(instr) and instr.split()[:1] != [] and instr.split()[0].upper() == word
 
 
-def _margin_parts_from(text, align='left'):
+def _margin_parts_from(runs, align='left'):
     """A header/footer line as left/centre/right parts the way the engine
-    keeps them: tabs part it (Word's default header has a centre tab and
-    a right tab), an empty middle dropped, a lone centre kept alone. A
-    line with no tab goes where its paragraph is aligned -- to the engine
-    one part is centred and two are left and right."""
-    raw = text.split('\t')
-    parts = []
-    for piece in raw:
-        toks = []
-        bits = piece.split(PAGE_MARK)
-        for i, b in enumerate(bits):
+    keeps them, and each part's look: tabs part it (Word's default header
+    has a centre tab and a right tab), an empty middle dropped, a lone
+    centre kept alone. A line with no tab goes where its paragraph is
+    aligned -- to the engine one part is centred and two are left and
+    right."""
+    parts, looks = [[]], [None]
+    for r in runs:
+        for i, piece in enumerate(r['text'].split('\t')):
             if i:
-                toks.append(('page',))
-            if b:
-                toks.append(('text', b))
-        parts.append(toks)
+                parts.append([])
+                looks.append(None)
+            if looks[-1] is None and piece.strip():
+                looks[-1] = dict((k, v) for k, v in r.items() if k != '_key')
+                looks[-1]['text'] = ''
+            for t in re.split('(%s|%s)' % (PAGE_MARK, DATE_MARK), piece):
+                if t == PAGE_MARK:
+                    parts[-1].append(('page',))
+                elif t == DATE_MARK:
+                    parts[-1].append(('date',))
+                elif t:
+                    parts[-1].append(('text', t))
     if len(parts) == 1:
         if align == 'right':
-            parts = [[], parts[0]]
+            parts, looks = [[], parts[0]], [None, looks[0]]
         elif align != 'center':
-            parts = [parts[0], []]
+            parts, looks = [parts[0], []], [looks[0], None]
     if len(parts) > 3:
-        parts = parts[:2] + [[t for p in parts[2:] for t in p]]
+        parts, looks = parts[:2] + [[t for p in parts[2:] for t in p]], looks[:3]
     if len(parts) == 3 and not parts[1]:
-        parts = [parts[0], parts[2]]
+        parts, looks = [parts[0], parts[2]], [looks[0], looks[2]]
     elif len(parts) == 3 and not parts[0] and not parts[2]:
-        parts = [parts[1]]
-    return parts if any(parts) else None
+        parts, looks = [parts[1]], [looks[1]]
+    return (parts, looks) if any(parts) else (None, None)
 
 
 def docx_bytes_to_paragraphs(data, new_para, new_run, family_guess, zip_read):

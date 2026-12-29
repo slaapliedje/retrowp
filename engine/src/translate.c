@@ -6,6 +6,7 @@
 #include "strpool.h"
 #include "toc.h"
 #include "platform.h"
+#include "marginline.h"
 
 /* M32: see translate.h. Everything a paragraph needs is on the heap: the
    Amiga gives a program 4 KB of stack. */
@@ -505,18 +506,42 @@ static wp_bool span_has_words(const u8 *t, u32 len)
     return WP_FALSE;
 }
 
-/* A header's part (no '|') with its '#'s as <xN/>, translated, the '#'s
-   put back (any lost go at the end). Appended to `o` at *w. */
+/* The same of a header's or footer's text, where a date's '#D' is none. */
+static wp_bool margin_has_words(const u8 *t, u32 len)
+{
+    u32 i;
+    for (i = 0; i < len; i++) {
+        if (wp_margin_date_at(t, len, i)) i++;
+        else if (is_word_byte(t[i])) return WP_TRUE;
+    }
+    return WP_FALSE;
+}
+
+#define TR_MARKS 32u   /* the marks of a part kept apart; past them '#' alone */
+
+/* A mark back in its place: the page number, or the date, kept apart
+   from a letter after it, which would make it a word (marginline.h). */
+static void tr_put_mark(u8 *o, u32 *w, wp_bool date, u8 next)
+{
+    o[(*w)++] = '#';
+    if (!date) return;
+    o[(*w)++] = 'D';
+    if (is_word_byte(next)) o[(*w)++] = ' ';
+}
+
+/* A header's part (no '|') with its '#'s and '#D's as <xN/>, translated,
+   the marks put back (any lost go at the end). Appended to `o` at *w. */
 static wp_status tr_header_part(const u8 *t, u32 len, const char *lang, wp_translate_fn fn, void *user,
                                 u8 *o, u32 *w, u32 o_cap, wp_bool *plain)
 {
     u8 *enc, *reply = NULL;
-    u32 el = 0, i, hashes = 0, used = 0, rl = 0;
+    u32 el = 0, i, hashes = 0, rl = 0;
+    u32 dates = 0, seen = 0;   /* bit n-1: mark n is a date; is back in */
     const u8 *r;
     u32 rn;
     wp_status st;
 
-    if (!span_has_words(t, len)) {
+    if (!margin_has_words(t, len)) {
         if (*w + len > o_cap) return WP_NOMEM;
         memcpy(o + *w, t, len);
         *w += len;
@@ -525,7 +550,10 @@ static wp_status tr_header_part(const u8 *t, u32 len, const char *lang, wp_trans
     enc = (u8 *)mem_alloc(len * 7u + 1u);
     if (enc == NULL) return WP_NOMEM;
     for (i = 0; i < len; i++) {
-        if (t[i] == '#') el += put_tag(enc + el, 'x', ++hashes);
+        if (t[i] == '#' && hashes < TR_MARKS) {
+            el += put_tag(enc + el, 'x', ++hashes);
+            if (wp_margin_date_at(t, len, i)) { dates |= (u32)1 << (hashes - 1u); i++; }
+        }
         else enc[el++] = t[i];
     }
     st = fn(user, lang, enc, el, &reply, &rl);
@@ -539,10 +567,10 @@ static wp_status tr_header_part(const u8 *t, u32 len, const char *lang, wp_trans
         u8 kind;
         u32 num, tl = tag_at(r, rn, i, &kind, &num);
         if (tl > 0) {
-            if (kind == 'x' && num >= 1 && num <= hashes && used < hashes) {
-                if (*w + 1 > o_cap) break;
-                o[(*w)++] = '#';
-                used++;
+            if (kind == 'x' && num >= 1 && num <= hashes && !(seen & ((u32)1 << (num - 1u)))) {
+                if (*w + 3 > o_cap) break;
+                tr_put_mark(o, w, (wp_bool)((dates >> (num - 1u)) & 1u), i + tl < rn ? r[i + tl] : (u8)' ');
+                seen |= (u32)1 << (num - 1u);
             } else {
                 *plain = WP_TRUE;
             }
@@ -553,10 +581,10 @@ static wp_status tr_header_part(const u8 *t, u32 len, const char *lang, wp_trans
         if (*w + 1 > o_cap) break;
         o[(*w)++] = r[i++];
     }
-    while (used < hashes && *w + 2 <= o_cap) {
+    for (i = 0; i < hashes && *w + 4 <= o_cap; i++) {
+        if (seen & ((u32)1 << i)) continue;
         o[(*w)++] = ' ';
-        o[(*w)++] = '#';
-        used++;
+        tr_put_mark(o, w, (wp_bool)((dates >> i) & 1u), ' ');
         *plain = WP_TRUE;
     }
     mem_free(reply);
@@ -621,7 +649,7 @@ static wp_bool para_has_words(wp_document *doc, wp_paragraph *para)
 static wp_bool header_has_words(wp_document *doc, wp_span h)
 {
     const u8 *t = wp_strpool_get(&doc->strings, h);
-    return (wp_bool)(t != NULL && h.length > 0 && span_has_words(t, h.length));
+    return (wp_bool)(t != NULL && h.length > 0 && margin_has_words(t, h.length));
 }
 
 /* ---- the job: chunk by chunk (T32.3) -------------------------------------- */

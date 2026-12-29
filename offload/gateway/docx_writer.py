@@ -165,24 +165,33 @@ def _ppr_xml(p, sect_xml=''):
     return '<w:pPr>%s%s</w:pPr>' % (''.join(out), sect_xml)
 
 
-def _margin_xml(text, column_twips, margin_parts, look):
+def _field_xml(look, instr, shown):
+    """A field in five runs, every one in the look's format: LibreOffice
+    does not take a w:fldSimple's from the run inside it."""
+    run = _run_xml(look, 'x')
+    head = run[:run.index('<w:t')]
+    return ''.join(head + body + '</w:r>' for body in (
+        '<w:fldChar w:fldCharType="begin"/>',
+        '<w:instrText xml:space="preserve">%s</w:instrText>' % _esc(instr),
+        '<w:fldChar w:fldCharType="separate"/>',
+        '<w:t>%s</w:t>' % _esc(shown),
+        '<w:fldChar w:fldCharType="end"/>'))
+
+
+def _margin_xml(slots, column_twips, margin_tokens, today):
     """A header or footer part: one paragraph, its parts on a centre tab
-    mid-column and a right tab at the column's edge, '#' a PAGE field, all in the run
-    look's format."""
-    def part(t):
-        pieces = _clean(t).split('#')
-        out = []
-        for k, piece in enumerate(pieces):
-            if k:
-                out.append('<w:fldSimple w:instr=" PAGE ">%s</w:fldSimple>' % _run_xml(look, '1'))
-            if piece:
-                out.append(_run_xml(look, piece))
-        return ''.join(out)
-    tab = '<w:r><w:tab/></w:r>'
-    parts = margin_parts(text) if text else ['', '', '']
+    mid-column and a right tab at the column's edge, each in its own look's
+    format, '#' a PAGE field and '#D' a DATE field."""
+    def tok(t, look):
+        if t[0] == 'page':
+            return _field_xml(look, ' PAGE ', '1')
+        if t[0] == 'date':
+            return _field_xml(look, ' DATE \\@ "%s" ' % today[1], today[0])
+        return _run_xml(look, t[1])
     return ('<w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="%d"/><w:tab w:val="right" w:pos="%d"/></w:tabs>'
             '<w:spacing w:before="0" w:after="0"/></w:pPr>%s</w:p>' %
-            (column_twips // 2, column_twips, tab.join(part(t) for t in parts)))
+            (column_twips // 2, column_twips, '<w:r><w:tab/></w:r>'.join(
+                ''.join(tok(t, look) for t in margin_tokens(_clean(text))) for text, look in slots)))
 
 
 def _part(root_tag, inner):
@@ -190,12 +199,12 @@ def _part(root_tag, inner):
             '<w:%s xmlns:w="%s" xmlns:r="%s">%s</w:%s>' % (root_tag, _W, _R, inner, root_tag)).encode('utf-8')
 
 
-def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts, margin_look, margin_place):
+def paragraphs_to_docx_bytes(paragraphs, sections, margin_slots, margin_tokens, margin_today, margin_place):
     """sections: (page, header, footer) per section as odt_gateway's
     rtf_sections gives them (page in points, None for US Letter); each
-    paragraph's 'section' indexes it. margin_parts: odt_gateway's, the
-    left/centre/right split every format shares; margin_look and
-    margin_place too, a header's or footer's format and its place."""
+    paragraph's 'section' indexes it. The rest are odt_gateway's, what
+    every format shares: a header's or footer's left, centre and right
+    with their looks, a part's marks, the date shown, the line's place."""
     sections = sections or [(None, '', '')]
     titles = [bool(getattr(s, 'title_page', False)) for s in sections]
     given = sections
@@ -210,8 +219,9 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts, margin_look, ma
     any_header = any(h for _, h, _ in sections)
     any_footer = any(f for _, _, f in sections)
 
-    def margin_ref(kind, text, column, look):
-        key = (kind, text, column, tuple(sorted(look.items())))
+    def margin_ref(kind, sec, column):
+        slots = margin_slots(sec, 0 if kind == 'header' else 1)
+        key = (kind, column, tuple((t, tuple(sorted(look.items()))) for t, look in slots))
         if key not in margin_ids:
             n = len(margin_ids) + 1
             rid = 'rIdM%d' % n
@@ -219,17 +229,17 @@ def paragraphs_to_docx_bytes(paragraphs, sections, margin_parts, margin_look, ma
             margin_ids[key] = rid
             rels.append((rid, _REL_HEADER if kind == 'header' else _REL_FOOTER, name))
             extra_parts.append((name, kind, _part('hdr' if kind == 'header' else 'ftr',
-                                                  _margin_xml(text, column, margin_parts, look))))
+                                                  _margin_xml(slots, column, margin_tokens, margin_today(sec)))))
         return margin_ids[key]
 
     def sect_pr(si):
-        (w, h, ml, mr, mt, mb), header, footer = sections[si]
+        (w, h, ml, mr, mt, mb) = sections[si][0]
         column = max(1440, _twips(w - ml - mr))
         refs = ''
         if any_header:
-            refs += '<w:headerReference w:type="default" r:id="%s"/>' % margin_ref('header', header, column, margin_look(given[si], 0))
+            refs += '<w:headerReference w:type="default" r:id="%s"/>' % margin_ref('header', given[si], column)
         if any_footer:
-            refs += '<w:footerReference w:type="default" r:id="%s"/>' % margin_ref('footer', footer, column, margin_look(given[si], 1))
+            refs += '<w:footerReference w:type="default" r:id="%s"/>' % margin_ref('footer', given[si], column)
         orient = ' w:orient="landscape"' if w > h else ''
         return ('<w:sectPr>%s<w:pgSz w:w="%d" w:h="%d"%s/>'
                 '<w:pgMar w:top="%d" w:right="%d" w:bottom="%d" w:left="%d" w:header="%d" w:footer="%d" w:gutter="0"/>'

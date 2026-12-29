@@ -109,8 +109,8 @@ void test_prefs_new_document_look(void)
     ASSERT_TRUE(wp_strpool_append(&doc.strings, (const u8 *)"Head", 4, &doc.sections[0].header) == WP_OK);
     ASSERT_TRUE(format_rtf_export(&doc, rtf, sizeof(rtf), &len) == WP_OK);
     ASSERT_TRUE(format_rtf_import(rtf, len, &back) == WP_OK);
-    cs = wp_document_cstyle_get(&back, back.sections[0].header_style);
-    ASSERT_TRUE(back.sections[0].header_style != 0 && cs != NULL && cs->size_twips == 200 && cs->font != 0);
+    cs = wp_document_cstyle_get(&back, back.sections[0].header_style[0]);
+    ASSERT_TRUE(back.sections[0].header_style[0] != 0 && cs != NULL && cs->size_twips == 200 && cs->font != 0);
     wp_document_free(&back);
     wp_document_free(&doc);
 }

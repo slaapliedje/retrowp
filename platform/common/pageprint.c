@@ -9,6 +9,7 @@
 #include "layout.h"
 #include "strpool.h"
 #include "paraborder.h"
+#include "marginline.h"
 
 static void mark_all_dirty(wp_document *doc)
 {
@@ -196,27 +197,6 @@ static void frame_for(page_frame *fr, const wp_page_device *dev, const wp_sectio
 static i32 at_x(const page_frame *fr, i32 twips) { return fr->org_x + zx(twips) - fr->off_x; }
 static i32 at_y(const page_frame *fr, i32 twips) { return fr->org_y + zy(twips) - fr->off_y; }
 
-/* One '|' part of a header or footer, '#' replaced by the page number. */
-static u32 header_part(const u8 *text, u32 len, u32 *pos, wp_bool last, u32 page_no,
-                       u8 *out, u32 cap)
-{
-    u32 n = 0;
-
-    while (*pos < len) {
-        u8 c = text[(*pos)++];
-        if (c == '|' && !last) break;
-        if (c == '#') {
-            char digits[12];
-            u32 d = 0, v = page_no;
-            do { digits[d++] = (char)('0' + v % 10u); v /= 10u; } while (v > 0 && d < 12);
-            while (d > 0 && n < cap) out[n++] = (u8)digits[--d];
-            continue;
-        }
-        if (n < cap) out[n++] = c;
-    }
-    return n;
-}
-
 /* Whether what stands from y0 to y1 (device pixels) is left undrawn: out
    of the rectangle altogether, or partly where the gc would not cut it. */
 static wp_bool outside_clip(const page_frame *fr, i32 y0, i32 y1)
@@ -225,45 +205,58 @@ static wp_bool outside_clip(const page_frame *fr, i32 y0, i32 y1)
     return (wp_bool)(y0 < fr->clip_y0 || y1 > fr->clip_y1);
 }
 
-/* The header or footer, in its own style, where the section puts it: the
-   middle of the margin unless it says how far from the paper's edge. */
+/* A part's font and its metrics at paper size; WP_FALSE, nothing open, on failure. */
+static wp_bool open_margin_part(wp_document *doc, wp_cstyle style, const wp_char_style **cs,
+                                plat_font **font, plat_font_metrics *fm)
+{
+    *cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
+    if (*cs == NULL || open_zoomed(doc, *cs, font) != WP_OK) return WP_FALSE;
+    if (plat_font_metrics_get(*font, fm) != WP_OK) { plat_font_close(*font); return WP_FALSE; }
+    fm->ascent = unzoom(fm->ascent);
+    fm->descent = unzoom(fm->descent);
+    return WP_TRUE;
+}
+
+/* The header or footer, each part in its own style and all on one
+   baseline, where the section puts it: the middle of the margin unless it
+   says how far from the paper's edge. */
 static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_section *sec,
                              wp_bool header, u32 page_no)
 {
     wp_span span = header ? sec->header : sec->footer;
-    wp_cstyle style = header ? sec->header_style : sec->footer_style;
+    const wp_cstyle *style = header ? sec->header_style : sec->footer_style;
     const u8 *text;
     const wp_char_style *cs;
     plat_font *font = NULL;
     plat_font_metrics fm;
-    u32 parts = 1, i, pos = 0;
-    i32 left, right, baseline;
+    u32 parts, i, pos = 0;
+    i32 left, right, baseline, ascent = 0, descent = 0;
 
     if (span.length == 0) return;
     text = wp_strpool_get(&doc->strings, span);
-    cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
-    if (text == NULL || cs == NULL) return;
-    for (i = 0; i < span.length && parts < 3; i++) if (text[i] == '|') parts++;
-    if (open_zoomed(doc, cs, &font) != WP_OK) return;
-    if (plat_font_metrics_get(font, &fm) != WP_OK) { plat_font_close(font); return; }
-    fm.ascent = unzoom(fm.ascent);
-    fm.descent = unzoom(fm.descent);
+    if (text == NULL) return;
+    parts = wp_margin_parts(text, span.length);
+    for (i = 0; i < parts; i++) {   /* the tallest part is the line's height */
+        if (i > 0 && style[i] == style[i - 1]) continue;
+        if (!open_margin_part(doc, style[i], &cs, &font, &fm)) return;
+        plat_font_close(font);
+        if (fm.ascent > ascent) ascent = fm.ascent;
+        if (fm.descent > descent) descent = fm.descent;
+    }
 
     left = sec->margin_left;
     right = sec->page_width - sec->margin_right;
-    baseline = wp_section_margin_line_top(sec, header, fm.ascent + fm.descent) + fm.ascent;
-    if (outside_clip(fr, at_y(fr, baseline - fm.ascent), at_y(fr, baseline + fm.descent))) {
-        plat_font_close(font);   /* off a screen's view */
-        return;
-    }
+    baseline = wp_section_margin_line_top(sec, header, ascent + descent) + ascent;
+    if (outside_clip(fr, at_y(fr, baseline - ascent), at_y(fr, baseline + descent))) return;   /* off a screen's view */
     for (i = 0; i < parts; i++) {
         u8 buf[256];
-        u32 n = header_part(text, span.length, &pos, (wp_bool)(i == 2), page_no, buf, sizeof(buf));
+        u32 n = wp_margin_part(text, span.length, &pos, (wp_bool)(i == 2), page_no, buf, sizeof(buf));
         i32 w = 0, x;
         /* One part is centred; two are left and right; three left, centre, right. */
         u32 where = (parts == 1) ? 1u : (parts == 2 && i == 1) ? 2u : i;
 
         if (n == 0) continue;
+        if (!open_margin_part(doc, style[i], &cs, &font, &fm)) return;
         (void)plat_measure_text(font, buf, n, &w);
         w = unzoom(w);
         x = (where == 0) ? left : (where == 2) ? right - w : left + (right - left - w) / 2;
@@ -271,8 +264,8 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
                           at_x(fr, x + w) - at_x(fr, x),
                           at_y(fr, baseline + fm.descent) - at_y(fr, baseline - fm.ascent),
                           buf, n, cs->color_r, cs->color_g, cs->color_b);
+        plat_font_close(font);
     }
-    plat_font_close(font);
 }
 
 /* The page a section's first line is on, or (u32)-1 for a section with

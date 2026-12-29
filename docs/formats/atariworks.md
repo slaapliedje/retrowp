@@ -66,11 +66,11 @@ are into the file.
 
 **Header and footer** text marks its fields with `#`: `#C` and `#R`
 start its centre and right parts (before them, the left), `#P` or `#p`
-is the page number, `#D` the date, `#L` something Atari Works' own RTF
+is the page number, `#D` the date (RetroWP's own mark too), `#L` something Atari Works' own RTF
 export writes as nothing. Present exactly where the `.RTF` has a
 `\header` or `\footer`, in all 263. RetroWP's own form is the same idea
--- parts between `|`, `#` the page number -- so they map straight
-across; the date has no counterpart yet and is left out.
+-- parts between `|`, `#` the page number, `#D` the date -- so they map
+straight across, each part in the line's one look.
 
 **Paragraph records**, one a paragraph, in order. Each starts with a
 word -- the paragraph's first line, as an index into the line table --

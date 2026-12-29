@@ -14,18 +14,18 @@
  *                 unit is always that.
  *     dates=      dmy ("24 December 2026", the default), mdy ("December
  *                 24, 2026"), dmyn ("24/12/2026"), mdyn ("12/24/2026")
- *                 or iso ("2026-12-24"): Edit > Insert Date
+ *                 or iso ("2026-12-24"): Edit > Insert Date, and a
+ *                 header's '#D'
  *     lineends=   lf (the default), crlf or cr: a text file's
  *
  * platform/common rules apply. */
 
 #include "types.h"
 #include "docmodel.h"
+#include "marginline.h"   /* wp_date_style */
 #include "settings.h"
 
 struct wp_app_ctx;
-
-typedef enum { WP_DATES_DMY = 0, WP_DATES_MDY, WP_DATES_DMYN, WP_DATES_MDYN, WP_DATES_ISO, WP_DATES_COUNT } wp_date_style;
 
 /* The configuration file's words for `dates` and `lineends`. */
 extern const char *const wp_prefs_date_words[WP_DATES_COUNT];

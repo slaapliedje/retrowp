@@ -8,6 +8,7 @@
 #include "format_rtf_internal.h"
 #include "codepage.h"
 #include "format_wmf.h"
+#include "marginline.h"
 #include "platform.h"   /* mem_alloc/mem_free -- CLAUDE.md's allocator rule */
 
 /* Classic RTF 1.x export -- the inverse of format_rtf_import.c. Full
@@ -188,8 +189,10 @@ static void rtf_build_color_table(const wp_document *doc, rtf_color_table *ct)
     for (si = 0; si < doc->section_count; si++) {
         const wp_section *sec = &doc->sections[si];
         rtf_use_style(wp_document_cstyle_get(doc, doc->default_cstyle), ct);
-        if (sec->header_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->header_style), ct);
-        if (sec->footer_style != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->footer_style), ct);
+        for (pi = 0; pi < 3; pi++) {
+            if (sec->header_style[pi] != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->header_style[pi]), ct);
+            if (sec->footer_style[pi] != 0) rtf_use_style(wp_document_cstyle_get(doc, sec->footer_style[pi]), ct);
+        }
         for (pi = 0; pi < sec->para_count; pi++) {
             const wp_paragraph *para = &sec->paras[pi];
             u16 ri;
@@ -782,16 +785,24 @@ static void rtf_emit_row_shape(rtf_writer *w, const wp_table_row *row)
     rtf_write_str(w, "\r\n");
 }
 
+/* The format a header's or footer's part is in, after \plain: 0 is the
+   document's default, said where that is not what \plain means. */
+static void rtf_emit_margin_style(rtf_writer *w, const wp_document *doc, wp_cstyle style, const rtf_color_table *ct)
+{
+    const wp_char_style *cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
+    if (cs != NULL && (style != 0 || cs->size_twips != 240 || cs->font != 0)) rtf_emit_char_props(w, cs, ct);
+}
+
 /* A running header or footer (docmodel.h): one paragraph, its '|' parts
    on tab stops -- one part centred, two left and right, three left,
    centre and right -- and '#' as \chpgn, the page number. */
 static void rtf_emit_margin_text(rtf_writer *w, const wp_document *doc, const wp_section *sec,
-                                 const char *dest, wp_span text, wp_cstyle style,
+                                 const char *dest, wp_span text, const wp_cstyle style[3],
                                  const rtf_color_table *ct)
 {
     const u8 *b = wp_strpool_get(&doc->strings, text);
     i32 col = sec->page_width - sec->margin_left - sec->margin_right;
-    u32 parts = 1, i, start;
+    u32 parts = 1, i, start, part;
 
     for (i = 0; i < text.length; i++) if (b[i] == '|') parts++;
     rtf_write_str(w, "{\\");
@@ -803,18 +814,37 @@ static void rtf_emit_margin_text(rtf_writer *w, const wp_document *doc, const wp
         if (parts >= 3) { rtf_write_str(w, "\\tqc\\tx"); rtf_write_i32(w, col / 2); }
         rtf_write_str(w, "\\tqr\\tx"); rtf_write_i32(w, col);
     }
-    {
-        /* None of its own is the document's default, said where that is
-           not what \plain means. */
-        const wp_char_style *cs = wp_document_cstyle_get(doc, style != 0 ? style : doc->default_cstyle);
-        if (cs != NULL && (style != 0 || cs->size_twips != 240 || cs->font != 0)) rtf_emit_char_props(w, cs, ct);
-    }
+    rtf_emit_margin_style(w, doc, style[0], ct);
     rtf_write_str(w, " ");
     start = 0;
+    part = 0;
     for (i = 0; i <= text.length; i++) {
         if (i == text.length || b[i] == '|' || b[i] == '#') {
             if (i > start) rtf_write_text(w, b + start, i - start);
-            if (i < text.length) rtf_write_str(w, (b[i] == '|') ? "\\tab " : "\\chpgn ");
+            if (i < text.length && wp_margin_date_at(b, text.length, i)) {
+                /* A field, so that a reader has the date this machine
+                   shows, in the writer's style, as well as the word. */
+                char date[24];
+                (void)wp_margin_today(date, sizeof(date));
+                rtf_write_str(w, "{\\field{\\*\\fldinst DATE \\\\@ \"");
+                rtf_write_str(w, wp_margin_date_picture());
+                rtf_write_str(w, "\"}{\\fldrslt ");
+                rtf_write_str(w, date);
+                rtf_write_str(w, "}}");
+                i++;   /* the D */
+            } else if (i < text.length && b[i] == '|') {
+                rtf_write_str(w, "\\tab");
+                if (part < 2) {
+                    part++;
+                    if (style[part] != style[part - 1]) {
+                        rtf_write_str(w, "\\plain");
+                        rtf_emit_margin_style(w, doc, style[part], ct);
+                    }
+                }
+                rtf_write_str(w, " ");
+            } else if (i < text.length) {
+                rtf_write_str(w, "\\chpgn ");
+            }
             start = i + 1;
         }
     }

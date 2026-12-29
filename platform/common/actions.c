@@ -36,6 +36,7 @@
 #include "editing.h"
 #include "drawfile.h"
 #include "bitmapfile.h"
+#include "marginline.h"
 
 /* ------------------------------------------------------------------ */
 /* Portable handlers                                                    */
@@ -1129,7 +1130,8 @@ static void section_changed(wp_app_ctx *ctx, wp_section *sec, const wp_section *
         setup->margin_top == sec->margin_top && setup->margin_bottom == sec->margin_bottom &&
         setup->header.offset == sec->header.offset && setup->header.length == sec->header.length &&
         setup->footer.offset == sec->footer.offset && setup->footer.length == sec->footer.length &&
-        setup->header_style == sec->header_style && setup->footer_style == sec->footer_style &&
+        memcmp(setup->header_style, sec->header_style, sizeof(sec->header_style)) == 0 &&
+        memcmp(setup->footer_style, sec->footer_style, sizeof(sec->footer_style)) == 0 &&
         setup->header_dist == sec->header_dist && setup->footer_dist == sec->footer_dist &&
         setup->columns == sec->columns && setup->col_gap == sec->col_gap &&
         setup->title_page == sec->title_page) {
@@ -1147,7 +1149,7 @@ static void section_changed(wp_app_ctx *ctx, wp_section *sec, const wp_section *
 static void set_margin_text(wp_app_ctx *ctx, const u8 *text, u32 len, wp_bool header)
 {
     wp_span span, old;
-    u32 si = wp_keymap_cursor(ctx)->section;
+    u32 si = wp_keymap_cursor(ctx)->section, had, k;
     wp_section *sec;
 
     if (si >= ctx->doc->section_count) return;
@@ -1159,6 +1161,7 @@ static void set_margin_text(wp_app_ctx *ctx, const u8 *text, u32 len, wp_bool he
     }
     sec = wp_document_section_get(ctx->doc, si);
     old = header ? sec->header : sec->footer;
+    had = wp_margin_parts(wp_strpool_get(&ctx->doc->strings, old), old.length);
     wp_undo_group_begin(ctx->journal);   /* every section it is set in, one step */
     for (; si < ctx->doc->section_count; si++) {
         wp_section setup;
@@ -1166,6 +1169,11 @@ static void set_margin_text(wp_app_ctx *ctx, const u8 *text, u32 len, wp_bool he
         if (!same_text(ctx->doc, header ? sec->header : sec->footer, old)) break;
         setup = *sec;
         if (header) setup.header = span; else setup.footer = span;
+        /* A part it did not have starts as the one before it looks. */
+        for (k = had; k < WP_MARGIN_PARTS; k++) {
+            wp_cstyle *style = header ? setup.header_style : setup.footer_style;
+            style[k] = style[k - 1];
+        }
         section_changed(ctx, sec, &setup);
     }
     wp_undo_group_end(ctx->journal);
@@ -1182,7 +1190,7 @@ static wp_status open_margin_prompt(wp_app_ctx *ctx, wp_bool header)
     if (!ctx->doc_loaded || wp_keymap_cursor(ctx)->section >= ctx->doc->section_count) return WP_OK;
     sec = &ctx->doc->sections[wp_keymap_cursor(ctx)->section];
     cur = header ? sec->header : sec->footer;
-    wp_prompt_begin(ctx, header ? "Header (left|centre|right, # = page):" : "Footer (left|centre|right, # = page):",
+    wp_prompt_begin(ctx, header ? "Header (| parts, # page, #D date):" : "Footer (| parts, # page, #D date):",
                     (cur.length > 0) ? wp_strpool_get(&ctx->doc->strings, cur) : NULL, cur.length,
                     header ? header_done : footer_done);
     return WP_OK;
@@ -1459,10 +1467,11 @@ static wp_status act_page_footer(wp_app_ctx *ctx) { return open_margin_prompt(ct
 
 /* A header's or footer's look -- its style and its distance from the
    paper's edge -- in the caret's section and the ones after it that carry
-   the same line the same way, as set_margin_text does its text. */
-static void set_margin_look(wp_app_ctx *ctx, wp_bool header, wp_cstyle style, i32 dist)
+   the same line the same way, as set_margin_text does its text. The
+   style is one part's, or with WP_MARGIN_PARTS the whole line's. */
+static void set_margin_look(wp_app_ctx *ctx, wp_bool header, u32 part, wp_cstyle style, i32 dist)
 {
-    u32 si = wp_keymap_cursor(ctx)->section;
+    u32 si = wp_keymap_cursor(ctx)->section, k;
     wp_section was;
 
     if (si >= ctx->doc->section_count) return;
@@ -1472,14 +1481,14 @@ static void set_margin_look(wp_app_ctx *ctx, wp_bool header, wp_cstyle style, i3
         wp_section *sec = wp_document_section_get(ctx->doc, si);
         wp_section setup = *sec;
         if (header) {
-            if (!same_text(ctx->doc, sec->header, was.header) || sec->header_style != was.header_style ||
+            if (!same_text(ctx->doc, sec->header, was.header) || memcmp(sec->header_style, was.header_style, sizeof(was.header_style)) != 0 ||
                 sec->header_dist != was.header_dist) break;
-            setup.header_style = style;
+            for (k = 0; k < WP_MARGIN_PARTS; k++) if (part == k || part == WP_MARGIN_PARTS) setup.header_style[k] = style;
             setup.header_dist = dist;
         } else {
-            if (!same_text(ctx->doc, sec->footer, was.footer) || sec->footer_style != was.footer_style ||
+            if (!same_text(ctx->doc, sec->footer, was.footer) || memcmp(sec->footer_style, was.footer_style, sizeof(was.footer_style)) != 0 ||
                 sec->footer_dist != was.footer_dist) break;
-            setup.footer_style = style;
+            for (k = 0; k < WP_MARGIN_PARTS; k++) if (part == k || part == WP_MARGIN_PARTS) setup.footer_style[k] = style;
             setup.footer_dist = dist;
         }
         section_changed(ctx, sec, &setup);
@@ -1504,7 +1513,7 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
     wp_cstyle style;
     const u8 *p;
     i32 twips, dist;
-    u32 n;
+    u32 n, part;
     wp_bool cancelled = WP_FALSE;
     wp_status st;
 
@@ -1515,7 +1524,19 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
                                    : "There is no footer yet: give its text first");
         return WP_OK;
     }
-    style = header ? sec->header_style : sec->footer_style;
+    {
+        /* A line in parts: the format of all of it, or of one. */
+        static const char *const three[] = { "The whole line", "Left", "Centre", "Right" };
+        static const char *const two[] = { "The whole line", "Left", "Right" };
+        wp_span line = header ? sec->header : sec->footer;
+        u32 parts = wp_margin_parts(wp_strpool_get(&ctx->doc->strings, line), line.length), picked = 0;
+        if (parts > 1) {
+            if (!wp_action_choose(ctx, header ? "Header Style" : "Footer Style", parts == 2 ? two : three,
+                                  parts + 1u, 0, &picked)) return WP_OK;
+        }
+        part = picked == 0 ? WP_MARGIN_PARTS : picked - 1u;
+    }
+    style = (header ? sec->header_style : sec->footer_style)[part == WP_MARGIN_PARTS ? 0 : part];
     dist = header ? sec->header_dist : sec->footer_dist;
     cur = wp_document_cstyle_get(ctx->doc, style != 0 ? style : ctx->doc->default_cstyle);
     if (cur == NULL) return WP_ERR;
@@ -1577,7 +1598,7 @@ static wp_status margin_look_dialog(wp_app_ctx *ctx, wp_bool header)
         wp_action_tell(ctx, "Not enough memory for that");
         return WP_OK;
     }
-    set_margin_look(ctx, header, style, dist);
+    set_margin_look(ctx, header, part, style, dist);
     return WP_OK;
 }
 
@@ -3985,42 +4006,7 @@ static u32 put_num(char *out, u32 n, u32 v, u32 width)
 
 u32 wp_action_date_text(const void *tv, u8 style, char *out, u32 cap)
 {
-    static const char *const months[] = {
-        "January", "February", "March", "April", "May", "June", "July",
-        "August", "September", "October", "November", "December"
-    };
-    const plat_datetime *t = (const plat_datetime *)tv;
-    u32 n = 0, m;
-
-    if (cap < 24 || t->month < 1 || t->month > 12) { if (cap > 0) out[0] = '\0'; return 0; }
-    if (style == WP_DATES_ISO) {
-        n = put_num(out, n, t->year, 4);
-        out[n++] = '-';
-        n = put_num(out, n, t->month, 2);
-        out[n++] = '-';
-        n = put_num(out, n, t->day, 2);
-    } else if (style == WP_DATES_DMYN || style == WP_DATES_MDYN) {
-        n = put_num(out, n, style == WP_DATES_DMYN ? t->day : t->month, 2);
-        out[n++] = '/';
-        n = put_num(out, n, style == WP_DATES_DMYN ? t->month : t->day, 2);
-        out[n++] = '/';
-        n = put_num(out, n, t->year, 4);
-    } else {
-        if (style != WP_DATES_MDY) {
-            n = put_num(out, n, t->day, 1);
-            out[n++] = ' ';
-        }
-        for (m = 0; months[t->month - 1][m] != '\0'; m++) out[n++] = months[t->month - 1][m];
-        out[n++] = ' ';
-        if (style == WP_DATES_MDY) {
-            n = put_num(out, n, t->day, 1);
-            out[n++] = ',';
-            out[n++] = ' ';
-        }
-        n = put_num(out, n, t->year, 4);
-    }
-    out[n] = '\0';
-    return n;
+    return wp_date_text((const plat_datetime *)tv, style, out, cap);
 }
 
 u32 wp_action_time_text(const void *tv, char *out, u32 cap)

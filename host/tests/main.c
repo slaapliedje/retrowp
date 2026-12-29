@@ -44,6 +44,10 @@ void test_marginlook_place(void);
 void test_marginlook_page_view(void);
 void test_marginlook_printer(void);
 void test_marginlook_dialog(void);
+void test_marginline_marks(void);
+void test_marginlook_parts_rtf(void);
+void test_marginlook_parts_drawn(void);
+void test_marginlook_parts_dialog(void);
 void test_prefs_dialog_and_config(void);
 void test_prefs_new_document_look(void);
 void test_prefs_line_ends(void);
@@ -1155,6 +1159,10 @@ static const test_case g_cases[] = {
     { "marginlook_page_view", test_marginlook_page_view },
     { "marginlook_printer", test_marginlook_printer },
     { "marginlook_dialog", test_marginlook_dialog },
+    { "marginline_marks", test_marginline_marks },
+    { "marginlook_parts_rtf", test_marginlook_parts_rtf },
+    { "marginlook_parts_drawn", test_marginlook_parts_drawn },
+    { "marginlook_parts_dialog", test_marginlook_parts_dialog },
     { "prefs_dialog_and_config", test_prefs_dialog_and_config },
     { "prefs_new_document_look", test_prefs_new_document_look },
     { "prefs_line_ends", test_prefs_line_ends },

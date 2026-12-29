@@ -483,14 +483,16 @@ merge fields.
 Header and Footer ask in the status line. Type the line and
 press Enter (Esc leaves it as it was). A | splits it into parts:
 one part is centred, two go left and right, three left, centre
-and right. A # is the page number. For example:
+and right. A # is the page number and #D today's date, in the
+style Preferences has. For example:
 
-  My Report|Page #
+  My Report|#D|Page #
 
 Format > Headers... has both, and Header style and Footer style:
 the size, bold or italic, underline and typeface the line is
 set in, and how far it is from the edge of the paper. With no
-distance given it is in the middle of the margin.
+distance given it is in the middle of the margin. A line in parts
+asks which: the whole line, or just its left, centre or right.
 
 Format > Title Page leaves the first page of the section you are
 in without its header and footer -- a cover page -- and choosing

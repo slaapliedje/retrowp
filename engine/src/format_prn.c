@@ -13,6 +13,7 @@
 #include "wideglyph.h"
 #include "cjkbreak.h"
 #include "ps_wide.h"
+#include "marginline.h"
 
 /* The widest line this lays out: 25.5 inches at 10 cpi, past any paper
    a character printer feeds. A wider page is printed this wide. */
@@ -852,11 +853,10 @@ static u8 style_attr(const wp_char_style *cs)
 
 /* A header or footer for the current page, laid into s->hb across the
    column: '|' parts left, centre, right (one part centred, two left and
-   right, a fourth and later joined to the third), '#' the page number. */
-static void put_margin_line(prn_state *s, wp_span span, wp_cstyle style)
+   right, a fourth and later joined to the third), each in its own
+   style, '#' the page number and '#D' the date. */
+static void put_margin_line(prn_state *s, wp_span span, const wp_cstyle style[3])
 {
-    const wp_char_style *cs = style != 0 ? wp_document_cstyle_get(s->doc, style) : NULL;
-    u8 look = 0;
     const u8 *src = wp_strpool_get(&s->doc->strings, span);
     u8 (*part)[PRN_MAX_COLS + 1] = s->part;
     u32 plen[3], nparts = 1, i, w = 0;
@@ -875,6 +875,15 @@ static void put_margin_line(prn_state *s, wp_span span, wp_cstyle style)
         i += k;
         if (cp == '|' && nparts < 3) { nparts++; continue; }
         w = nparts - 1;
+        if (cp == '#' && wp_margin_date_at(src, span.length, i - k)) {
+            char date[24];
+            u32 dn = wp_margin_today(date, sizeof(date));
+            for (j = 0; j < dn; j++) {
+                if (plen[w] < PRN_MAX_COLS) part[w][plen[w]++] = (u8)date[j];
+            }
+            i++;   /* the D */
+            continue;
+        }
         if (cp == '#') {
             for (j = nlen; j > 0; j--) {
                 if (plen[w] < PRN_MAX_COLS) part[w][plen[w]++] = (u8)num[j - 1];
@@ -889,7 +898,6 @@ static void put_margin_line(prn_state *s, wp_span span, wp_cstyle style)
 
     memset(s->hb, ' ', s->cols);
     memset(s->ja, 0, s->cols);   /* the space between the parts stays plain */
-    if (cs != NULL) look = style_attr(cs);
     {
         /* Which slot each part fills: one part is the centre. */
         u32 slot_of[3];
@@ -901,6 +909,8 @@ static void put_margin_line(prn_state *s, wp_span span, wp_cstyle style)
             u32 at = slot_of[i] == 0 ? 0
                    : slot_of[i] == 1 ? (s->cols - n) / 2u
                    : s->cols - n;
+            const wp_char_style *cs = style[i] != 0 ? wp_document_cstyle_get(s->doc, style[i]) : NULL;
+            u8 look = cs != NULL ? style_attr(cs) : 0;
             memcpy(s->hb + at, part[i], n);
             memset(s->ja + at, look, n);
         }

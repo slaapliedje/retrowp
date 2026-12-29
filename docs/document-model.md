@@ -680,7 +680,7 @@ reopened at the start of the next, and joined again when the replies are
 put together. Pieces are joined with a space, except in Japanese.
 
 Headers and footers are translated a part at a time (split at `|`), with
-each `#` (the page number) sent as `<xN/>`. Margin notes are the
+each `#` (the page number) and `#D` (the date) sent as `<xN/>`. Margin notes are the
 writer's own and are left alone; so are index entries' names, paragraphs
 with no letters (numbers, empty), and pictures.
 

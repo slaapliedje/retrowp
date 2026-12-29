@@ -20,6 +20,7 @@ void wp_prefs_apply(const wp_settings *s)
 {
     g_metric = (wp_bool)(s->metric != 0);
     format_txt_set_line_end(s->line_end);
+    wp_margin_date_style(s->date_style);
 }
 
 void wp_prefs_new_document(const wp_settings *s, wp_document *doc)

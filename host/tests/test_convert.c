@@ -744,7 +744,8 @@ void test_convert_margin_look_both_ways(void)
         "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Helvetica;}{\\f3\\froman Times New Roman;}}"
         "{\\colortbl;\\red200\\green0\\blue0;}{\\*\\generator RetroWP;}"
         "\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1080\\headery360"
-        "{\\header\\pard\\plain\\f3\\b\\i\\ul\\fs18\\cf1 Report\\tab \\chpgn }"
+        "{\\header\\pard\\plain\\f3\\b\\i\\ul\\fs18\\cf1 Report\\tab\\plain\\fs24 \\chpgn, "
+        "{\\field{\\*\\fldinst DATE \\\\@ \"MM/dd/yyyy\"}{\\fldrslt 03/05/2027}}}"
         "{\\footer\\pard\\plain\\fs32 \\chpgn }"
         "\\pard{\\fs24 Body}\\par}";
     static const u8 formats[2] = { FORMAT_ODT, OFFLOAD_FORMAT_DOCX };
@@ -767,15 +768,22 @@ void test_convert_margin_look_both_ways(void)
         ASSERT_EQ_U32((u32)sec->margin_bottom, 1080);
         ASSERT_EQ_U32((u32)sec->header_dist, 360);
         ASSERT_EQ_U32((u32)sec->footer_dist, 0);
-        ASSERT_TRUE(sec->header_style != 0 && sec->footer_style != 0);
-        cs = wp_document_cstyle_get(&doc, sec->header_style);
+        ASSERT_TRUE(sec->header_style[0] != 0 && sec->footer_style[0] != 0);
+        cs = wp_document_cstyle_get(&doc, sec->header_style[0]);
         ASSERT_EQ_U32((u32)cs->size_twips, 180);
         ASSERT_EQ_U32(cs->flags, WP_STYLE_BOLD | WP_STYLE_ITALIC | WP_STYLE_UNDERLINE);
         ASSERT_EQ_U32(cs->color_r, 200);
         fd = wp_document_font_get(&doc, cs->font);
         ASSERT_TRUE(cs->font != 0 && fd != NULL && fd->name.length == 15 &&
                     memcmp(wp_strpool_get(&doc.strings, fd->name), "Times New Roman", 15) == 0);
-        cs = wp_document_cstyle_get(&doc, sec->footer_style);
+        /* The second part has its own, none; and the date is a date. */
+        if (formats[k] == FORMAT_ODT) ASSERT_EQ_U32(sec->header_style[1], 0);   /* DOCX names its default face */
+        cs = wp_document_cstyle_get(&doc, sec->header_style[1] != 0 ? sec->header_style[1] : doc.default_cstyle);
+        ASSERT_EQ_U32((u32)cs->size_twips, 240);
+        ASSERT_EQ_U32(cs->flags, 0);
+        ASSERT_TRUE(sec->header.length == 12 &&
+                    memcmp(wp_strpool_get(&doc.strings, sec->header), "Report|#, #D", 12) == 0);
+        cs = wp_document_cstyle_get(&doc, sec->footer_style[0]);
         ASSERT_EQ_U32((u32)cs->size_twips, 320);
         wp_document_free(&doc);
     }

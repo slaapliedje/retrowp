@@ -55,6 +55,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 import zipfile
 import zlib
 from xml.sax.saxutils import escape as xml_escape
@@ -406,16 +407,69 @@ _ODF_NS_DECLS = (
 )
 
 
-def _margin_parts(text):
-    """A header or footer as the engine keeps it ('|' parts, '#' the page
-    number) as its left, centre and right parts -- one part is centred,
-    two go left and right, three are all three: the PDF's own rule."""
-    parts = text.split('|')
-    if len(parts) == 1:
-        return ['', parts[0], '']
-    if len(parts) == 2:
-        return [parts[0], '', parts[1]]
-    return [parts[0], parts[1], '|'.join(parts[2:])]
+_MARGIN_MARK_RE = re.compile('#D(?![0-9A-Za-z\x80-\U0010ffff])|#')
+
+
+def margin_tokens(part):
+    """One part of a header or footer as the engine keeps it, as a list of
+    ('text', s), ('page',) for its '#' and ('date',) for its '#D' -- which
+    is the date only where no letter or digit follows (marginline.h)."""
+    out, at = [], 0
+    for m in _MARGIN_MARK_RE.finditer(part):
+        if m.start() > at:
+            out.append(('text', part[at:m.start()]))
+        out.append(('page',) if m.group(0) == '#' else ('date',))
+        at = m.end()
+    if at < len(part):
+        out.append(('text', part[at:]))
+    return out
+
+
+def margin_slots(sec, which):
+    """Section sec's header (which 0) or footer (1) as its left, centre and
+    right (text, look): one part is centred, two go left and right, three
+    are all three, any more joined to the third -- the engine's own rule."""
+    parts = (sec[1 + which] or '').split('|')
+    parts = parts[:2] + (['|'.join(parts[2:])] if len(parts) > 2 else [])
+    given = [(t, margin_look(sec, which, k)) for k, t in enumerate(parts)]
+    none = ('', margin_look(sec, which))
+    if len(given) == 1:
+        return [none, given[0], none]
+    if len(given) == 2:
+        return [given[0], none, given[1]]
+    return given
+
+
+# A date as Word and ODF write its form, by the five the engine has
+# (Preferences' Dates); the first where it is none of them.
+_DATE_FORMS = (
+    ('d MMMM yyyy', r'[0-9]{1,2} [A-Z][a-z]+ [0-9]{4}'),
+    ('MMMM d, yyyy', r'[A-Z][a-z]+ [0-9]{1,2}, [0-9]{4}'),
+    ('dd/MM/yyyy', r'[0-9]{2}/[0-9]{2}/[0-9]{4}'),
+    ('MM/dd/yyyy', None),
+    ('yyyy-MM-dd', r'[0-9]{4}-[0-9]{2}-[0-9]{2}'),
+)
+_ODF_DATE = {
+    'd': '<number:day/>', 'dd': '<number:day number:style="long"/>',
+    'MM': '<number:month number:style="long"/>',
+    'MMMM': '<number:month number:style="long" number:textual="true"/>',
+    'yyyy': '<number:year number:style="long"/>',
+}
+
+
+def margin_today(sec):
+    """The date a '#D' shows, and its form as Word writes one: what the
+    document's own machine had, or this one's."""
+    today = getattr(sec, 'today', None)
+    if today:
+        return today
+    t = time.localtime()
+    return ('%d %s' % (t.tm_mday, time.strftime('%B %Y', t)), _DATE_FORMS[0][0])
+
+
+def _odf_date_style(form):
+    return ('<number:date-style style:name="RWPDate">%s</number:date-style>' % ''.join(
+        _ODF_DATE.get(t) or '<number:text>%s</number:text>' % t for t in re.findall('d+|M+|y+|[^dMy]+', form)))
 
 
 def _odt_text_attrs(r, faces):
@@ -448,28 +502,41 @@ def _odt_text_attrs(r, faces):
     return tp_attrs
 
 
-def _odt_margin_xml(text, style):
+def _odt_margin_xml(sec, which, style, span_style):
     """One header or footer paragraph: left<tab>centre<tab>right, '#' a
-    live page-number field."""
-    def part(t):
-        return '<text:page-number text:select-page="current">1</text:page-number>'.join(
-            xml_escape(seg) for seg in t.split('#'))
+    live page number and '#D' a live date; span_style names the style of a
+    part whose look is not the paragraph's, None where it is."""
+    def tok(t):
+        if t[0] == 'page':
+            return '<text:page-number text:select-page="current">1</text:page-number>'
+        if t[0] == 'date':
+            return ('<text:date style:data-style-name="RWPDate" text:fixed="false">%s</text:date>' %
+                    xml_escape(margin_today(sec)[0]))
+        return xml_escape(t[1])
+
+    def part(text, look):
+        xml = ''.join(tok(t) for t in margin_tokens(text))
+        name = span_style(look) if xml else None
+        return '<text:span text:style-name="%s">%s</text:span>' % (name, xml) if name else xml
     return '<text:p text:style-name="%s">%s</text:p>' % (style, '<text:tab/>'.join(
-        part(t) for t in _margin_parts(text)))
+        part(t, look) for t, look in margin_slots(sec, which)))
 
 
 class Section(tuple):
     """A section's (page, header, footer), unpacked as three as ever, and
     title_page: its first page without header and footer (RTF's
     \\titlepg, the engine's wp_section.title_page; M30 T30.4); looks: how
-    the header and the footer are set, each a run without text or None for
-    the default; dists: how far each is from the paper's edge in points,
+    the header and the footer are set, each None for the default or a list
+    of its parts' own, a run without text or None each; today: the (date,
+    form) a '#D' shows, None for this machine's; dists: how far each is from the paper's edge in points,
     None for the middle of its margin (M40 T40.4)."""
-    def __new__(cls, page, header, footer, title_page=False, looks=(None, None), dists=(None, None)):
+    def __new__(cls, page, header, footer, title_page=False, looks=(None, None), dists=(None, None),
+                today=None):
         s = tuple.__new__(cls, (page, header, footer))
         s.title_page = bool(title_page)
         s.looks = tuple(looks)
         s.dists = tuple(dists)
+        s.today = today
         return s
 
 
@@ -477,9 +544,18 @@ def title_page_of(sec):
     return bool(getattr(sec, 'title_page', False))
 
 
-def margin_look(sec, which):
-    """The run section sec's header (which 0) or footer (1) is set in."""
-    return getattr(sec, 'looks', (None, None))[which] or _new_run()
+def margin_look(sec, which, part=0):
+    """The run a part of section sec's header (which 0) or footer (1) is
+    set in."""
+    looks = getattr(sec, 'looks', (None, None))[which] or []
+    return (looks[part] if part < len(looks) else None) or _new_run()
+
+
+def margin_size(sec, which):
+    """The size of its tallest part, in points: the line's."""
+    line = sec[1 + which] or ''   # text, or the readers' list of parts
+    n = min(3, line.count('|') + 1 if isinstance(line, str) else len(line)) or 1
+    return max(_pdf_effective_size_pt(margin_look(sec, which, k)) for k in range(n))
 
 
 def margin_place(sec, which, page):
@@ -488,7 +564,7 @@ def margin_place(sec, which, page):
     or what centres the line in its margin -- the engine's
     wp_section_margin_line_top."""
     margin = page[4 + which]
-    h = MARGIN_LINE * _pdf_effective_size_pt(margin_look(sec, which))
+    h = MARGIN_LINE * margin_size(sec, which)
     dist = getattr(sec, 'dists', (None, None))[which]
     return max(0.0, (margin - h) / 2.0 if dist is None else min(dist, margin - h))
 
@@ -521,6 +597,8 @@ def _odt_styles_xml(sections):
     height the rest of the way to the text. A title page has no header and
     so a layout of its own, the text's margins as they are."""
     layouts, masters, styles, faces = [], [], [], {}
+    spans = {}   # a part's look -> its text style, in the automatic styles
+    dated = next((sec for sec in sections if '#D' in (sec[1] or '') + (sec[2] or '')), None)
 
     def layout(name, page, top, bottom, extra=''):
         w, h, ml, mr = page[:4]
@@ -537,7 +615,29 @@ def _odt_styles_xml(sections):
         for which, kind in ((0, 'header'), (1, 'footer')):
             if not sec[1 + which]:
                 continue
-            look = margin_look(sec, which)
+            slots = margin_slots(sec, which)
+            look = next((k for t, k in slots if t), margin_look(sec, which))
+            if look.get('font') and any(t and not k.get('font') for t, k in slots):
+                # A part in the default face cannot say so over the
+                # paragraph's: then the paragraph names none.
+                look = dict(look, font=None, family=None)
+            if any(t for t, _ in slots[1:]):
+                look = dict(look, ul=False, strike=False)   # or the tabs between are underlined too
+
+            def span_style(other, look=look):
+                attrs = ' '.join(_odt_text_attrs(other, faces))
+                if attrs == ' '.join(_odt_text_attrs(look, faces)):
+                    return None
+                # What the paragraph's look has and this one's has not is
+                # said too, or it would go on into it.
+                for key, off in (('b', 'fo:font-weight="normal"'), ('i', 'fo:font-style="normal"'),
+                                 ('ul', 'style:text-underline-style="none"'),
+                                 ('strike', 'style:text-line-through-style="none"'),
+                                 ('outl', 'style:text-outline="false"'),
+                                 ('color', 'fo:color="#000000"')):
+                    if look.get(key) and not other.get(key):
+                        attrs += ' ' + off
+                return spans.setdefault(attrs, 'RWPMargin%d' % (len(spans) + 1))
             name = 'RWP%s%d' % (kind.capitalize(), si + 1)
             styles.append('<style:style style:name="%s" style:family="paragraph">'
                           '<style:paragraph-properties><style:tab-stops>'
@@ -546,13 +646,13 @@ def _odt_styles_xml(sections):
                           '</style:tab-stops></style:paragraph-properties>'
                           '<style:text-properties %s/></style:style>' %
                           (name, col / 2.0, col, ' '.join(_odt_text_attrs(look, faces))))
-            inner += '<style:%s>%s</style:%s>' % (kind, _odt_margin_xml(sec[1 + which], name), kind)
+            inner += '<style:%s>%s</style:%s>' % (kind, _odt_margin_xml(sec, which, name, span_style), kind)
             edge[which] = margin_place(sec, which, page)
             height = page[4 + which] - edge[which]
             extra += ('<style:%s-style><style:header-footer-properties fo:min-height="%.2fpt" fo:margin-%s="%.2fpt" '
                       'style:dynamic-spacing="true"/></style:%s-style>' %
                       (kind, height, ('bottom', 'top')[which],
-                       max(0.0, height - MARGIN_LINE * _pdf_effective_size_pt(look)), kind))
+                       max(0.0, height - MARGIN_LINE * margin_size(sec, which)), kind))
         layout('RWPPage%d' % (si + 1), page, edge[0], edge[1], extra)
         masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPPage%d">%s'
                        '</style:master-page>' % (_odt_master_name(si), si + 1, inner))
@@ -561,12 +661,18 @@ def _odt_styles_xml(sections):
             masters.append('<style:master-page style:name="%s" style:page-layout-name="RWPTitlePage%d" '
                            'style:next-style-name="%s"/>' % (_odt_title_master_name(si), si + 1,
                                                               _odt_master_name(si)))
+    auto = ''.join('<style:style style:name="%s" style:family="text"><style:text-properties %s/></style:style>' % (n, a)
+                   for a, n in spans.items())
+    if dated is not None:
+        auto += _odf_date_style(margin_today(dated)[1])
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<office:document-styles ' + _ODF_NS_DECLS + 'office:version="1.2">%s'
+            '<office:document-styles ' + _ODF_NS_DECLS +
+            'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.2">%s'
             '<office:styles>%s</office:styles>'
             '<office:automatic-styles>%s</office:automatic-styles>'
             '<office:master-styles>%s</office:master-styles>'
-            '</office:document-styles>' % (_odt_face_decls(faces), ''.join(styles), ''.join(layouts), ''.join(masters)))
+            '</office:document-styles>' % (_odt_face_decls(faces), ''.join(styles),
+                                            auto + ''.join(layouts), ''.join(masters)))
 
 
 def _odt_face_decls(faces):
@@ -593,13 +699,26 @@ def _odt_margin_height(layout, kind):
     return _pt_from_odf_len(pp.get(_q('fo', 'min-height')) or pp.get(_q('svg', 'height')) or '', 0)
 
 
+def margin_parts_kept(parts, looks):
+    """A header's or footer's parts and their looks as the engine counts
+    them: an empty middle dropped, a lone centre kept alone, a fourth and
+    later joined to the third; (None, None) for one with nothing in it."""
+    if len(parts) > 3:
+        parts, looks = parts[:2] + [[t for p in parts[2:] for t in p]], looks[:3]
+    if len(parts) == 3 and not parts[1]:
+        parts, looks = [parts[0], parts[2]], [looks[0], looks[2]]
+    elif len(parts) == 3 and not parts[0] and not parts[2]:
+        parts, looks = [parts[1]], [looks[1]]
+    return (parts, looks) if any(parts) else (None, None)
+
+
 def odt_masters(odt_bytes):
     """From styles.xml: the default master page's name, and every master
     page as name -> (page, header, footer): the page as (width, height,
     left, right, top, bottom) in points or None, the header and footer as
     lists of parts (left/centre/right, an empty middle part dropped and a
     lone centre kept alone, the way the engine writes them), each part a
-    list of ('text', s) and ('page',) -- or None."""
+    list of ('text', s), ('page',) and ('date',) -- or None."""
     with zipfile.ZipFile(io.BytesIO(odt_bytes)) as zf:
         if 'styles.xml' not in zf.namelist():
             return None, {}
@@ -622,10 +741,11 @@ def odt_masters(odt_bytes):
                 _odt_margin_height(pl, kind) for kind in ('header', 'footer'))
 
     def margin(master, tag):
+        """Its parts and each one's look."""
         el = master.find(_q('style', tag))
         p_el = el.find(_q('text', 'p')) if el is not None else None
         if p_el is None:
-            return None
+            return None, None
         parts = [[]]
 
         def add(t):
@@ -639,17 +759,15 @@ def odt_masters(odt_bytes):
                     parts.append([])
                 elif c.tag == _q('text', 'page-number'):
                     parts[-1].append(('page',))
+                elif c.tag == _q('text', 'date') and c.get(_q('text', 'fixed')) != 'true':
+                    parts[-1].append(('date',))
                 elif c.tag == _q('text', 's'):
                     add(' ' * int(c.get(_q('text', 'c'), '1')))
                 else:
                     walk(c)
                 add(c.tail)
         walk(p_el)
-        if len(parts) == 3 and not parts[1]:
-            parts = [parts[0], parts[2]]
-        elif len(parts) == 3 and not parts[0] and not parts[2]:
-            parts = [parts[1]]
-        return parts if any(parts) else None
+        return margin_parts_kept(parts, looks_of(p_el, len(parts)))
 
     faces = _odt_faces(root)
     named = {(st.get(_q('style', 'family')), st.get(_q('style', 'name'))): st
@@ -664,45 +782,45 @@ def odt_masters(odt_bytes):
         if tp is not None:
             _odt_text_props(tp, faces, d)
 
-    def look(master, tag):
-        # The first letter's: its paragraph's style, then its spans'.
-        el = master.find(_q('style', tag))
-        p_el = el.find(_q('text', 'p')) if el is not None else None
-        if p_el is None:
-            return None
-        d = _new_run()
-        styled(d, 'paragraph', p_el.get(_q('text', 'style-name')))
+    def looks_of(p_el, count):
+        # Each part's first letter's: its paragraph's style, then its spans'.
+        looks, at = [None] * count, [0]
+        base = _new_run()
+        styled(base, 'paragraph', p_el.get(_q('text', 'style-name')))
 
-        def first(e, d):
-            if (e.text or '').strip() or e.tag == _q('text', 'page-number'):
-                return d
+        def seen(shown, d):
+            if shown and looks[at[0]] is None:
+                looks[at[0]] = d
+
+        def walk(e, d):
+            seen((e.text or '').strip() or e.tag in (_q('text', 'page-number'), _q('text', 'date')), d)
             for c in e:
                 inner = d
-                if c.tag == _q('text', 'span'):
+                if c.tag == _q('text', 'tab'):
+                    at[0] += 1
+                elif c.tag == _q('text', 'span'):
                     inner = dict(d)
                     styled(inner, 'text', c.get(_q('text', 'style-name')))
-                got = first(c, inner)
-                if got is not None:
-                    return got
-                if (c.tail or '').strip():
-                    return d
-            return None
-        return first(p_el, d)
+                walk(c, inner)
+                seen((c.tail or '').strip(), d)
+        walk(p_el, base)
+        return looks
 
     info = {}
     for m in masters:
         lname = m.get(_q('style', 'page-layout-name'))
-        page, texts, dists = layouts.get(lname), [], [None, None]
+        page, texts, looks, dists = layouts.get(lname), [], [], [None, None]
         for which, kind in ((0, 'header'), (1, 'footer')):
-            texts.append(margin(m, kind))
+            line, look = margin(m, kind)
+            texts.append(line)
+            looks.append(look)
             # ODF's page margin stops at the header; the text is its
             # height further in.
             height = heights.get(lname, (0, 0))[which]
             if page is not None and height and m.find(_q('style', kind)) is not None:
                 dists[which] = page[4 + which]
                 page = page[:4 + which] + (page[4 + which] + height,) + page[5 + which:]
-        info[m.get(_q('style', 'name'))] = Section(page, texts[0], texts[1], False,
-                                                   (look(m, 'header'), look(m, 'footer')), dists)
+        info[m.get(_q('style', 'name'))] = Section(page, texts[0], texts[1], False, looks, dists)
     default = 'Standard' if 'Standard' in info else masters[0].get(_q('style', 'name'))
     return default, info
 
@@ -776,7 +894,8 @@ def paragraphs_to_odt_bytes(paragraphs, page=None, header='', footer='', section
     if not sections:
         sections = [(page, header, footer)]
     sections = [Section(s[0] or default_page, s[1] or '', s[2] or '', title_page_of(s),
-                        getattr(s, 'looks', (None, None)), getattr(s, 'dists', (None, None))) for s in sections]
+                        getattr(s, 'looks', (None, None)), getattr(s, 'dists', (None, None)),
+                        getattr(s, 'today', None)) for s in sections]
     last_sec = -1   # the first paragraph of each section names its master page
     note_starts, note_ends = note_edges(paragraphs)
 
@@ -938,17 +1057,23 @@ def _rtf_run_words(r, font_num, color_index):
     return ''.join(out)
 
 
-def _rtf_margin_group(dest, parts, look=''):
+def _rtf_margin_group(dest, parts, looks=()):
     """{\\header ...} in the engine's shape: parts apart by \\tab (its
-    '|'), the page number \\chpgn (its '#'), look the control words it is
-    set in."""
-    out = []
+    '|'), the page number \\chpgn (its '#'), the date \\chdate (its '#D'),
+    looks the control words each part is set in."""
+    words = {'page': '\\chpgn ', 'date': '\\chdate '}
+    out, last = [], None
     for i, part in enumerate(parts):
+        look = looks[min(i, len(looks) - 1)] if looks else ''
         if i:
-            out.append('\\tab ')
+            out.append('\\tab')
+        if look != last:
+            out.append('\\plain' + look)
+            last = look
+        out.append(' ')
         for tok in part:
-            out.append('\\chpgn ' if tok[0] == 'page' else _rtf_escape_text(tok[1]))
-    return '{\\%s\\pard\\plain%s %s}' % (dest, look, ''.join(out))
+            out.append(words.get(tok[0]) or _rtf_escape_text(tok[1]))
+    return '{\\%s\\pard%s}' % (dest, ''.join(out))
 
 
 def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sections=None):
@@ -967,7 +1092,8 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
         return colors.index(rgb) + 1
 
     fonts = []    # face names, \\f1 onward; \\f0 is the reader's default
-    looks = [margin_look(sec, which) for sec in sections or [] for which in (0, 1) if sec[1 + which]]
+    looks = [margin_look(sec, which, k) for sec in sections or [] for which in (0, 1)
+             for k in range(len(sec[1 + which] or ()))]
 
     for runs in [looks] + [p['runs'] for p in paragraphs]:
         for r in runs:
@@ -1003,15 +1129,15 @@ def paragraphs_to_rtf_bytes(paragraphs, page=None, header=None, footer=None, sec
             dist = getattr(sec, 'dists', (None, None))[which]
             if dist is None or not sec[1 + which] or sec[0] is None:
                 continue
-            centred = margin_place(Section(sec[0], '', '', False, sec.looks), which, sec[0])
+            centred = margin_place(Section(sec[0], sec[1], sec[2], False, sec.looks), which, sec[0])
             if abs(dist - centred) >= 1.0 and dist > 0:
                 out += word + '%d' % int(round(dist * 20))
         return out
 
     def group(kind, sec, which):
         text = sec[1 + which] or []
-        look = _rtf_run_words(margin_look(sec, which), font_num, color_index) if text else ''
-        return _rtf_margin_group(kind, text, look)
+        looks = [_rtf_run_words(margin_look(sec, which, k), font_num, color_index) for k in range(len(text))]
+        return _rtf_margin_group(kind, text, looks)
 
     first = sections[0] if sections else (page, header, footer)
     parts.append(places(first))
@@ -1465,13 +1591,14 @@ def _rtf_group_at(rtf_bytes, start):
 
 def _rtf_margin_text(group):
     """One header/footer group as the engine keeps it (docmodel.h): a tab
-    is a part break '|', \\chpgn or a PAGE field the page number '#'. A
+    is a part break '|', \\chpgn or a PAGE field the page number '#',
+    \\chdate or a DATE field the date '#D'. A
     \\uN's fallback characters (\\ucN of them, 1 by default) are dropped,
     as the body's reader drops them."""
     out = []
     depth = 0
     skip_depth = None
-    page_field = False
+    field = None
     pending_skip_next = False
     uc, skip = 1, 0
     for m in _RTF_TOKEN_RE.finditer(group):
@@ -1493,19 +1620,22 @@ def _rtf_margin_text(group):
                 pending_skip_next = False
                 if w == 'fldinst':
                     rest = group[m.end():m.end() + 40]
-                    page_field = b'PAGE' in rest.split(b'}')[0]
+                    kind = re.search(rb'(?<![A-Za-z])(PAGE|DATE)(?![A-Za-z])', rest.split(b'}')[0])
+                    field = kind and {b'PAGE': '#', b'DATE': '#D'}[kind.group(1)]
                 skip_depth = depth
                 continue
             if skip_depth is not None:
                 continue
-            if w == 'fldrslt' and page_field:
-                out.append('#')
-                page_field = False
+            if w == 'fldrslt' and field:
+                out.append(field)
+                field = None
                 skip_depth = depth
             elif w == 'tab':
                 out.append('|')
             elif w == 'chpgn':
                 out.append('#')
+            elif w in ('chdate', 'chdpl', 'chdpa'):
+                out.append('#D')
             elif w in ('par', 'line'):
                 out.append(' ')
             elif w == 'u' and num:
@@ -1530,7 +1660,10 @@ def _rtf_margin_text(group):
             if skip > 0:
                 t, skip = t[skip:], max(0, skip - len(t))
             out.append(t)
-    return ''.join(out).strip()
+    # A letter straight after the date would make it a page number and a
+    # word: a space between, as the engine's own reader puts.
+    return ''.join(t + ' ' if t == '#D' and k + 1 < len(out) and re.match('[0-9A-Za-z\x80-\U0010ffff]', out[k + 1])
+                   else t for k, t in enumerate(out)).strip()
 
 
 def rtf_margin_texts(rtf_bytes, missing=''):
@@ -1565,15 +1698,35 @@ def _rtf_tables(rtf_bytes):
     return b'{\\rtf1\\ansi' + (deff.group(0) if deff else b'') + out
 
 
-def _rtf_margin_look(tables, group):
-    """The format of a header's or footer's first letter, which is the
-    whole line's as the engine keeps it, by the body's own reader."""
-    group = re.sub(rb"\\chpgn(?![a-z])", rb"\\~x", group)   # a page number is a letter too
+def _rtf_margin_looks(tables, group):
+    """The format of each of a header's or footer's parts: its first
+    letter's, as the engine keeps it, by the body's own reader."""
+    group = re.sub(rb"\\ch(pgn|date|dpl|dpa)(?![a-z])", rb"\\~x", group)   # these show something too
+    looks, k = [None, None, None], 0
     for p in rtf_bytes_to_paragraphs(tables + b'\\pard\\plain ' + group + b'\\par}'):
         for r in p['runs']:
-            if r['text'].strip(' \t\u00a0'):
-                return dict(r, text='')
-    return None
+            for j, piece in enumerate(r['text'].split('\t')):
+                k = min(2, k + (1 if j else 0))
+                if looks[k] is None and piece.strip(' \u00a0'):
+                    looks[k] = dict(r, text='')
+    return looks
+
+
+_RTF_DATE_RE = re.compile(rb"\\fldinst\s*DATE(?![A-Za-z])([^{}]*)\}\s*\{\\fldrslt ([^{}\\]+)\}")
+
+
+def _rtf_today(rtf_bytes):
+    """The date and form the document's own machine gave its date field,
+    or None: a header's '#D' is shown as there."""
+    m = _RTF_DATE_RE.search(rtf_bytes)
+    if m is None:
+        return None
+    shown = m.group(2).decode('cp1252').strip()
+    said = re.search(rb'"([^"]*)"', m.group(1))
+    form = said.group(1).decode('cp1252') if said else ''
+    if form not in [f for f, _ in _DATE_FORMS]:
+        form = next((f for f, rx in _DATE_FORMS if rx and re.fullmatch(rx, shown)), _DATE_FORMS[0][0])
+    return shown, form
 
 
 _RTF_PAGE_RE = re.compile(rb"\\(paperw|paperh|margl|margr|margt|margb)(-?[0-9]+)")
@@ -1596,6 +1749,7 @@ def rtf_sections(rtf_bytes):
     page, header, footer, title = doc_page, '', '', False
     tables = _rtf_tables(rtf_bytes)
     looks, dists = [None, None], [None, None]
+    today = _rtf_today(rtf_bytes)
     for k, chunk in enumerate(chunks):
         if k == 0:
             page = doc_page
@@ -1614,13 +1768,13 @@ def rtf_sections(rtf_bytes):
         (h, hgroup), (f, fgroup) = _rtf_margin_groups(chunk)
         header = header if h is None else h
         footer = footer if f is None else f
-        looks = [look if group is None else _rtf_margin_look(tables, group)
+        looks = [look if group is None else _rtf_margin_looks(tables, group)
                  for look, group in zip(looks, (hgroup, fgroup))]
         for m in _RTF_PLACE_RE.finditer(chunk):
             dists[0 if m.group(1) == b'header' else 1] = int(m.group(2)) / 20.0 or None
         for m in _RTF_TITLEPG_RE.finditer(chunk):
             title = m.group(1) is None or int(m.group(1)) != 0
-        out.append(Section(page, header, footer, title, looks, dists))
+        out.append(Section(page, header, footer, title, looks, dists, today))
     return out
 
 
@@ -2132,26 +2286,18 @@ def _pdf_show(slot, text, size_pt, word_space, gids_used):
     return '[%s] TJ' % ' '.join(parts)
 
 
-def _pdf_margin_ops(text, page_no, y, m_left, column_w, used_chars, run):
-    """A header or footer line on one page: '|' parts left, centre and
-    right (one part centred, two left and right), '#' the page number,
-    set as run is."""
-    if not text:
-        return []
-    parts = text.replace('#', str(page_no)).split('|')
-    if len(parts) == 1:
-        slots = [None, parts[0], None]
-    elif len(parts) == 2:
-        slots = [parts[0], None, parts[1]]
-    else:
-        slots = [parts[0], parts[1], '|'.join(parts[2:])]
-    size = _pdf_effective_size_pt(run)
-    r_, g_, b_ = (c / 255.0 for c in (run.get('color') or (0, 0, 0)))
-    font_name = _pdf_font_for_run(run)[0]
+def _pdf_margin_ops(sec, which, page_no, y, m_left, column_w, used_chars):
+    """Section sec's header or footer on one page, each of its parts in its
+    own look and all on the baseline y."""
+    shown = {'page': str(page_no), 'date': margin_today(sec)[0]}
     ops = []
-    for idx, part in enumerate(slots):
+    for idx, (text, run) in enumerate(margin_slots(sec, which)):
+        part = ''.join(shown.get(t[0]) or t[1] for t in margin_tokens(text))
         if not part:
             continue
+        size = _pdf_effective_size_pt(run)
+        r_, g_, b_ = (c / 255.0 for c in (run.get('color') or (0, 0, 0)))
+        font_name = _pdf_font_for_run(run)[0]
         pieces = _pdf_split_cjk(part, run)
         w = sum(_pdf_text_width_pt(t, _pdf_font_for_run(r)[1], size) for t, r in pieces)
         x = m_left + (0.0 if idx == 0 else (column_w - w) / 2.0 if idx == 1 else column_w - w)
@@ -2372,18 +2518,13 @@ def paragraphs_to_pdf_bytes(paragraphs, page=None, header='', footer='', section
     for k, ops in enumerate(pages):
         pw, ph, ml, mr, mt, mb, cw, _, _ = geometry(page_secs[k])
         sec = sections[page_secs[k]]
-        _, sec_header, sec_footer = sec
-        if title_page_of(sections[page_secs[k]]) and (k == 0 or page_secs[k - 1] != page_secs[k]):
-            sec_header = sec_footer = ''   # a title page: none on the section's first
         paper = (pw, ph, ml, mr, mt, mb)
-        look = margin_look(sec, 0)
-        ops += _pdf_margin_ops(sec_header, k + 1,
-                               ph - margin_place(sec, 0, paper) - MARGIN_ASCENT * _pdf_effective_size_pt(look),
-                               ml, cw, used_chars, look)
-        look = margin_look(sec, 1)
-        ops += _pdf_margin_ops(sec_footer, k + 1,
-                               margin_place(sec, 1, paper) + (MARGIN_LINE - MARGIN_ASCENT) * _pdf_effective_size_pt(look),
-                               ml, cw, used_chars, look)
+        # A title page: none on the section's first.
+        if not (title_page_of(sec) and (k == 0 or page_secs[k - 1] != page_secs[k])):
+            top = ph - margin_place(sec, 0, paper) - MARGIN_ASCENT * margin_size(sec, 0)
+            foot = margin_place(sec, 1, paper) + (MARGIN_LINE - MARGIN_ASCENT) * margin_size(sec, 1)
+            ops += _pdf_margin_ops(sec, 0, k + 1, top, ml, cw, used_chars)
+            ops += _pdf_margin_ops(sec, 1, k + 1, foot, ml, cw, used_chars)
         media.append((pw, ph))
     return _pdf_assemble(pages, used_chars, media)
 
@@ -2569,7 +2710,7 @@ def handle_convert_export(payload):
         if format_id == FORMAT_ODT:
             return STATUS_OK, paragraphs_to_odt_bytes(paragraphs, page, header, footer, sections)
         if format_id == FORMAT_DOCX:
-            return STATUS_OK, paragraphs_to_docx_bytes(paragraphs, sections, _margin_parts, margin_look, margin_place)
+            return STATUS_OK, paragraphs_to_docx_bytes(paragraphs, sections, margin_slots, margin_tokens, margin_today, margin_place)
         return STATUS_OK, paragraphs_to_pdf_bytes(paragraphs, page, header, footer, sections)
     except Exception:
         return STATUS_ERR, b''

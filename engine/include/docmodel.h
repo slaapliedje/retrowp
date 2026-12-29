@@ -293,16 +293,18 @@ typedef struct {
     /* The running header and footer: one line of plain text each (a
        span in the string pool; length 0 for none). A '|' splits it into
        parts -- one part is centred, two go left and right, three left,
-       centre and right -- and '#' is the page number. Printed in the
-       top and bottom margins (PDF; RTF's \header/\footer). */
+       centre and right -- '#' is the page number and '#D' the date
+       (marginline.h). Printed in the top and bottom margins (PDF; RTF's
+       \header/\footer). */
     wp_span header;
     wp_span footer;
-    /* How each is set (Atari Works' Header/Footer dialog): one character
-       style for the whole line (0: the document's default), and how far the line's top is from the top of the paper, or
+    /* How each is set (Atari Works' Header/Footer dialog): a character
+       style for each part, in the text's order (0: the document's
+       default; Atari Works has one for the line), and how far the line's top is from the top of the paper, or
        its foot from the bottom, in twips (0: the middle of the margin).
        RTF's own formatting in \header/\footer, and \headery/\footery. */
-    wp_cstyle header_style;
-    wp_cstyle footer_style;
+    wp_cstyle header_style[3];
+    wp_cstyle footer_style[3];
     i32 header_dist;
     i32 footer_dist;
     /* Columns (M19): the text set in this many newspaper columns (0 or 1:
@@ -635,7 +637,7 @@ wp_section   *wp_document_section_get(wp_document *doc, u32 index);
    distance, columns, title page. The one list of those fields. */
 void wp_section_setup_copy(wp_section *dst, const wp_section *src);
 
-/* `cs` as a header_style or footer_style: 0 where it is the document's
+/* `cs` as one of header_style or footer_style: 0 where it is the document's
    default look, else its handle, added if new. */
 wp_status wp_document_margin_style(wp_document *doc, const wp_char_style *cs, wp_cstyle *out);
 

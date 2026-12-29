@@ -4874,7 +4874,7 @@ From docs/gap-analysis.md, items 12 to 14.
   151,897 bytes free with the sheet open, from 119,695. And the QL's
   objects now follow the headers they read: built from a mix of old and
   new, it opened an empty document.
-  Not done: more than one format in a line; the date.
+  More than one format in a line, and the date, are T40.8.
 - [x] **T40.5 Label Setup.** After the sheet: how many across and down where
   it is not one of ours, a grid to cut by (the cells' borders, halfway
   between two labels) and each label's number (6 pt, before its text).
@@ -4890,6 +4890,16 @@ From docs/gap-analysis.md, items 12 to 14.
   written as its field shows it. An old letter's fields are already read as
   «Name», so it and its database merge as they are. Its .DBF export, and
   showing data in place of the names, are not done.
+- [x] **T40.8 A format for each part, and the date.** Header style and
+  Footer style ask, where a line has parts, whether for the whole line or
+  its left, centre or right; the parts share a baseline and the tallest
+  sets the height. `#D` is today's date (Atari Works' own mark, read from
+  .STW too), in Preferences' style, live: a DATE field in RTF, DOCX and
+  ODT. A line's splitting, marks and date are now in one place
+  (`engine/src/marginline.c`). Seen in LibreOffice and fixed: a DOCX page
+  number was shown at the default size whatever its own, and an ODT's
+  underlined header drew its line across the tabs.
+  A format changing inside a part is read as the part's first.
 - Tried on a real PC, an AMD K6-III+ running GEM (gem4x86), 2026-12-27:
   the Atari shell built natively for it and the ST's own program both run
   there. It showed two faults in the Atari's Page View, both fixed: the

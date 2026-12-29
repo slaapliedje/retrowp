@@ -139,10 +139,12 @@ typedef struct {
     u8  border_on_cell;  /* the border words now describe a cell, not the paragraph */
     i32 doc_page[6];   /* \paperw \paperh \margl \margr \margt \margb */
     u8  star_pending;  /* \* just seen: the next control word may be one we read anyway */
-    u8  fld_is_page;   /* the last field instruction was PAGE */
+    u8  fld_is_page;   /* the last field instruction: 1 PAGE, 2 DATE */
     rtf_buf margin_buf;   /* the header or footer being read */
-    u8      margin_styled;   /* its first letter seen: margin_cs is that letter's format, the line's */
-    wp_char_style margin_cs;
+    u8      margin_part;     /* the part being read, 0 to 2 */
+    u8      margin_dated;    /* its last bytes are a date's '#D' */
+    u8      margin_styled;   /* bit n: part n's first letter seen, margin_cs[n] that letter's format, the part's */
+    wp_char_style margin_cs[3];
     rtf_buf fld_buf;      /* the field instruction being read */
     u8  break_this;    /* ...and this is that paragraph */
 
@@ -614,13 +616,31 @@ static void rtf_select_font(rtf_parser *p, rtf_state *st, i32 num)
     }
 }
 
-/* The header or footer gains something shown: its first letter's format
-   is the line's -- the model has one for the whole of it. */
+/* The header or footer gains something shown: a part's first letter's
+   format is the part's -- the model has one for each. */
 static void rtf_margin_shown(rtf_parser *p, const rtf_state *st)
 {
-    if (p->margin_styled) return;
-    if (rtf_state_style(p, st, &p->margin_cs) != WP_OK) { p->error = WP_NOMEM; return; }
-    p->margin_styled = 1;
+    if (p->margin_styled & (1u << p->margin_part)) return;
+    if (rtf_state_style(p, st, &p->margin_cs[p->margin_part]) != WP_OK) { p->error = WP_NOMEM; return; }
+    p->margin_styled |= (u8)(1u << p->margin_part);
+}
+
+/* The date's mark; a letter straight after it gets a space between, or
+   the two would read as a page number and a word (marginline.h). */
+static void rtf_margin_date(rtf_parser *p, const rtf_state *st)
+{
+    rtf_margin_shown(p, st);
+    (void)rtf_buf_append_byte(&p->margin_buf, '#');
+    (void)rtf_buf_append_byte(&p->margin_buf, 'D');
+    p->margin_dated = 1;
+}
+
+static void rtf_margin_after_date(rtf_parser *p, u8 c)
+{
+    if (p->margin_dated && ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c >= 0x80)) {
+        (void)rtf_buf_append_byte(&p->margin_buf, ' ');
+    }
+    p->margin_dated = 0;
 }
 
 static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
@@ -644,6 +664,7 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
                a number sign's fullwidth twin would be worse). */
             u8 c = bytes[i];
             if (b == &p->margin_buf && (c == '|' || c == '#')) c = (c == '|') ? '/' : 'N';
+            if (b == &p->margin_buf) rtf_margin_after_date(p, c);
             if (rtf_buf_append_byte(b, c) != WP_OK) { p->error = WP_NOMEM; return; }
             if (b == &p->margin_buf && c != ' ') rtf_margin_shown(p, st);
         }
@@ -1247,6 +1268,10 @@ static void rtf_pop(rtf_parser *p)
             if (memcmp(p->fld_buf.bytes + k, "PAGE", 4) == 0 &&
                 (k + 4 == p->fld_buf.length || p->fld_buf.bytes[k + 4] == ' ' ||
                  p->fld_buf.bytes[k + 4] == '\\')) { p->fld_is_page = 1; break; }
+            /* DATE, not SAVEDATE or PRINTDATE, which are other days. */
+            if (memcmp(p->fld_buf.bytes + k, "DATE", 4) == 0 && (k == 0 || p->fld_buf.bytes[k - 1] == ' ') &&
+                (k + 4 == p->fld_buf.length || p->fld_buf.bytes[k + 4] == ' ' ||
+                 p->fld_buf.bytes[k + 4] == '\\')) { p->fld_is_page = 2; break; }
         }
     }
     /* Leaving the header or footer group: it becomes the section's --
@@ -1258,19 +1283,21 @@ static void rtf_pop(rtf_parser *p)
         wp_section *sec = wp_document_section_get(p->doc, p->section_idx);
         wp_bool is_header = (wp_bool)(p->stack[p->depth].dest == RTF_DEST_HEADER);
         wp_span *slot = is_header ? &sec->header : &sec->footer;
-        wp_cstyle *style = is_header ? &sec->header_style : &sec->footer_style;
+        wp_cstyle *style = is_header ? sec->header_style : sec->footer_style;
         u8 *have = is_header ? &p->sec_has_header : &p->sec_has_footer;
-        u32 len = p->margin_buf.length;
+        u32 len = p->margin_buf.length, k;
 
         while (len > 0 && p->margin_buf.bytes[len - 1] == ' ') len--;
         if (!*have) {
             *have = 1;
             slot->offset = 0;
             slot->length = 0;
-            *style = 0;
-            if (len > 0 && p->margin_styled &&
-                wp_document_margin_style(p->doc, &p->margin_cs, style) != WP_OK) {
-                p->error = WP_NOMEM;
+            for (k = 0; k < 3; k++) {
+                style[k] = 0;
+                if (len > 0 && (p->margin_styled & (1u << k)) &&
+                    wp_document_margin_style(p->doc, &p->margin_cs[k], &style[k]) != WP_OK) {
+                    p->error = WP_NOMEM;
+                }
             }
             if (len > 0 && wp_strpool_append(&p->doc->strings, p->margin_buf.bytes, len, slot) != WP_OK) {
                 p->error = WP_NOMEM;
@@ -1494,11 +1521,20 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
 
     /* Inside a captured header or footer only a few words mean anything:
        a tab is a part break ('|'), \chpgn or a PAGE field the page
-       number ('#'), \par a space; paragraph and character formatting
+       number ('#'), \chdate or a DATE field the date ('#D'), \par a space; paragraph and character formatting
        there must not reach the body's state, so paragraph words are
        ignored and character words last as long as the group. */
     if (st->dest == RTF_DEST_HEADER || st->dest == RTF_DEST_FOOTER) {
-        if (strcmp(name, "tab") == 0) { (void)rtf_buf_append_byte(&p->margin_buf, '|'); return; }
+        if (strcmp(name, "tab") == 0) {
+            (void)rtf_buf_append_byte(&p->margin_buf, '|');
+            p->margin_dated = 0;
+            if (p->margin_part < 2) p->margin_part++;
+            return;
+        }
+        if (strcmp(name, "chdate") == 0 || strcmp(name, "chdpl") == 0 || strcmp(name, "chdpa") == 0) {
+            rtf_margin_date(p, st);
+            return;
+        }
         if (strcmp(name, "chpgn") == 0) {
             rtf_margin_shown(p, st);
             (void)rtf_buf_append_byte(&p->margin_buf, '#');
@@ -1506,14 +1542,20 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         }
         if (strcmp(name, "par") == 0 || strcmp(name, "line") == 0) {
             if (p->margin_buf.length > 0) (void)rtf_buf_append_byte(&p->margin_buf, ' ');
+            p->margin_dated = 0;
             return;
         }
         if (strcmp(name, "fldrslt") == 0) {
             /* The field's last shown result: the page number itself when
-               the instruction was PAGE, which '#' stands for. */
+               the instruction was PAGE, which '#' stands for, or the
+               date when it was DATE. */
             if (p->fld_is_page) {
-                rtf_margin_shown(p, st);
-                (void)rtf_buf_append_byte(&p->margin_buf, '#');
+                if (p->fld_is_page == 2) rtf_margin_date(p, st);
+                else {
+                    rtf_margin_shown(p, st);
+                    (void)rtf_buf_append_byte(&p->margin_buf, '#');
+                    p->margin_dated = 0;
+                }
                 st->dest = RTF_DEST_SKIP;
                 p->fld_is_page = 0;
             }
@@ -1523,6 +1565,7 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
             u8 enc[4];
             u32 k, en = utf8_encode((u32)((param < 0) ? param + 65536 : param), enc);
             rtf_margin_shown(p, st);
+            rtf_margin_after_date(p, enc[0]);
             for (k = 0; k < en; k++) (void)rtf_buf_append_byte(&p->margin_buf, enc[k]);
             p->skip = st->uc;
             return;
@@ -1548,6 +1591,8 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
         st->color_r = st->color_g = st->color_b = 0;
         rtf_select_font(p, st, p->deff);
         p->margin_buf.length = 0;
+        p->margin_part = 0;
+        p->margin_dated = 0;
         p->margin_styled = 0;
         return;
     }

@@ -122,8 +122,8 @@ void wp_section_setup_copy(wp_section *dst, const wp_section *src)
     dst->margin_bottom = src->margin_bottom;
     dst->header = src->header;
     dst->footer = src->footer;
-    dst->header_style = src->header_style;
-    dst->footer_style = src->footer_style;
+    memcpy(dst->header_style, src->header_style, sizeof(dst->header_style));
+    memcpy(dst->footer_style, src->footer_style, sizeof(dst->footer_style));
     dst->header_dist = src->header_dist;
     dst->footer_dist = src->footer_dist;
     dst->columns = src->columns;

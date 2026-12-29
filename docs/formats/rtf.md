@@ -71,13 +71,17 @@ paragraph), which the ruler's tab stops can then line up.
 `\footer` (or `\footerr`) group in a section become its running lines
 (`wp_section.header`/`footer`): a tab is a part break `|`, `\chpgn` or a
 `PAGE` field (`{\field{\*\fldinst PAGE}{\fldrslt 1}}`) the page number
-`#`, a paragraph end a space. A literal `|` or `#` in a header reads as
+`#`, `\chdate` or a `DATE` field the date `#D`, a paragraph end a space. A literal `|` or `#` in a header reads as
 `/` or `N`, so it cannot become a part break or a number. Left-page and
 first-page variants (`\headerl`, `\headerf`...) are skipped. Export
 writes `{\header\pard\plain ...\par}` with the parts on a centre and a
-right tab stop and `\chpgn` for `#`.
-The first letter's character format is the whole line's
-(`header_style`/`footer_style`), written after `\plain`; `\headery` and
+right tab stop, `\chpgn` for `#` and for `#D` a field,
+`DATE \\@ "d MMMM yyyy"` in the writer's own style, with today's date as
+its result. `#D` is the date only where no letter or digit follows, and a
+reader that finds a date with one straight after puts a space between.
+Each part's first letter's character format is the part's
+(`header_style[3]`/`footer_style[3]`), written after a `\plain` where it
+is not the part before's; `\headery` and
 `\footery` are its distance from the paper's edge, written only where it
 is not the middle of the margin.
 

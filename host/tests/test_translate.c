@@ -91,7 +91,7 @@ static void load(wp_document *doc)
     wp_span h;
     ASSERT_TRUE(format_rtf_import((const u8 *)k_rtf, (u32)strlen(k_rtf), doc) == WP_OK);
     ASSERT_TRUE(wp_notes_renumber(doc) == WP_OK);
-    ASSERT_TRUE(wp_strpool_append(&doc->strings, (const u8 *)"Page #", 6, &h) == WP_OK);
+    ASSERT_TRUE(wp_strpool_append(&doc->strings, (const u8 *)"Page #, #D|#D", 13, &h) == WP_OK);
     doc->sections[0].header = h;
 }
 
@@ -228,7 +228,7 @@ void test_translate_keeps_formats_notes_and_fields(void)
     ASSERT_EQ_STR(t, "2026");                                   /* no words: not sent */
 
     header_text(&doc, t, sizeof(t));
-    ASSERT_EQ_STR(t, "PAGE #");
+    ASSERT_EQ_STR(t, "PAGE #, #D|#D");                         /* a date alone is not sent */
     wp_document_free(&doc);
 }
 
@@ -251,7 +251,7 @@ void test_translate_broken_marks_keep_the_notes(void)
     ref_text(&doc, 1, r);
     ASSERT_EQ_STR(r, "1");                   /* the footnote's number still refers to it */
     header_text(&doc, t, sizeof(t));
-    ASSERT_EQ_STR(t, "PAGE #");
+    ASSERT_EQ_STR(t, "PAGE , # #D|#D");
     wp_document_free(&doc);
 }
 

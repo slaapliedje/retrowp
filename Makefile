@@ -915,7 +915,7 @@ DOS_OVERLAID = format_rtf_import format_rtf_export format_prn format_md \
                tools chatlog editcase recovery docs spell grammar search \
                help_doc help_view jis kanadict romaji kanaconv \
                toc docindex annot labels dialog_tcell config settings translate \
-               translate_ui prefs
+               translate_ui prefs marginline
 # The area the overlays share: what the working set needs (the RTF
 # reader, the keymap in use, a dialog) without loading again.
 DOS_OVERLAY_AREA = 48

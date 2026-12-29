@@ -164,22 +164,22 @@ void test_format_stw_reads_text_styles_and_page(void)
     ASSERT_EQ_U32((u32)sec->margin_top, 1080);
     ASSERT_EQ_U32((u32)sec->margin_bottom, 720);
     /* Header and footer in RetroWP's own form: parts between '|', the
-       page number '#'; the date has nothing to stand for and goes. */
+       page number '#', the date '#D'. */
     ASSERT_TRUE(sec->header.length == 17 &&
                 memcmp(wp_strpool_get(&doc.strings, sec->header), "Price List|Page #", 17) == 0);
-    ASSERT_TRUE(sec->footer.length == 7 &&
-                memcmp(wp_strpool_get(&doc.strings, sec->footer), "|- # -|", 7) == 0);
+    ASSERT_TRUE(sec->footer.length == 9 &&
+                memcmp(wp_strpool_get(&doc.strings, sec->footer), "|- # -|#D", 9) == 0);
     /* And each one's look: the weight in the face's name and the
        underline, the size, how far from the paper's edge. */
-    cs = wp_document_cstyle_get(&doc, sec->header_style);
-    ASSERT_TRUE(sec->header_style != 0 && cs != NULL);
+    cs = wp_document_cstyle_get(&doc, sec->header_style[0]);
+    ASSERT_TRUE(sec->header_style[0] != 0 && cs != NULL);
     ASSERT_EQ_U32(cs->flags, WP_STYLE_BOLD | WP_STYLE_UNDERLINE);
     ASSERT_EQ_U32((u32)cs->size_twips, 280);
     fd = wp_document_font_get(&doc, cs->font);
     ASSERT_TRUE(fd != NULL && fd->name.length == 12 &&
                 memcmp(wp_strpool_get(&doc.strings, fd->name), "Humanist 521", 12) == 0);
     ASSERT_EQ_U32((u32)sec->header_dist, 720);
-    cs = wp_document_cstyle_get(&doc, sec->footer_style);
+    cs = wp_document_cstyle_get(&doc, sec->footer_style[0]);
     ASSERT_EQ_U32((u32)cs->size_twips, 180);
     ASSERT_EQ_U32(cs->flags, 0);
     ASSERT_EQ_U32((u32)sec->footer_dist, 504);

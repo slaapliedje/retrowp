@@ -476,7 +476,20 @@ static wp_status stw_margin_text(wp_document *doc, const u8 *t, wp_span *out)
             if (code == 'C' || code == 'c') { cur = 1; continue; }
             if (code == 'R' || code == 'r') { cur = 2; continue; }
             if (code == 'P' || code == 'p') { if (n[cur] < 93) part[cur][n[cur]++] = '#'; continue; }
-            continue;   /* #D, #L and the rest */
+            if (code == 'D' || code == 'd') {
+                /* The date, the same mark here; a letter after it would
+                   make it a page number and a word. */
+                u8 next = i + 1 < 72 ? t[i + 1] : 0;
+                wp_bool joined = (wp_bool)((next >= '0' && next <= '9') || (next >= 'A' && next <= 'Z') ||
+                                           (next >= 'a' && next <= 'z') || next >= 0x80);
+                if (n[cur] + 3 < 93) {
+                    part[cur][n[cur]++] = '#';
+                    part[cur][n[cur]++] = 'D';
+                    if (joined) part[cur][n[cur]++] = ' ';
+                }
+                continue;
+            }
+            continue;   /* #L and the rest */
         }
         if (ch == '|') ch = '/';   /* RetroWP's part mark */
         {
@@ -505,7 +518,7 @@ static wp_status stw_margin_text(wp_document *doc, const u8 *t, wp_span *out)
 /* A header's or footer's look, the 46 bytes after its text: the face's
    name (32), its number, size and effects as a run's, and how far the
    line is from the paper's edge, in inches. */
-static wp_status stw_margin_look(stw_ctx *c, const u8 *f, wp_bool single, wp_cstyle *style, i32 *dist)
+static wp_status stw_margin_look(stw_ctx *c, const u8 *f, wp_bool single, wp_cstyle style[3], i32 *dist)
 {
     wp_char_style cs = *wp_document_cstyle_get(c->doc, c->doc->default_cstyle);
     wp_status st;
@@ -514,7 +527,8 @@ static wp_status stw_margin_look(stw_ctx *c, const u8 *f, wp_bool single, wp_cst
 
     while (n < 32 && f[n] != 0) n++;
     st = stw_char_style(c, f, n, rd16(f + 34), rd16(f + 36), &cs);
-    if (st == WP_OK) st = wp_document_margin_style(c->doc, &cs, style);
+    if (st == WP_OK) st = wp_document_margin_style(c->doc, &cs, &style[0]);
+    style[1] = style[2] = style[0];
     *dist = d > 0 ? d : 0;
     return st;
 }
@@ -576,9 +590,9 @@ wp_status format_stw_import(const u8 *bytes, u32 len, wp_document *doc)
     st = stw_margin_text(doc, bytes + 0x52, &c.sec->header);
     if (st == WP_OK) st = stw_margin_text(doc, bytes + 0xC8, &c.sec->footer);
     if (st == WP_OK && c.sec->header.length > 0)
-        st = stw_margin_look(&c, bytes + 0x9A, single, &c.sec->header_style, &c.sec->header_dist);
+        st = stw_margin_look(&c, bytes + 0x9A, single, c.sec->header_style, &c.sec->header_dist);
     if (st == WP_OK && c.sec->footer.length > 0)
-        st = stw_margin_look(&c, bytes + 0x110, single, &c.sec->footer_style, &c.sec->footer_dist);
+        st = stw_margin_look(&c, bytes + 0x110, single, c.sec->footer_style, &c.sec->footer_dist);
     if (st != WP_OK) { mem_free(c.scratch); wp_document_free(doc); return st; }
 
     /* The body, a paragraph at a time, each in its own record's style
