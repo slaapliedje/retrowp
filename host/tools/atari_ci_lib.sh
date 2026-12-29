@@ -202,7 +202,7 @@ run_atari_smoke_once() {
 #
 # TWO INDEPENDENT SIGNALS, neither of which parses a screenshot:
 #   1. RETROWP.ALV appears  -> the app installed its menu bar, opened its
-#      window, laid out the sample document and reached its event loop.
+#      window, laid out its empty page and reached its event loop.
 #   2. its event COUNT advances after real injected keystrokes -> the app
 #      is still scheduling and still reading the keyboard N seconds
 #      later. This is what catches a crash or a wedge AFTER the first
@@ -331,11 +331,10 @@ run_atari_app_once() {
         [ -n "$_wid" ] && DISPLAY="$_xvfb_display" xdotool windowfocus "$_wid" 2>/dev/null
         sleep 1
 
-        # Motion keys only -- this gate must not mutate the document, so
-        # a later assertion (or a human reading the screenshot) still
-        # sees the untouched sample. ~150ms apart: faster synthetic input
-        # outruns the app under Hatari and proves nothing (see T148).
-        for _k in Right Right Left Escape; do
+        # The program opens on an empty page, so the text signal 3 counts
+        # is typed here. ~150ms apart: faster synthetic input outruns the
+        # app under Hatari and proves nothing (see T148).
+        for _k in r e t r o w p Left Right; do
             DISPLAY="$_xvfb_display" xdotool key --delay 150 "$_k" 2>/dev/null
             sleep 0.4
         done

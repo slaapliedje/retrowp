@@ -533,12 +533,13 @@ boxes each send one as they close, drew the whole text two or three times
 (tos-47, TOS 5). `redraw_window_area` clips each rectangle of the list to
 the message's.
 
-**The sample document.** `app_shell.c` hardcodes and imports one paragraph
-at startup (no Open dialog yet -- that's T4.3), lays it out against the
-window's current work-area width, and repaints it on every `WM_REDRAW`,
-relayouting again on `WM_SIZED`. Verified visually: a real screenshot shows
-the sample paragraph rendering with sensible word-boundary wrapping,
-filling the window without overflowing its right edge.
+**The first document.** The program opens on an empty page, made as File >
+New makes one: the writer's own typeface and size, and the default style
+sheet. (Until 2026-12-28 it was a paragraph about the engine.) The page is
+laid out against the window's work-area width, repainted on every
+`WM_REDRAW`, and laid out again on `WM_SIZED`. The gates bring their own
+text: `run_atari_app_once` types a word, and `ci_afros_redraw.sh` opens a
+file.
 
 **Scrolling.** The window scrolls through the shared viewport
 (`platform/common/viewport.h`, one `wp_viewport` in `wp_app_ctx`): the

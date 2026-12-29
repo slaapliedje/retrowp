@@ -76,7 +76,11 @@ sed -i 's/^setkey 0\r$/setkey 1\r/' "$SCRATCH/afros/drive_c/fvdi.sys"
 # is the one already on screen when the prober starts covering it; the
 # prober's own SETTLE_MS absorbs any remaining startup skew.
 XAAES_CNF="$SCRATCH/afros/drive_c/mint/1-19-cur/xaaes/xaaes.cnf"
-printf '\nrun C:\\RETROWP.PRG\nrun C:\\WMREDRAW.PRG\n' >> "$XAAES_CNF"
+# RetroWP opens on an empty page, so it is given text to be covered.
+for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    echo "Line $_i: the quick brown fox jumps over the lazy dog, and back again."
+done > "$SCRATCH/afros/drive_c/TEXT.TXT"
+printf '\nrun C:\\RETROWP.PRG C:\\TEXT.TXT\nrun C:\\WMREDRAW.PRG\n' >> "$XAAES_CNF"
 
 sed -i "s/MEM_PROT=[A-Za-z]*/MEM_PROT=$MEMPROT/" "$SCRATCH/afros/config"
 

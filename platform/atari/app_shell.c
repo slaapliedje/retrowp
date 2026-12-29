@@ -1504,8 +1504,8 @@ wp_bool wp_atari_menu_selfcheck(void)
     return WP_TRUE;
 }
 
-/* T4.2: a single hardcoded sample document, imported and laid out once
-   at startup (and relaid-out on resize), then painted on every
+/* The current document: an empty page at startup, laid out then (and
+   again on resize) and painted on every
    WM_REDRAW through the platform.h VDI metrics/draw seam. Kept as file-
    scope statics rather than threaded through wp_dispatch_message's
    signature so the smoke test (host/tools/atari_smoke.c) -- which never
@@ -1573,17 +1573,6 @@ static wp_bool g_help_active = WP_FALSE;
 static const i32 g_font_sizes_twips[] = { 160, 200, 240, 280, 360, 480, 720 };
 #define WP_FONT_SIZE_COUNT (sizeof(g_font_sizes_twips) / sizeof(g_font_sizes_twips[0]))
 
-static const char g_sample_text[] =
-    "This is " WP_APP_NAME ", the portable word processor engine, running on "
-    "a real Atari ST under Hatari. Word wrap and on-screen rendering "
-    "are driven entirely through the platform.h VDI metrics seam -- "
-    "the engine itself has never heard of GEM.\n"
-    "\n"
-    "Press F1 at any time for the built-in manual -- it covers the "
-    "editing keys, formatting, and everything else. The Help menu "
-    "opens the same manual at Editing Keys or Format Keys directly. "
-    "File > New (Ctrl+N) starts a fresh, empty document.\n";
-
 /* Relayouts only what actually needs it: a paragraph whose layout was
    never built (layout == NULL), one the engine marked layout_dirty (any
    content edit -- edit.c sets it on every insert/delete), or every
@@ -1606,33 +1595,6 @@ static void relayout_document(i32 content_width_twips)
     (void)wp_pageview_relayout(&g_doc, content_width_twips);
 }
 
-/* Replaces the currently-open document (if any) with new_doc (already
-   built and owned by the caller -- this function takes it over),
-   resetting the cursor to its end and the undo journal to empty. Shared
-   by every "load this as the whole document" path: startup and every
-   Open format (plaintext via set_document_from_text below,
-   RTF via do_file_open directly, since RTF import has its own error
-   path that doesn't fit set_document_from_text's void-return shape). */
-static void replace_document(wp_document *new_doc, i32 content_width_twips)
-{
-    /* The swap itself -- old document and journal freed, scheme reset,
-       input style seeded, marked saved -- is the portable one every
-       backend shares. What is left is native: the relayout, and this
-       app's habit of putting the cursor at the end of what it loaded. */
-    wp_action_replace_document(&g_ctx, new_doc);
-    relayout_document(content_width_twips);
-    (*wp_keymap_cursor(&g_ctx)) = wp_pos_doc_end(&g_doc);
-}
-
-static wp_bool set_document_from_text(const u8 *utf8, u32 len, i32 content_width_twips)
-{
-    wp_document new_doc;
-
-    if (format_txt_import(utf8, len, &new_doc) != WP_OK) return WP_FALSE;
-    replace_document(&new_doc, content_width_twips);
-    return WP_TRUE;
-}
-
 static const char *g_start_file = NULL;
 
 void app_shell_set_start_file(const char *path)
@@ -1640,10 +1602,14 @@ void app_shell_set_start_file(const char *path)
     g_start_file = path;
 }
 
-static void load_sample_document(i32 content_width_twips)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(i32 content_width_twips)
 {
-    set_document_from_text((const u8 *)g_sample_text, (u32)strlen(g_sample_text),
-                            content_width_twips);
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
+    if (!g_ctx.doc_loaded) return;
+    relayout_document(content_width_twips);
+    (*wp_keymap_cursor(&g_ctx)) = wp_pos_doc_end(&g_doc);
 }
 
 /* Paints every laid-out line from the viewport's top display line
@@ -6984,7 +6950,7 @@ wp_bool wp_atari_resolution_selfcheck(void)
    own local, throwaway wp_document rather than touching g_doc/
    g_ctx.doc_loaded -- toggle_style_flag/change_font_size/apply_alignment
    all operate on this file's global editor state, which a smoke test
-   (never having called load_sample_document) shouldn't be poking at
+   (never having called start_empty_document) shouldn't be poking at
    directly, the same boundary every other selfcheck here already
    respects. */
 wp_bool wp_atari_format_selfcheck(void)
@@ -7235,7 +7201,7 @@ void app_shell_run(void)
            -- see g_ctx's own comment above. Safe to call before any
            document is loaded: it only stores pointers, never
            dereferences them (mirrors how replace_document itself
-           doesn't run until load_sample_document below). */
+           doesn't run until start_empty_document below). */
         wp_app_ctx_init(&g_ctx, (wp_keymap_id)cfg.keymap_id, &g_doc, &g_journal);
         g_ctx.keep_open = WP_TRUE;   /* New and Open keep the document they find (docs.h) */
         g_ctx.ensure_offload = ensure_offload; /* ODT/PDF in the shared file flow */
@@ -7381,7 +7347,7 @@ void app_shell_run(void)
     {
         GRECT work;
         wind_get_grect(window_handle, WF_WORKXYWH, &work);
-        load_sample_document(atari_px_to_twips_x((i32)work.g_w));
+        start_empty_document(atari_px_to_twips_x((i32)work.g_w));
     }
     /* The last run was ended by the AES with changes unsaved (recovery.h):
        say so before anything else is opened, and let the writer choose
@@ -7406,9 +7372,9 @@ void app_shell_run(void)
             (void)wp_action_load_file(&g_ctx, saved, &sink);
         }
     }
-    /* A file from the command line replaces the sample, through the same
-       loader File > Open uses; a file that will not load leaves the
-       sample and says why in the status line. */
+    /* A file from the command line replaces the empty page, through the
+       same loader File > Open uses; a file that will not load leaves the
+       page and says why in the status line. */
     if (g_start_file != NULL && g_start_file[0] != '\0') {
         wp_image_sink sink;
         atari_image_sink_init(&sink);
@@ -7416,7 +7382,7 @@ void app_shell_run(void)
     }
 
     /* Written only after the menu bar is installed, the window is open,
-       and the sample document is laid out -- so its mere existence is
+       and the empty page is laid out -- so its mere existence is
        the "the app really came up" signal, exactly what AMISMOKE-style
        smoke tests cannot attest. See atari_ci_mode's own comment. */
     if (g_atari_ci_active) atari_ci_write_alive();

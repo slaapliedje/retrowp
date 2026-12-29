@@ -152,8 +152,8 @@ static void nf_log_rect(const GRECT *r)
 #define POKE_H        60
 
 /* The rectangle to cover, in screen pixels. Chosen to sit across
-   RetroWP's own text band: RetroWP opens full-desktop, and its sample
-   document's two rendered lines sit just below the window title, so a
+   RetroWP's own text band: RetroWP opens full-desktop, and the
+   lines of the document the gate gives it sit just below the window title, so a
    band starting a little under the menu bar overlaps real glyphs rather
    than blank page. Covering blank white would make "it came back
    identical" trivially true and prove nothing. Width is clamped to the
