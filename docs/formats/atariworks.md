@@ -180,10 +180,45 @@ Stated rather than glossed, per this project's habit:
   tabs, headers/footers or page breaks.
 - `"11"` is assumed to be a version. Other Atari Works versions may
   differ, and only one has been examined.
-- Atari Works also produced database and spreadsheet documents. Out of
-  scope: this project is a word processor.
+- Atari Works also produced spreadsheets (`.STS`). Out of scope: this
+  project is a word processor. Its databases are read for mail merge
+  ("Databases", below).
 - Whether `.STW` from the Legal/ set differs from the patton/word set has
   not been checked.
+
+## Databases (`.STD`)
+
+Mapped 2026-12-27 from files made for it in Atari Works 1.207 under
+Hatari, one of every kind of field in every way it can be shown, and
+checked against its own screen (`engine/src/format_std.c`). Only version
+`10` could be made; a `11` file's numbers are read as IEEE's, as a `11`
+document's are, untested.
+
+| Offset | What |
+|---|---|
+| 0 | the version, `10` or `11` |
+| 319 (0x13f) | how many fields, a byte |
+| 322 (0x142) | how many records, 32 bits; the last is always empty |
+| 414 (0x19e) | the fields, then the cells, a record after a record |
+
+A **field** is a byte 0x10, its decimal places, 32 bits of flags, eight
+bytes of size and place, the lengths of its name and its formula (a byte
+each), then the two. Flags:
+
+| Bits | |
+|---|---|
+| 0x01, 0x02, 0x04, 0x08, 0x10 | text, number, date, time, computed |
+| 0x20, 0x80 | set left, right |
+| 0x0800 | commas |
+| 0x1000, 0x2000, 0x4000, 0x8000, 0x10000 | general, fixed, currency, percent, scientific |
+| 0x40000, 0x80000, 0x100000, 0x20000 | short, medium, long date; with its day |
+
+A **cell** is its size in bytes, itself counted, then 4 for an empty one
+or 1 for a value: a text's length in 32 bits, the text after it; a date in
+days, 1 January 1900 the first; a time in minutes; a number, or a computed
+field's result, as eight bytes -- in version 10 a sign, eight bits of
+exponent and 55 of mantissa (0.1m x 2^(e-128)), of which the documents'
+"singles" are the first half.
 
 ## Suggested order of work
 

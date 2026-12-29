@@ -909,13 +909,13 @@ DOS_COMMON_OBJ    = $(patsubst platform/common/%.c,$(DOS_BUILD)/common/%.o,$(fil
 # function is reached through the linker's vector (wlink guide 4.3.3).
 # Every DOS object is compiled -of for the manager's frames.
 DOS_OVERLAID = format_rtf_import format_rtf_export format_prn format_md \
-               format_stw format_wmf format_txt format_ws_import \
+               format_stw format_std format_wmf format_txt format_ws_import \
                bitmapfile drawfile merge stylefile \
                vimode emacs wordstar msword wordperfect \
                tools chatlog editcase recovery docs spell grammar search \
                help_doc help_view jis kanadict romaji kanaconv \
                toc docindex annot labels dialog_tcell config settings translate \
-               translate_ui
+               translate_ui prefs
 # The area the overlays share: what the working set needs (the RTF
 # reader, the keymap in use, a dialog) without loading again.
 DOS_OVERLAY_AREA = 48
@@ -1172,13 +1172,14 @@ GEM4XE_INCLUDES = -I engine/include -I $(RETROPLAT)/include \
 # eleventh by 5.9 KB on 2026-12-02, and M28-M36 (Motif's shared parts,
 # Atari Works parity, translation) a twelfth by some 50 KB, found
 # 2026-12-23 when the gate was next run, and Go to Page a thirteenth by
-# 2 KB the same day (the twelfth had been left all but full).  A bank holds
+# 2 KB the same day (the twelfth had been left all but full), and reading
+# Atari Works' databases a fourteenth on 2026-12-27.  A bank holds
 # just under 64 KB.  app-layout-n is
 # gemapp.scm's own mechanism for that, and gem4xe's loader has been
 # exercised on a spilled link (its test-m6).  STACK is raised from the
 # kit's 256: the shell's own frames are small, but the engine's call
 # chains are not the kit's example programs'.
-GEM4XE_CBANKS ?= 13
+GEM4XE_CBANKS ?= 14
 GEM4XE_FBANKS ?= 1
 # Raised from the kit's 2048/256: WP_AES_NEAR puts the menu tree and its
 # strings in bank $00 (they are handed to the AES, which reads only that

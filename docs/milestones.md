@@ -4884,6 +4884,12 @@ From docs/gap-analysis.md, items 12 to 14.
   date styles, a text file's line ends. A text file with an old Mac's lone
   CRs came in as one line; it is read now. Atari Works' currency and number
   punctuation are the spreadsheet's.
+- [x] **T40.7 Merging from an Atari Works database.** Mail Merge takes a
+  .STD as its list (`engine/src/format_std.c`): the format was read from
+  files made in Atari Works 1.207 itself, every kind of field, each value
+  written as its field shows it. An old letter's fields are already read as
+  «Name», so it and its database merge as they are. Its .DBF export, and
+  showing data in place of the names, are not done.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).

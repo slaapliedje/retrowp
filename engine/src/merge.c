@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "merge.h"
+#include "format_std.h"
 #include "labels.h"
 #include "strpool.h"
 #include "utf8.h"
@@ -118,6 +119,7 @@ wp_status wp_merge_data_read(const u8 *bytes, u32 len, wp_merge_data *out)
 
     memset(out, 0, sizeof(*out));
     if (bytes == NULL) return WP_ERR;
+    if (format_std_looks_like(bytes, len)) return format_std_read(bytes, len, out);   /* Atari Works' own */
     /* UTF-8 as it is; anything else is this machine's set, made UTF-8
        (at most three bytes a character). */
     if (valid_utf8(bytes, len)) {

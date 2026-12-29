@@ -457,7 +457,9 @@ Alt+I on DOS) asks for a name and types it as «Name» between guillemets --
 you can as well type them yourself. Then Mail Merge (File menu;
 Alt+M on DOS) asks for the list: a text file with the field names on its first
 line and one record a line, separated by commas, semicolons or
-tabs -- what any spreadsheet saves as CSV. Choose Letters and
+tabs -- what any spreadsheet saves as CSV -- or an Atari Works
+database (.STD), its dates and numbers written as it shows them.
+Choose Letters and
 RetroWP makes the document once for each record, each on a new
 page. Choose Labels and the document is one label: pick the
 sheet -- Avery's Letter sheets (5160 address, 5163 shipping, 5167

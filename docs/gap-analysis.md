@@ -282,7 +282,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Label Setup: labels per row/column, enable, print grids, show label #s | has | Mail Merge > Labels: labels.c's Avery sheets or any across x down, then Label Setup's grid and numbers (M40 T40.5) |
 | Print ^P: copies, page range From/To, paper feed auto/manual | partial | Copies and From/To on this machine's printer since step 3 (2026-12-23), the Print summary's last line, every printer language and GDOS; still no manual feed, no range on the gateway's printer (its own copies), none where the printer is not chosen (Amiga). Booklet is extra |
 | Print progress: copy/page/label counters, ^C cancels | partial | status-line messages only; no ^C cancel found |
-| Print Labels / Print Merge | has / partial | FILE_MERGE (letters, labels, one at a time) from a CSV/tab text file. Cannot read an Atari Works database (.STD/.DBF), which AW's merges use |
+| Print Labels / Print Merge | has / partial | FILE_MERGE (letters, labels, one at a time) from a CSV/tab text file. Reads an Atari Works database (.STD) too (M40 T40.7) |
 | Quit ^Q | has | FILE_QUIT |
 
 ### Edit
@@ -369,7 +369,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked. *Done but for hiding: dragged and resized in page view, Edit > Arrange > Size... from the keyboard.*
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).
-16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**.
+16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**. *The merge is done (M40 T40.7); Show Field Names/Data is not.*
 17. **Label Setup's free rows×cols, grid and label numbers**. *Done (M40 T40.5).*
 18. **Preferences**: default font and size, metric display, export line-end choice. *Done: File > Settings > Preferences (M40 T40.6).*
 19. **Show/Hide Ruler**.

@@ -767,6 +767,11 @@ void test_merge_reads_csv(void);
 void test_merge_reads_tabs(void);
 void test_merge_document(void);
 void test_merge_fields_in_rtf(void);
+void test_std_text_records(void);
+void test_std_every_kind_of_field(void);
+void test_std_number_rounding(void);
+void test_std_damaged(void);
+void test_std_merges(void);
 void test_merge_labels(void);
 void test_merge_labels_grid_and_numbers(void);
 void test_merge_row_height_in_rtf(void);
@@ -1804,6 +1809,11 @@ static const test_case g_cases[] = {
     { "merge_reads_tabs", test_merge_reads_tabs },
     { "merge_document", test_merge_document },
     { "merge_fields_in_rtf", test_merge_fields_in_rtf },
+    { "std_text_records", test_std_text_records },
+    { "std_every_kind_of_field", test_std_every_kind_of_field },
+    { "std_number_rounding", test_std_number_rounding },
+    { "std_damaged", test_std_damaged },
+    { "std_merges", test_std_merges },
     { "merge_labels", test_merge_labels },
     { "merge_labels_grid_and_numbers", test_merge_labels_grid_and_numbers },
     { "merge_row_height_in_rtf", test_merge_row_height_in_rtf },

@@ -1,0 +1,211 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Atari Works databases as merge data (format_std.h, M40 T40.7). The two
+   files were made in Atari Works 1.207 itself, the values here what it
+   showed on its own screen; only their fields and cells are kept, under a
+   head with the few bytes that are read. */
+#include <string.h>
+#include "test.h"
+#include "format_std.h"
+#include "format_txt.h"
+#include "merge.h"
+#include "platform.h"
+
+#define HEAD 0x19Eu
+
+static const u8 g_people[151] = {
+    0x10, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02, 0x00, 0x02, 0x04, 0x00,
+    0x4E, 0x61, 0x6D, 0x65, 0x10, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02,
+    0x00, 0x18, 0x04, 0x00, 0x54, 0x6F, 0x77, 0x6E, 0x10, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x5B,
+    0x00, 0x5B, 0x00, 0x02, 0x00, 0x2E, 0x03, 0x00, 0x41, 0x67, 0x65, 0x06, 0x01, 0x00, 0x00, 0x00,
+    0x07, 0x41, 0x6E, 0x6E, 0x20, 0x4C, 0x65, 0x65, 0x06, 0x01, 0x00, 0x00, 0x00, 0x04, 0x42, 0x61,
+    0x74, 0x68, 0x06, 0x01, 0x00, 0x00, 0x00, 0x02, 0x33, 0x34, 0x06, 0x01, 0x00, 0x00, 0x00, 0x03,
+    0x42, 0x6F, 0x62, 0x02, 0x04, 0x06, 0x01, 0x00, 0x00, 0x00, 0x03, 0x33, 0x2E, 0x35, 0x06, 0x01,
+    0x00, 0x00, 0x00, 0x08, 0x43, 0x79, 0x20, 0x59, 0x6F, 0x75, 0x6E, 0x67, 0x06, 0x01, 0x00, 0x00,
+    0x00, 0x04, 0x59, 0x6F, 0x72, 0x6B, 0x06, 0x01, 0x00, 0x00, 0x00, 0x05, 0x2D, 0x31, 0x32, 0x30,
+    0x30, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04
+};
+
+static const u8 g_types[255] = {
+    0x10, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02, 0x00, 0x02, 0x04, 0x00,
+    0x57, 0x6F, 0x72, 0x64, 0x10, 0x02, 0x00, 0x00, 0x20, 0x82, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02,
+    0x00, 0x18, 0x03, 0x00, 0x4E, 0x75, 0x6D, 0x10, 0x00, 0x00, 0x00, 0x00, 0x21, 0x00, 0x5B, 0x00,
+    0x5B, 0x00, 0x02, 0x00, 0x2E, 0x03, 0x00, 0x44, 0x61, 0x79, 0x10, 0x00, 0x00, 0x00, 0x00, 0x21,
+    0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02, 0x00, 0x44, 0x04, 0x00, 0x48, 0x6F, 0x75, 0x72, 0x10, 0x00,
+    0x00, 0x04, 0x00, 0x24, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02, 0x00, 0x5A, 0x04, 0x00, 0x42, 0x6F,
+    0x72, 0x6E, 0x10, 0x00, 0x00, 0x00, 0x00, 0x28, 0x00, 0x5B, 0x00, 0x5B, 0x00, 0x02, 0x00, 0x70,
+    0x05, 0x00, 0x43, 0x6C, 0x6F, 0x63, 0x6B, 0x10, 0x02, 0x00, 0x00, 0x20, 0x90, 0x00, 0x5B, 0x00,
+    0x5B, 0x00, 0x02, 0x00, 0x86, 0x05, 0x05, 0x54, 0x77, 0x69, 0x63, 0x65, 0x4E, 0x55, 0x4D, 0x2A,
+    0x32, 0x06, 0x01, 0x00, 0x00, 0x00, 0x03, 0x4F, 0x6E, 0x65, 0x0A, 0x01, 0x42, 0x48, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x06, 0x01, 0x00, 0x00, 0x00, 0x01, 0x78, 0x02, 0x04, 0x06, 0x01, 0x00,
+    0x00, 0x81, 0xCE, 0x06, 0x01, 0x00, 0x00, 0x03, 0x4D, 0x0A, 0x01, 0x42, 0xC8, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x06, 0x01, 0x00, 0x00, 0x00, 0x03, 0x54, 0x77, 0x6F, 0x0A, 0x01, 0xCA, 0x96,
+    0xB4, 0x38, 0x00, 0x00, 0x00, 0x00, 0x02, 0x04, 0x06, 0x01, 0x00, 0x00, 0x00, 0x01, 0x79, 0x06,
+    0x01, 0x00, 0x00, 0x84, 0xB2, 0x02, 0x04, 0x0A, 0x01, 0xCB, 0x16, 0xB4, 0x38, 0x00, 0x00, 0x00,
+    0x00, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04, 0x02, 0x04
+};
+
+static u8 g_file[1024];
+
+static u32 build(const u8 *tail, u32 n, u8 fields, u8 records)
+{
+    memset(g_file, 0, sizeof(g_file));
+    g_file[0] = '1';
+    g_file[1] = '0';
+    g_file[0x13F] = fields;
+    g_file[0x145] = records;
+    memcpy(g_file + HEAD, tail, n);
+    return HEAD + n;
+}
+
+static const char *cell(const wp_merge_data *d, u32 row, u32 col)
+{
+    static char t[64];
+    u32 i = row * d->fields + col, n = d->cell_len[i] < 63u ? d->cell_len[i] : 63u;
+    memcpy(t, d->bytes + d->cell_at[i], n);
+    t[n] = '\0';
+    return t;
+}
+
+/* The flags of field `f` of g_file, set. */
+static void set_flags(u32 f, u32 flags)
+{
+    u32 p = HEAD;
+    while (f-- > 0) p += 16u + g_file[p + 14] + g_file[p + 15];
+    g_file[p + 2] = (u8)(flags >> 24); g_file[p + 3] = (u8)(flags >> 16);
+    g_file[p + 4] = (u8)(flags >> 8);  g_file[p + 5] = (u8)flags;
+}
+
+/* Text fields, an empty cell, and the empty record after the last left out. */
+void test_std_text_records(void)
+{
+    wp_merge_data d;
+    u32 n = build(g_people, sizeof(g_people), 3, 4);
+
+    ASSERT_TRUE(format_std_looks_like(g_file, n));
+    ASSERT_TRUE(wp_merge_data_read(g_file, n, &d) == WP_OK);
+    ASSERT_EQ_U32(d.fields, 3);
+    ASSERT_EQ_U32(d.records, 3);
+    ASSERT_EQ_STR(cell(&d, 0, 0), "Name");
+    ASSERT_EQ_STR(cell(&d, 0, 2), "Age");
+    ASSERT_EQ_STR(cell(&d, 1, 0), "Ann Lee");
+    ASSERT_EQ_STR(cell(&d, 1, 1), "Bath");
+    ASSERT_EQ_STR(cell(&d, 2, 1), "");
+    ASSERT_EQ_STR(cell(&d, 2, 2), "3.5");
+    ASSERT_EQ_STR(cell(&d, 3, 0), "Cy Young");
+    ASSERT_EQ_STR(cell(&d, 3, 2), "-1200");
+    wp_merge_data_free(&d);
+}
+
+/* Every kind of field, in every way Atari Works shows it. */
+void test_std_every_kind_of_field(void)
+{
+    static const struct { u32 num, born, twice; const char *want[6]; } looks[4] = {
+        { 0x2082, 0x040024, 0x2090,  { "12.50", "12/24/1990", "25.00", "-1234567.00", "1/2/1993", "-2469134.00" } },
+        { 0x4882, 0x120024, 0x2090,  { "$12.50", "Monday, December 24, 1990", "25.00", "($1,234,567.00)", "Saturday, January 2, 1993", "-2469134.00" } },
+        { 0x1882, 0x080024, 0x2090,  { "12.5", "Dec 24, 1990", "25.00", "-1,234,567", "Jan 2, 1993", "-2469134.00" } },
+        { 0x8882, 0x080024, 0x10090, { "1,250.00%", "Dec 24, 1990", "2.50e+01", "-123,456,700.00%", "Jan 2, 1993", "-2.47e+06" } }
+    };
+    u32 n = build(g_types, sizeof(g_types), 7, 3), k;
+
+    for (k = 0; k < 4; k++) {
+        wp_merge_data d;
+        set_flags(1, looks[k].num);
+        set_flags(4, looks[k].born);
+        set_flags(6, looks[k].twice);
+        ASSERT_TRUE(wp_merge_data_read(g_file, n, &d) == WP_OK);
+        ASSERT_EQ_U32(d.fields, 7);
+        ASSERT_EQ_U32(d.records, 2);
+        ASSERT_EQ_STR(cell(&d, 0, 6), "Twice");      /* its formula is not its name */
+        ASSERT_EQ_STR(cell(&d, 1, 1), looks[k].want[0]);
+        ASSERT_EQ_STR(cell(&d, 1, 4), looks[k].want[1]);
+        ASSERT_EQ_STR(cell(&d, 1, 5), "2:05 PM");
+        ASSERT_EQ_STR(cell(&d, 1, 6), looks[k].want[2]);
+        ASSERT_EQ_STR(cell(&d, 2, 1), looks[k].want[3]);
+        ASSERT_EQ_STR(cell(&d, 2, 3), "y");
+        ASSERT_EQ_STR(cell(&d, 2, 4), looks[k].want[4]);
+        ASSERT_EQ_STR(cell(&d, 2, 5), "");
+        ASSERT_EQ_STR(cell(&d, 2, 6), looks[k].want[5]);
+        wp_merge_data_free(&d);
+    }
+}
+
+/* Numbers the two files have not: made here, a record each, two decimals. */
+void test_std_number_rounding(void)
+{
+    static const struct { u8 b[8]; u8 v11; u32 flags; const char *want; } nums[] = {
+        { { 0x3F, 0xF0, 0, 0, 0, 0, 0, 0 }, 1, 0x2082, "1.00" },
+        { { 0x3F, 0xB9, 0x99, 0x99, 0x99, 0x99, 0x99, 0x9A }, 1, 0x1082, "0.1" },
+        { { 0x40, 0x58, 0xFF, 0xF5, 0xC2, 0x8F, 0x5C, 0x29 }, 1, 0x2082, "100.00" },    /* 99.999 */
+        { { 0x3F, 0xEF, 0xF7, 0xCE, 0xD9, 0x16, 0x87, 0x2B }, 1, 0x8082, "99.90%" },    /* 0.999 */
+        { { 0x3F, 0xEF, 0xF7, 0xCE, 0xD9, 0x16, 0x87, 0x2B }, 1, 0x10082, "9.99e-01" },
+        { { 0x40, 0x23, 0xFF, 0x7C, 0xED, 0x91, 0x68, 0x73 }, 1, 0x10082, "1.00e+01" }, /* 9.999 */
+        { { 0xBF, 0x50, 0x62, 0x4D, 0xD2, 0xF1, 0xA9, 0xFC }, 1, 0x4082, "$0.00" },     /* -0.001 */
+        { { 0, 0, 0, 0, 0, 0, 0, 0 }, 0, 0x2882, "0.00" },
+        { { 0, 0, 0, 0, 0, 0, 0, 0 }, 0, 0x10082, "0.00e+00" },
+        { { 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF }, 0, 0x2082, "###" }
+    };
+    u32 k;
+
+    for (k = 0; k < sizeof(nums) / sizeof(nums[0]); k++) {
+        static const u8 field[] = { 0x10, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 'N', 10, 1 };
+        wp_merge_data d;
+        u32 n = build(field, sizeof(field), 1, 1);
+        if (nums[k].v11) g_file[1] = '1';
+        set_flags(0, nums[k].flags);
+        memcpy(g_file + n, nums[k].b, 8);
+        ASSERT_TRUE(wp_merge_data_read(g_file, n + 8u, &d) == WP_OK);
+        ASSERT_EQ_STR(cell(&d, 1, 0), nums[k].want);
+        wp_merge_data_free(&d);
+    }
+}
+
+/* Cut short anywhere, or any byte changed, it is refused or read, never
+   past its end (the sanitizer watches); a text list is not one. */
+void test_std_damaged(void)
+{
+    wp_merge_data d;
+    u32 n = build(g_types, sizeof(g_types), 7, 3), i;
+
+    for (i = 0; i < n; i++) {
+        u8 *cut = (u8 *)mem_alloc(i + 1u);
+        ASSERT_TRUE(cut != NULL);
+        if (cut == NULL) return;
+        memcpy(cut, g_file, i);
+        ASSERT_TRUE(!format_std_looks_like(cut, i));
+        mem_free(cut);
+    }
+    for (i = 0x13F; i < n; i++) {
+        u32 v;
+        for (v = 0; v < 3; v++) {
+            u8 was = g_file[i];
+            u8 *copy = (u8 *)mem_alloc(n);
+            if (copy == NULL) return;
+            g_file[i] = (u8)(v == 0 ? 0 : v == 1 ? 0xFF : was ^ 0x10);
+            memcpy(copy, g_file, n);
+            g_file[i] = was;
+            if (format_std_read(copy, n, &d) == WP_OK) wp_merge_data_free(&d);
+            mem_free(copy);
+        }
+    }
+    ASSERT_TRUE(!format_std_looks_like((const u8 *)"10,Name\nAnn\n", 12));
+}
+
+/* A letter merged from one. */
+void test_std_merges(void)
+{
+    static const char tmpl[] = "Dear \xc2\xabName\xc2\xbb of \xc2\xabTown\xc2\xbb\n";
+    wp_document doc;
+    wp_merge_data d;
+    u8 out[256];
+    u32 n = build(g_people, sizeof(g_people), 3, 4), copies = 0, len = 0;
+
+    ASSERT_TRUE(format_txt_import((const u8 *)tmpl, (u32)strlen(tmpl), &doc) == WP_OK);
+    ASSERT_TRUE(wp_merge_data_read(g_file, n, &d) == WP_OK);
+    ASSERT_TRUE(wp_merge_document(&doc, &d, &copies) == WP_OK);
+    ASSERT_EQ_U32(copies, 3);
+    ASSERT_TRUE(format_txt_export(&doc, out, sizeof(out) - 1u, &len) == WP_OK);
+    out[len] = '\0';
+    ASSERT_EQ_STR((const char *)out, "Dear Ann Lee of Bath\nDear Bob of \nDear Cy Young of York\n");
+    wp_merge_data_free(&d);
+    wp_document_free(&doc);
+}

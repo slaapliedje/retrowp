@@ -14,7 +14,8 @@
    by commas, semicolons or tabs (whichever the first line uses most),
    a field in double quotes where it holds one of those or a line
    break ("" inside is a quote). UTF-8, or else this machine's own
-   character set. See docs/document-model.md, "Mail merge". */
+   character set. Or it is an Atari Works database (format_std.h). See
+   docs/document-model.md, "Mail merge". */
 
 #define WP_MERGE_OPEN  "\xc2\xab"   /* « */
 #define WP_MERGE_CLOSE "\xc2\xbb"   /* » */
