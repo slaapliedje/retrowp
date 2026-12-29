@@ -246,12 +246,15 @@ void wp_pagecanvas_paint(const wp_pagecanvas *c, wp_document *doc, plat_gc *gc,
     u32 p;
     wp_page_device dev;
 
-    /* The desk. */
+    /* The desk: cleared first, since a shade lets what was there show
+       through it (the plain view's text, beside the page). */
+    (void)plat_fill_rect(gc, clip_x, clip_y, clip_w, clip_h, 255, 255, 255);
     (void)plat_fill_shade(gc, clip_x, clip_y, clip_w, clip_h, 50);
     memset(&dev, 0, sizeof(dev));
     dev.gc = gc;
     dev.x_px = c->x_px;
     dev.y_px = c->y_px;
+    dev.clips = c->gc_clips;
     for (p = 0; p < c->page_count; p++) {
         const wp_section *sec = &doc->sections[c->pages[p].section];
         i32 px = 0, py = 0, pw = 0, ph = 0, ml, mt, mr, mb, m = 6;
@@ -273,7 +276,8 @@ void wp_pagecanvas_paint(const wp_pagecanvas *c, wp_document *doc, plat_gc *gc,
            the printable ring is. */
         {
             const wp_paper *pp = wp_paper_match(sec->page_width, sec->page_height, NULL);
-            if (pp != NULL && pp->kind == (u8)WP_PAPER_DISC && py >= clip_y && py + ph <= clip_y + clip_h) {
+            if (pp != NULL && pp->kind == (u8)WP_PAPER_DISC &&
+                (c->gc_clips || (py >= clip_y && py + ph <= clip_y + clip_h))) {
                 circle(gc, px + pw / 2, py + ph / 2,
                        wp_pagecanvas_zx(c, WP_DISC_TWIPS / 2), wp_pagecanvas_zy(c, WP_DISC_TWIPS / 2));
                 circle(gc, px + pw / 2, py + ph / 2,

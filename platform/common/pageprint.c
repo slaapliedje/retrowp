@@ -30,7 +30,7 @@ typedef struct {
     i32 org_x, org_y;   /* where the paper's corner is on the device (a page on a screen) */
     i32 zoom;           /* percent: a screen's page view at its zoom; 100 on paper */
     wp_bool screen;     /* a screen's page view (wp_pageprint_page): text in its colours */
-    i32 clip_y0, clip_y1;   /* a screen's: only what lies wholly inside is drawn */
+    i32 clip_y0, clip_y1;   /* a screen's: only what lies inside is drawn (outside_clip) */
 } page_frame;
 
 /* The zoom in force, for the conversions handed to the border and
@@ -217,6 +217,14 @@ static u32 header_part(const u8 *text, u32 len, u32 *pos, wp_bool last, u32 page
     return n;
 }
 
+/* Whether what stands from y0 to y1 (device pixels) is left undrawn: out
+   of the rectangle altogether, or partly where the gc would not cut it. */
+static wp_bool outside_clip(const page_frame *fr, i32 y0, i32 y1)
+{
+    if (fr->dev->clips) return (wp_bool)(y1 < fr->clip_y0 || y0 > fr->clip_y1);
+    return (wp_bool)(y0 < fr->clip_y0 || y1 > fr->clip_y1);
+}
+
 /* The header or footer, in its own style, where the section puts it: the
    middle of the margin unless it says how far from the paper's edge. */
 static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_section *sec,
@@ -244,7 +252,7 @@ static void draw_margin_text(wp_document *doc, const page_frame *fr, const wp_se
     left = sec->margin_left;
     right = sec->page_width - sec->margin_right;
     baseline = wp_section_margin_line_top(sec, header, fm.ascent + fm.descent) + fm.ascent;
-    if (at_y(fr, baseline - fm.ascent) < fr->clip_y0 || at_y(fr, baseline + fm.descent) > fr->clip_y1) {
+    if (outside_clip(fr, at_y(fr, baseline - fm.ascent), at_y(fr, baseline + fm.descent))) {
         plat_font_close(font);   /* off a screen's view */
         return;
     }
@@ -653,7 +661,7 @@ static void draw_page(wp_document *doc, const page_frame *fr, u32 page, line_at 
                     if (clipped) {
                         /* A row is the height of its rule, its tallest cell. */
                         i32 lh = (line->flags & WP_LINE_ROW_FIRST) ? line->row_h_twips : line->height_twips;
-                        if (at_y(fr, ly) < fr->clip_y0 || at_y(fr, ly + lh) > fr->clip_y1) continue;
+                        if (outside_clip(fr, at_y(fr, ly), at_y(fr, ly + lh))) continue;
                     }
                     draw_one(doc, fr, sec, pi, para, layout, li, ly, font, cached, have_font, ascent, descent);
                 }

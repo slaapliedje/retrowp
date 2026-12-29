@@ -43,6 +43,11 @@ typedef struct {
        measured from the paper's edge lands there on the page. */
     i32 device_w_px;
     i32 device_h_px;
+    /* A screen's page view: the gc cuts what is drawn to the rectangle
+       being painted, so a line partly in it is drawn. Without, only a
+       line wholly inside is: a toolkit with no clip of its own (MUI)
+       would have it over the status line. */
+    wp_bool clips;
     /* How a band of a picture's black-and-white pixels is drawn:
        plat_draw_mono when NULL. A printer whose driver ignores raster
        copies -- SpeedoGDOS's do -- gives plat_mono_by_runs, which draws

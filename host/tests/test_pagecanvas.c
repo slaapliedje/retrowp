@@ -194,6 +194,42 @@ void test_pagecanvas_paint_keeps_to_view(void)
     wp_document_free(&doc);
 }
 
+/* A rectangle repainted through the middle of a line -- a message box
+   closed over it: the line is drawn again where the gc cuts it to the
+   rectangle, and left out where it does not. The desk is cleared before
+   it is shaded. */
+void test_pagecanvas_paint_part_of_a_line(void)
+{
+    wp_document doc;
+    wp_pagecanvas c;
+    i32 tx, ty, y;
+    u32 whole;
+
+    doc_of_lines(&doc, 5);
+    wp_pagecanvas_init(&c, px15, px15, tw15, tw15);
+    c.fit = WP_ZOOM_FIXED;
+    c.set_zoom = 100;
+    ASSERT_TRUE(wp_pagecanvas_update(&c, &doc, 640, 400) == WP_OK);
+    draw_host_reset_text();
+    draw_host_reset_fills();
+    wp_pagecanvas_paint(&c, &doc, (plat_gc *)&c, 0, 0, 0, 0, 640, 400);
+    ASSERT_TRUE(draw_host_text_count() > 0);
+    ASSERT_TRUE(draw_host_grey_fills(255) >= 2);   /* the desk, then the paper */
+    (void)draw_host_text_at(0, &tx, &ty);
+    y = ty - 2;                                    /* just above the first line's baseline */
+    draw_host_reset_text();
+    wp_pagecanvas_paint(&c, &doc, (plat_gc *)&c, 0, 0, 0, y, 640, 3);
+    ASSERT_EQ_U32(draw_host_text_count(), 0);
+    c.gc_clips = WP_TRUE;
+    wp_pagecanvas_paint(&c, &doc, (plat_gc *)&c, 0, 0, 0, y, 640, 3);
+    whole = draw_host_text_count();
+    ASSERT_TRUE(whole > 0);
+    (void)draw_host_text_at(0, &tx, &ty);
+    ASSERT_EQ_U32((u32)ty, (u32)(y + 2));
+    wp_pagecanvas_free(&c);
+    wp_document_free(&doc);
+}
+
 /* At a zoom, a word goes where the layout put it: its place measured in
    the face the layout used, not in the zoomed face (which a screen
    without one that small opens bigger, and whose widths would carry the

@@ -752,6 +752,7 @@ void test_pagecanvas_paint_caret_hit(void);
 void test_pagecanvas_note_at_foot(void);
 void test_pagecanvas_follow_select_snap(void);
 void test_pagecanvas_paint_keeps_to_view(void);
+void test_pagecanvas_paint_part_of_a_line(void);
 void test_pagecanvas_zoom_keeps_layout_places(void);
 void test_notes_insert_and_type(void);
 void test_notes_renumber(void);
@@ -1794,6 +1795,7 @@ static const test_case g_cases[] = {
     { "pagecanvas_note_at_foot", test_pagecanvas_note_at_foot },
     { "pagecanvas_follow_select_snap", test_pagecanvas_follow_select_snap },
     { "pagecanvas_paint_keeps_to_view", test_pagecanvas_paint_keeps_to_view },
+    { "pagecanvas_paint_part_of_a_line", test_pagecanvas_paint_part_of_a_line },
     { "pagecanvas_zoom_keeps_layout_places", test_pagecanvas_zoom_keeps_layout_places },
     { "notes_insert_and_type", test_notes_insert_and_type },
     { "notes_renumber", test_notes_renumber },

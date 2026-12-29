@@ -5123,8 +5123,16 @@ static void paint_page_view(short window_handle, VdiHdl vdi, GRECT area, GRECT r
     i32 ox = area.g_x - c->scroll_x, oy = area.g_y - c->scroll_y;
     i32 cx, cy, ch;
     wp_selection sel;
+    short pxy[4];
 
     if (x1 <= x0 || y1 <= y0) return;
+    /* A line partly in the rectangle is drawn, and cut to it here: a
+       closed message box takes the top off one and the foot off another. */
+    pxy[0] = (short)x0;
+    pxy[1] = (short)y0;
+    pxy[2] = (short)(x1 - 1);
+    pxy[3] = (short)(y1 - 1);
+    vs_clip(vdi, 1, pxy);
     memset(&gc, 0, sizeof(gc));
     gc.vdi = vdi;
     gc.window_handle = window_handle;
@@ -5318,6 +5326,7 @@ static void redraw_window_area(short window_handle, VdiHdl vdi, const GRECT *are
         if (r.g_y < doc_area.g_y) paint_rulerbar(window_handle, vdi, work, pxy);
         if (g_ctx.page_view && g_ctx.doc_loaded) {
             paint_page_view(window_handle, vdi, doc_area, r);
+            vs_clip(vdi, 1, pxy);
         } else {
             /* The text keeps to the document area as well as to the
                rectangle: its last line is a whole line, usually taller
@@ -7245,6 +7254,7 @@ void app_shell_run(void)
         /* Page view (pagecanvas.h): this screen's conversions at 100%. */
         g_ctx.canvas.x_px = atari_twips_to_px_x;
         g_ctx.canvas.y_px = atari_twips_to_px_y;
+        g_ctx.canvas.gc_clips = WP_TRUE;   /* paint_page_view's vs_clip */
         g_ctx.canvas.x_tw = atari_px_to_twips_x;
         g_ctx.canvas.y_tw = atari_px_to_twips_y;
         g_ctx.page_view_able = WP_TRUE;

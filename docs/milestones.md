@@ -4890,6 +4890,11 @@ From docs/gap-analysis.md, items 12 to 14.
   written as its field shows it. An old letter's fields are already read as
   «Name», so it and its database merge as they are. Its .DBF export, and
   showing data in place of the names, are not done.
+- Tried on a real PC, an AMD K6-III+ running GEM (gem4x86), 2026-12-27:
+  the Atari shell built natively for it and the ST's own program both run
+  there. It showed two faults in the Atari's Page View, both fixed: the
+  plain view's text showed through the grey beside the page, and a line
+  partly under a closed message box was not drawn again.
 
 ## Cross-Cutting "Done" Checklist (apply to every task)
 - [ ] Builds on host (+ target backend or stub).

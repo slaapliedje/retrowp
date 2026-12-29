@@ -55,6 +55,7 @@ typedef struct {
     wp_bool grid_on;
     wp_bool snap_on;
     i32 grid_twips;
+    wp_bool gc_clips;           /* wp_page_device.clips: the shell sets it where its gc does */
 } wp_pagecanvas;
 
 void wp_pagecanvas_init(wp_pagecanvas *c, wp_page_px_fn x_px, wp_page_px_fn y_px,
