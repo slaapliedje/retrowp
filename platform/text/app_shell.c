@@ -231,16 +231,6 @@ static wp_bool             g_help_doc_loaded = WP_FALSE;
 static wp_help_view_state g_help_view;
 static wp_bool             g_help_active = WP_FALSE;
 
-static const char g_sample_text[] =
-    "This is " WP_APP_NAME ", the portable word processor engine, running on "
-    TEXT_SYS_SAMPLE_WHERE "\n"
-    "\n"
-    "Press " TEXT_SYS_HELP_KEY " at any time for the built-in manual -- it covers the "
-    "editing keys, formatting, and everything else. The Help menu "
-    "opens the same manual at Editing Keys or Format Keys directly. "
-    "File > New (Ctrl+N) starts a fresh, empty document.\n";
-
-
 /* Relayouts only what actually needs it: a paragraph whose layout was
    never built (layout == NULL), one the engine marked layout_dirty (any
    content edit -- edit.c sets it on every insert/delete), or every
@@ -273,31 +263,13 @@ static wp_bool is_resize(u8 ascii, u8 scan)
     return (wp_bool)(ascii == 0 && scan == TCELL_SCAN_RESIZE);
 }
 
-/* Replaces the currently-open document with new_doc (already built and
-   owned by the caller), resetting the cursor to end-of-document and the
-   undo journal to empty. */
-static void replace_document(wp_document *new_doc, i32 content_width_twips)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(i32 content_width_twips)
 {
-    /* The swap itself is the portable one every backend shares; what is
-       left is the relayout and the cursor-at-the-end habit. */
-    wp_action_replace_document(&g_ctx, new_doc);
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
+    if (!g_ctx.doc_loaded) return;
     relayout_document(content_width_twips);
-    (*wp_keymap_cursor(&g_ctx)) = wp_pos_doc_end(&g_doc);
-}
-
-static wp_bool set_document_from_text(const u8 *utf8, u32 len, i32 content_width_twips)
-{
-    wp_document new_doc;
-
-    if (format_txt_import(utf8, len, &new_doc) != WP_OK) return WP_FALSE;
-    replace_document(&new_doc, content_width_twips);
-    return WP_TRUE;
-}
-
-static void load_sample_document(i32 content_width_twips)
-{
-    set_document_from_text((const u8 *)g_sample_text, (u32)strlen(g_sample_text),
-                            content_width_twips);
 }
 
 static wp_bool line_contains_pos(const wp_line *line, u32 run, u32 offset)
@@ -2034,9 +2006,8 @@ static wp_bool tx_dispatch_key(void)
         /* With no document there is nothing for the keymap to edit, and
            feeding it would work on a document that isn't there -- which
            is why this gate exists. But it used to swallow EVERY key, and
-           set_document_from_text() returns early WITHOUT setting
-           doc_loaded when format_txt_import fails. A failed startup
-           import therefore left the app in a state where only F1 did
+           start_empty_document() returns WITHOUT doc_loaded set when
+           memory runs out. A failed start therefore left the app in a state where only F1 did
            anything at all: no way to open a file, and -- since DOS has
            no menu bar to fall back on -- no way to quit either, short of
            killing the machine. Resolve the two actions that genuinely
@@ -2217,7 +2188,7 @@ void app_shell_run(void)
     }
     tx_menubar_init();
 
-    load_sample_document(tcell_col_to_twips(TX_SCREEN_COLS));
+    start_empty_document(tcell_col_to_twips(TX_SCREEN_COLS));
     /* The last run ended with work unsaved -- a crash, a reset, the
        power (recovery.h): offer it before anything else is opened.
        Recovering wins over a file named on the command line. */
@@ -2246,7 +2217,7 @@ void app_shell_run(void)
         redraw_screen();
     }
 
-    /* After the sample document is loaded AND the first full screen is
+    /* After the empty page is made AND the first full screen is
        painted -- so the marker's existence really does mean "the app
        came up", not merely "main() was entered". */
     g_tx_ci_active = tx_ci_mode();

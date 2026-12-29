@@ -17,8 +17,6 @@
    PC takes the PC's own character set. */
 #define TEXT_SYS_PRINTER          "PRN"
 #define TEXT_SYS_PRINTER_CODEPAGE 437
-/* The manual's key under TEXT_SYS_KEYMAP, for the sample document. */
-#define TEXT_SYS_HELP_KEY         "F1"
 /* The manual is read from this file when Help opens, not carried in the
    program: 30 KB of a 640 KB machine (M30, 2026-12-13; dos-platform.md). */
 #define TEXT_SYS_HELP_FILE        "C:\\RETROWP.HLP"
@@ -27,9 +25,5 @@
 /* The CI marker carries the free memory (text_sys_heap, sys_dos.c), the
    number M31 watches. */
 #define TEXT_SYS_HEAP_REPORT
-#define TEXT_SYS_SAMPLE_WHERE \
-    "real 16-bit DOS under Open Watcom. Word wrap and on-screen " \
-    "rendering are driven entirely through the platform.h metrics seam " \
-    "-- the engine itself has never heard of INT 10h or INT 16h."
 
 #endif /* WP_DOS_TEXT_MACHINE_H */

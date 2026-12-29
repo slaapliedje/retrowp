@@ -28,7 +28,7 @@ package still installs, retrowp works, and xretrowp says what it needs.
 
 Using it
 --------
-    retrowp                 the sample document
+    retrowp                 an empty page
     retrowp letter.rtf      opens a file
     xretrowp letter.rtf     the same, in a window (X's -display and
                             -geometry work too)

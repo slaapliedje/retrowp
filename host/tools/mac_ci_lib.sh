@@ -338,8 +338,7 @@ EOF
         # X focus alone is not enough: BasiliskII only starts delivering
         # keys to the guest after a real click inside its window. The
         # click lands on the RetroWP window's TITLE BAR, not its content
-        # area -- a content click would move the document caret, and
-        # this gate must leave the document exactly as it found it.
+        # area, which would move the caret.
         # BasiliskII tracks the ABSOLUTE host pointer (unlike ARAnyM and
         # unlike amiberry -- see T150 and the project memory), so a plain
         # mousemove to a computed coordinate is reliable here. The
@@ -353,8 +352,8 @@ EOF
         DISPLAY="$_xvfb_display" xdotool click 1 2>/dev/null
         sleep 1
 
-        # Motion keys only -- this gate must not mutate the document.
-        for _k in Right Right Left Escape; do
+        # The program opens on an empty page: the text counted is typed here.
+        for _k in r e t r o w p Left Right; do
             DISPLAY="$_xvfb_display" xdotool key "$_k" 2>/dev/null
             sleep 0.4
         done

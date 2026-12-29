@@ -208,22 +208,11 @@ static void relayout_document(i32 content_width_twips)
     (void)wp_pageview_relayout(&g_doc, content_width_twips);
 }
 
-static void load_sample_document(void)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(void)
 {
-    static const char text[] =
-        WP_APP_NAME "\n"
-        "\n"
-        "This is the word processor of the Atari ST, the Amiga, the Mac and "
-        "DOS, in a window of the Enlightenment libraries. It opens and saves "
-        "RTF, Markdown and plain text, and the same files go to and from "
-        "every one of those machines.\n"
-        "\n"
-        "Help is F1. File, Settings chooses whose keys it answers to: Word's, "
-        "WordStar's, WordPerfect's and more.\n";
-    wp_document nd;
-
-    if (format_txt_import((const u8 *)text, (u32)strlen(text), &nd) == WP_OK)
-        wp_action_replace_document(&g_ctx, &nd);
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
 }
 
 /* ---- The window's areas ------------------------------------------------ */
@@ -1612,7 +1601,7 @@ int app_shell_main(int argc, char **argv)
     wp_settings_apply(&g_ctx);
     wp_config_view_apply(&cfg, &g_ctx);
     wp_pageview_metrics(cfg.paper_metrics != 0 ? WP_METRICS_PAPER : WP_METRICS_SCREEN);
-    load_sample_document();
+    start_empty_document();
 
     g_win = elm_win_util_standard_add("retrowp", WP_APP_NAME);
     if (g_win == NULL) {

@@ -263,21 +263,6 @@ static i32 g_ui_scale = 1;
    document" case still forces a rebuild without a separate flag). */
 static i32 g_content_width_twips = 0;
 
-static const char g_sample_text[] =
-    WP_APP_NAME " on Mac Classic (M12 Phase 2)\n"
-    "\n"
-    "This is a real Toolbox window with a working menu bar, built by\n"
-    "folding platform/common/actions.c's g_wp_actions[] over Menu\n"
-    "Manager calls (NewMenu/InsertMenuItem/InsertMenu).\n"
-    "\n"
-    "Press j/k to move the cursor down/up, i to enter Insert mode,\n"
-    "Esc to return to Normal mode, :q Enter to quit.\n"
-    "\n"
-    "Press F1 at any time for the built-in manual -- it covers the\n"
-    "editing keys, formatting, and everything else. The Help menu\n"
-    "opens the same manual at Editing Keys or Format Keys directly.\n"
-    "File > New (Ctrl+N) starts a fresh, empty document.\n";
-
 /* Relayouts only what actually needs it, mirroring platform/amiga/
    app_shell.c's relayout_document exactly -- see docs/layout.md. A
    paragraph is rebuilt when its layout was never built (layout == NULL),
@@ -296,24 +281,11 @@ static void relayout_document(i32 content_width_twips)
     (void)wp_pageview_relayout(&g_mac_doc, content_width_twips);
 }
 
-static wp_bool set_document_from_text(const u8 *utf8, u32 len)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(void)
 {
-    wp_document new_doc;
-
-    if (format_txt_import(utf8, len, &new_doc) != WP_OK) return WP_FALSE;
-    /* The portable swap: frees the old document AND its undo journal and
-       resets the scheme. This shell used to do the swap by hand and
-       skipped the journal, so an Undo after Open replayed the previous
-       document's edits against freed memory. The new document's
-       paragraphs have layout == NULL, which relayout_document already
-       treats as needing a rebuild. */
-    wp_action_replace_document(&g_ctx, &new_doc);
-    return WP_TRUE;
-}
-
-static void load_sample_document(void)
-{
-    set_document_from_text((const u8 *)g_sample_text, (u32)strlen(g_sample_text));
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
 }
 
 /* -- C string -> Pascal string, shared by menu/path construction ---- */
@@ -2400,7 +2372,7 @@ void app_shell_run(void)
     wp_config_view_apply(&cfg, &g_ctx);
     wp_pageview_metrics(cfg.paper_metrics != 0 ? WP_METRICS_PAPER : WP_METRICS_SCREEN);   /* pageview.h */
     g_ui_scale = wp_rulerbar_ui_scale((i32)(qd.screenBits.bounds.right - qd.screenBits.bounds.left), cfg.ui_scale);
-    load_sample_document();
+    start_empty_document();
 
     /* The help manual is parsed when Help opens (help_doc_ensure). */
 

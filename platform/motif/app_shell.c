@@ -224,22 +224,11 @@ static void relayout_document(i32 content_width_twips)
     (void)wp_pageview_relayout(&g_doc, content_width_twips);
 }
 
-static void load_sample_document(void)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(void)
 {
-    static const char text[] =
-        WP_APP_NAME " under Motif\n"
-        "\n"
-        "This is the word processor of the Atari ST, the Amiga, the Mac and "
-        "DOS, in an X11 window: Atari System V and AMIX, and any Unix with "
-        "Motif. Word wrap and the page are drawn through the platform.h "
-        "metrics seam -- the engine has never heard of X.\n"
-        "\n"
-        "The keys are WordPerfect's: F7 to exit, F3 for help, Shift+F7 to "
-        "print. Alt with a menu's letter opens it.\n";
-    wp_document nd;
-
-    if (format_txt_import((const u8 *)text, (u32)strlen(text), &nd) == WP_OK)
-        wp_action_replace_document(&g_ctx, &nd);
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
 }
 
 /* ---- The window's areas ------------------------------------------------ */
@@ -1529,7 +1518,7 @@ void app_shell_main(int argc, char **argv)
     wp_config_view_apply(&cfg, &g_ctx);
     wp_pageview_metrics(cfg.paper_metrics != 0 ? WP_METRICS_PAPER : WP_METRICS_SCREEN);
     g_ui_scale = wp_rulerbar_ui_scale((i32)DisplayWidth(g_dpy, DefaultScreen(g_dpy)), cfg.ui_scale);
-    load_sample_document();
+    start_empty_document();
 
     /* The main window: the menu bar, and a form holding the drawing area
        with its scroll bars along the right and the bottom. */

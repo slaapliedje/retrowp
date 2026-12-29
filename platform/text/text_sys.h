@@ -19,12 +19,9 @@
      TEXT_SYS_OFFLOAD_ENDPOINT the gateway's link by default
      TEXT_SYS_PRINTER          where a printout goes (printer_path, app_ctx.h)
      TEXT_SYS_PRINTER_CODEPAGE the printer's character set
-     TEXT_SYS_HELP_KEY         the manual's key under TEXT_SYS_KEYMAP ("F1")
      TEXT_SYS_MAX_COLS         the widest screen the shell lays out
      TEXT_SYS_ESC_IS_ALT       if defined, Esc then a key is Alt with it
-                               under WordPerfect (a terminal with no Alt)
-     TEXT_SYS_SAMPLE_WHERE     the rest of the sample document's first
-                               sentence: where it is running */
+                               under WordPerfect (a terminal with no Alt) */
 
 /* Before anything is drawn, and as the program leaves: DOS sets its text
    mode and takes Ctrl+Break and the critical-error handler; Unix starts

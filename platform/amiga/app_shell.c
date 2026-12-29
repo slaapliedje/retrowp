@@ -220,21 +220,6 @@ static wp_bool           g_help_active = WP_FALSE;
    document" case still forces a rebuild without a separate flag). */
 static i32 g_content_width_twips = 0;
 
-static const char g_sample_text[] =
-    WP_APP_NAME " on Amiga (M9 T9.1b)\n"
-    "\n"
-    "This is a real MUI Application/Window with a working menu,\n"
-    "built by folding platform/common/actions.c's g_wp_actions[]\n"
-    "table over a Menustrip/Menu/Menuitem hierarchy.\n"
-    "\n"
-    "Press j/k to move the cursor down/up, i to enter Insert mode,\n"
-    "Esc to return to Normal mode, :q Enter to quit.\n"
-    "\n"
-    "Press F1 at any time for the built-in manual -- it covers the\n"
-    "editing keys, formatting, and everything else. The Help menu\n"
-    "opens the same manual at Editing Keys or Format Keys directly.\n"
-    "File > New (Ctrl+N) starts a fresh, empty document.\n";
-
 /* Relayouts every paragraph at content_width_twips, mirroring platform/
    atari/app_shell.c's relayout_document exactly -- see docs/layout.md.
    Records the width used so amiga_core_paint can tell a real resize (width
@@ -275,21 +260,6 @@ static void amiga_relayout_after_edit(void)
     relayout_document(g_content_width_twips);
 }
 
-static wp_bool set_document_from_text(const u8 *utf8, u32 len)
-{
-    wp_document new_doc;
-
-    if (format_txt_import(utf8, len, &new_doc) != WP_OK) return WP_FALSE;
-    /* The portable swap: frees the old document AND its undo journal and
-       resets the scheme. This shell used to do the swap by hand and
-       skipped the journal, so an Undo after Open replayed the previous
-       document's edits against freed memory. The new document's
-       paragraphs have layout == NULL, which relayout_document already
-       treats as needing a rebuild. */
-    wp_action_replace_document(&g_ctx, &new_doc);
-    return WP_TRUE;
-}
-
 static const char *g_start_file = NULL;
 
 void app_shell_set_start_file(const char *path)
@@ -297,9 +267,11 @@ void app_shell_set_start_file(const char *path)
     g_start_file = path;
 }
 
-static void load_sample_document(void)
+/* The program opens on an empty page, made as File > New makes one: the
+   writer's own typeface and size, and the default style sheet. */
+static void start_empty_document(void)
 {
-    set_document_from_text((const u8 *)g_sample_text, (u32)strlen(g_sample_text));
+    (void)wp_action_find(WP_ACT_FILE_NEW)->handler(&g_ctx);
 }
 
 /* -- File Open/Save via asl.library (the real native picker, mirroring
@@ -2351,7 +2323,7 @@ static void amiga_alarm_close(void)
 }
 
 /* The start (amiga_ui.h): the libraries the word processor needs, the
-   configuration, the sample document or the one named on the command line.
+   configuration, an empty page or the document named on the command line.
    The toolkit's own library is the toolkit's (amiga_ui_open_library). */
 wp_bool amiga_core_start(void)
 {
@@ -2408,7 +2380,7 @@ wp_bool amiga_core_start(void)
        choice in RetroWP: Workbench made it. */
     g_ctx.printer_driver = WP_PRN_AMIGA;
     g_ctx.view.line_px = amiga_twips_to_px_y; /* the conversion amiga_core_paint advances y with */
-    load_sample_document();
+    start_empty_document();
     if (g_start_file != NULL && g_start_file[0] != '\0') {
         wp_image_sink sink;   /* its pictures to the cache, as File > Open does */
         wp_image_cache_sink(&sink, amiga_format_image_cache_path, &g_amiga_image_cache_counter);

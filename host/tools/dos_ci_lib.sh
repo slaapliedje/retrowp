@@ -106,7 +106,7 @@ run_dos_smoke_once() {
 #
 # Two independent signals, neither of which parses a screenshot:
 #   1. RETROWP.ALV appears with a COUNT in it -> the app entered text
-#      mode, laid out the sample document, painted a full screen and
+#      mode, laid out its empty page, painted a full screen and
 #      reached its key loop.
 #   2. that count advances after real injected keystrokes -> it is still
 #      running and still reading the keyboard. DOSBox cannot report a
@@ -192,8 +192,8 @@ run_dos_app_once() {
         [ -n "$_wid" ] && DISPLAY="$_xvfb_display" xdotool windowfocus "$_wid" 2>/dev/null
         sleep 1
 
-        # Motion keys only -- this gate must not mutate the document.
-        for _k in Right Right Left Escape; do
+        # The program opens on an empty page: the text counted is typed here.
+        for _k in r e t r o w p Left Right; do
             if [ -n "$_wid" ]; then
                 DISPLAY="$_xvfb_display" xdotool key --window "$_wid" "$_k" 2>/dev/null
             else

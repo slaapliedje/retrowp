@@ -21,12 +21,6 @@
    (text_sys_printer_ready), then quiet. */
 #define TEXT_SYS_PRINTER          "|lp -s 2>/dev/null"
 #define TEXT_SYS_PRINTER_CODEPAGE 1252
-/* The manual's key under TEXT_SYS_KEYMAP, for the sample document. */
-#define TEXT_SYS_HELP_KEY         "F3"
 #define TEXT_SYS_MAX_COLS         255
-#define TEXT_SYS_SAMPLE_WHERE \
-    "a Unix terminal, through curses. Word wrap and on-screen " \
-    "rendering are driven entirely through the platform.h metrics seam " \
-    "-- the engine itself has never heard of curses or termcap."
 
 #endif /* WP_UNIX_TEXT_MACHINE_H */
