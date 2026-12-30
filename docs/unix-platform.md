@@ -376,6 +376,15 @@ runs has the fix since 2026-12-26 (and WinUAE took it, its pull request
 that passes elsewhere, is probably this: point `HATARI_ASV` at a fixed
 build.
 
+A third fault of the same family turned up on 2026-12-29: exit code 138
+(Bus Error), three runs out of three, in `msword_find_jumps_to_match`.
+The core stopped at an `rts` just past a page boundary, after a
+`movem.l (sp)+` at the page's end. Hatari wrote the new stack pointer
+before the instruction's last prefetch; when that prefetch faulted, the
+instruction started again from the beginning and moved the pointer a
+second time. With the pointer written after the prefetch the same binary
+passes, 916 of 916. The gate's Hatari has this fix since 2026-12-29.
+
 ## The package
 
 `make unix-pkg` lays out an SVR4 package in `build/unixpkg`
