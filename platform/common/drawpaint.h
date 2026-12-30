@@ -13,4 +13,10 @@
 wp_bool wp_paint_drawing(plat_gc *gc, const wp_document *doc, const wp_image_desc *desc,
                          i32 x, i32 y, i32 w, i32 h);
 
+/* A picture hidden on the screen (docmodel.h's `hidden`), there: a grey
+   box with its name in the corner. WP_FALSE (nothing drawn) when desc is
+   not hidden. For screens only: a hidden picture prints. */
+wp_bool wp_paint_hidden(plat_gc *gc, const wp_document *doc, const wp_image_desc *desc,
+                        i32 x, i32 y, i32 w, i32 h);
+
 #endif /* WP_DRAWPAINT_H */

@@ -586,6 +586,26 @@ wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
     return wp_edit_set_image(doc, journal, section, paragraph, &desc);
 }
 
+wp_status wp_edit_set_image_hidden(wp_document *doc, wp_undo_journal *journal,
+                                   u32 section, u32 paragraph, wp_bool hidden,
+                                   const u8 *name, u32 len)
+{
+    wp_section *sec = wp_document_section_get(doc, section);
+    wp_paragraph *para = sec != NULL ? wp_section_paragraph_get(sec, paragraph) : NULL;
+    const wp_image_desc *old;
+    wp_image_desc desc;
+
+    if (para == NULL || para->kind != (u8)WP_PARA_IMAGE) return WP_RANGE;
+    old = wp_document_image_get(doc, para->image);
+    if (old == NULL) return WP_RANGE;
+    desc = *old;   /* a copy: adding may move the table */
+    desc.hidden = (u8)(hidden ? 1 : 0);
+    if (len > 0 && (desc.source_name.length != len ||
+                    memcmp(wp_strpool_get(&doc->strings, desc.source_name), name, len) != 0) &&
+        wp_strpool_append(&doc->strings, name, len, &desc.source_name) != WP_OK) return WP_NOMEM;
+    return wp_edit_set_image(doc, journal, section, paragraph, &desc);
+}
+
 /* WP_OP_ADD_IMAGE's change, and WP_OP_REMOVE_IMAGE's undone. */
 static wp_status image_para_in(wp_document *doc, const wp_op *op)
 {

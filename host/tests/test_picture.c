@@ -561,3 +561,123 @@ void test_shape_menu(void)
     ASSERT_EQ_U32((u32)WP_ACT_EDIT_DRAWPATTERN, out.action_id);
     rig_down(&r);
 }
+
+/* A picture dragged onto the next page, from the text and then back from
+   its frame; each one undo step. */
+void test_picture_drag_to_page(void)
+{
+    static rig r;
+    wp_pagecanvas_picture a, b;
+    i32 px, py, pw, ph, qx, qy;
+    wp_pos at;
+    u32 i, paras, pi, si;
+
+    ASSERT_TRUE(rig_up(&r));
+    /* Text enough for three pages after the picture. */
+    memset(&at, 0, sizeof(at));
+    at.paragraph = 2;
+    for (i = 0; i < 150; i++) {
+        ASSERT_TRUE(wp_edit_split_paragraph(&r.doc, &r.j, at, NULL) == WP_OK);
+        ASSERT_TRUE(wp_edit_insert_text(&r.doc, &r.j, at, (const u8 *)"Line", 4, NULL) == WP_OK);
+    }
+    again(&r);
+    ASSERT_TRUE(r.ctx.canvas.page_count >= 3);
+    paras = r.doc.sections[0].para_count;
+    ASSERT_TRUE(wp_pagecanvas_picture_rect(&r.ctx.canvas, &r.doc, 0, 1, &a));
+    ASSERT_EQ_U32(a.page, 0);
+    ASSERT_TRUE(wp_pagecanvas_page_rect(&r.ctx.canvas, 0, &qx, &qy, &pw, &ph));
+    ASSERT_TRUE(wp_pagecanvas_page_rect(&r.ctx.canvas, 1, &px, &py, &pw, &ph));
+    /* To 200, 300 pixels from the second page's corner. */
+    ASSERT_TRUE(drag(&r, a.cx + 20, a.cy + 20, px + 200 - a.cx, py + 300 - a.cy));
+    ASSERT_EQ_U32(r.doc.sections[0].para_count, paras);
+    si = wp_keymap_cursor(&r.ctx)->section;
+    pi = wp_keymap_cursor(&r.ctx)->paragraph;
+    ASSERT_TRUE(pi > 1);
+    ASSERT_TRUE(wp_pagecanvas_picture_rect(&r.ctx.canvas, &r.doc, si, pi, &b));
+    ASSERT_EQ_U32(b.page, 1);
+    ASSERT_EQ_U32((u32)(b.cx - px), 200);
+    ASSERT_EQ_U32((u32)(b.cy - py), 300);
+    /* And back. */
+    ASSERT_TRUE(drag(&r, b.cx + 20, b.cy + 20, qx + 250 - b.cx, qy + 400 - b.cy));
+    ASSERT_TRUE(wp_pagecanvas_picture_rect(&r.ctx.canvas, &r.doc, 0, wp_keymap_cursor(&r.ctx)->paragraph, &b));
+    ASSERT_EQ_U32(b.page, 0);
+    ASSERT_EQ_U32((u32)(b.cx - qx), 250);
+    ASSERT_EQ_U32((u32)(b.cy - qy), 400);
+    ASSERT_TRUE(wp_edit_undo(&r.doc, &r.j) == WP_OK);
+    ASSERT_TRUE(wp_edit_undo(&r.doc, &r.j) == WP_OK);
+    again(&r);
+    ASSERT_EQ_U32(r.doc.sections[0].para_count, paras);
+    ASSERT_EQ_U32(r.doc.sections[0].paras[1].kind, WP_PARA_IMAGE);
+    ASSERT_EQ_U32(r.doc.sections[0].paras[1].frame, 0);
+    ASSERT_TRUE(wp_edit_redo(&r.doc, &r.j) == WP_OK);
+    ASSERT_TRUE(r.doc.sections[0].paras[1].kind != WP_PARA_IMAGE);
+    ASSERT_EQ_U32(g_left, 0);
+    rig_down(&r);
+}
+
+/* Arrange > Hide Picture... asks a name, Show Picture brings it back;
+   RTF keeps both. */
+void test_picture_hide(void)
+{
+    static rig r;
+    const wp_action *act = wp_action_find(WP_ACT_EDIT_ARRANGE);
+    static u8 rtf[65536];
+    wp_document back;
+    wp_drawing_builder b;
+    static const i16 box[4] = { 0, 0, 100, 100 };
+    wp_image h;
+    u32 len = 0, i, found = 0;
+    wp_key_event ev;
+    const char *t;
+
+    ASSERT_TRUE(rig_up(&r) && act != NULL);
+    wp_keymap_cursor(&r.ctx)->paragraph = 1;
+    window_host_next_choice(2);
+    ASSERT_TRUE(act->handler(&r.ctx) == WP_OK);
+    ASSERT_TRUE(r.ctx.prompt.active);
+    memset(&ev, 0, sizeof(ev));
+    ev.special = (u16)WP_KEY_BACKSPACE;
+    for (i = 0; i < 64; i++) (void)wp_keymap_feed_key(&r.ctx, ev, 0);
+    for (t = "Lo{go"; *t; t++) {
+        memset(&ev, 0, sizeof(ev));
+        ev.codepoint = (u8)*t;
+        (void)wp_keymap_feed_key(&r.ctx, ev, 0);
+    }
+    press(&r, WP_KEY_ENTER);
+    ASSERT_EQ_U32(shown(&r.doc)->hidden, 1);
+    ASSERT_EQ_U32(shown(&r.doc)->source_name.length, 5);
+    /* Sized, it stays hidden; shown again, it keeps its name. */
+    ASSERT_TRUE(wp_action_picture_size(&r.ctx, 0, 1, 2000, 1000));
+    ASSERT_EQ_U32(shown(&r.doc)->hidden, 1);
+    window_host_next_choice(2);
+    ASSERT_TRUE(act->handler(&r.ctx) == WP_OK);
+    ASSERT_EQ_U32(shown(&r.doc)->hidden, 0);
+    ASSERT_EQ_U32(shown(&r.doc)->source_name.length, 5);
+    ASSERT_TRUE(wp_edit_undo(&r.doc, &r.j) == WP_OK);
+    ASSERT_EQ_U32(shown(&r.doc)->hidden, 1);
+
+    /* Two drawings, the first hidden: RTF says which. */
+    wp_drawing_builder_init(&b);
+    wp_drawing_shape(&b, WP_DRAW_RECT, box);
+    ASSERT_TRUE(b.error == WP_OK);
+    for (i = 0; i < 2; i++) {
+        ASSERT_TRUE(wp_document_drawing_add(&r.doc, b.bytes, b.length, 100, 100, 1440, 1440, "A", &h) == WP_OK);
+        r.doc.images[h].hidden = (u8)(i == 0);
+        ASSERT_TRUE(wp_edit_add_image(&r.doc, &r.j, 0, 2 + i, wp_document_image_get(&r.doc, h), 0) == WP_OK);
+    }
+    wp_drawing_builder_free(&b);
+    ASSERT_TRUE(format_rtf_export(&r.doc, rtf, sizeof(rtf), &len) == WP_OK);
+    ASSERT_TRUE(format_rtf_import(rtf, len, &back) == WP_OK);
+    for (i = 0; i < back.sections[0].para_count; i++) {
+        const wp_paragraph *p = &back.sections[0].paras[i];
+        const wp_image_desc *d;
+        if (p->kind != (u8)WP_PARA_IMAGE) continue;
+        d = wp_document_image_get(&back, p->image);
+        ASSERT_EQ_U32(d->hidden, found == 0);
+        ASSERT_EQ_U32(d->source_name.length, found == 0);
+        found++;
+    }
+    ASSERT_EQ_U32(found, 2);
+    wp_document_free(&back);
+    rig_down(&r);
+}

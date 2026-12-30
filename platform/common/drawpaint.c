@@ -46,3 +46,47 @@ wp_bool wp_paint_drawing(plat_gc *gc, const wp_document *doc, const wp_image_des
     (void)wp_drawing_render_image(doc, desc, x, y, w, h, &sink);
     return WP_TRUE;
 }
+
+#define NAME_TWIPS 200   /* the name in a hidden picture's box: 10 point */
+
+wp_bool wp_paint_hidden(plat_gc *gc, const wp_document *doc, const wp_image_desc *desc,
+                        i32 x, i32 y, i32 w, i32 h)
+{
+    static const u8 black[3] = { 0, 0, 0 };
+    plat_font *f = NULL;
+    const u8 *name;
+    u32 len;
+    i32 tw = 0, th;
+    wp_bool paper;
+
+    if (desc == NULL || !desc->hidden) return WP_FALSE;
+    if (w <= 0 || h <= 0) return WP_TRUE;
+    (void)plat_fill_shade(gc, x, y, w, h, 25);   /* not cleared: words under it show through */
+    len = desc->source_name.length;
+    if (len == 0 || desc->display_height_twips <= 0 || desc->display_width_twips <= 0) return WP_TRUE;
+    name = wp_strpool_get(&doc->strings, desc->source_name);
+    /* As tall as ten point is at this box's own scale, and as much of
+       the name as fits across it. */
+    th = NAME_TWIPS;
+    while (th > 4 && h > 0x7FFFFFFFL / th) th /= 2;
+    th = (h * th) / desc->display_height_twips;
+    if (th < 6) th = 6;
+    if (th + 1 > h) return WP_TRUE;
+    paper = plat_metrics_paper();
+    plat_metrics_set_paper(WP_FALSE);
+    if (plat_font_open((const u8 *)"", 0, NAME_TWIPS, (u16)(PLAT_FAMILY_SWISS << PLAT_FAMILY_SHIFT), &f) == WP_OK) {
+        while (len > 0) {
+            if (plat_measure_text(f, name, len, &tw) != WP_OK) len = 0;
+            tw = (tw * th + NAME_TWIPS / 2) / NAME_TWIPS;
+            if (tw + 4 <= w) break;
+            do len--; while (len > 0 && (name[len] & 0xC0u) == 0x80u);
+        }
+        plat_font_close(f);
+    } else {
+        len = 0;
+    }
+    plat_metrics_set_paper(paper);
+    if (len == 0) return WP_TRUE;
+    (void)wp_dev_draw_text(gc, x + 3, y + 1, th, NAME_TWIPS, 0, WP_DRAW_TEXT_TOP, 0, (u8)PLAT_FAMILY_SWISS, black, name, (u16)len);
+    return WP_TRUE;
+}

@@ -294,7 +294,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Select All ^A | partial | WP_MLOP_SELECT_ALL on ^A. Not in the ST Edit menu |
 | Select Picture ^Z | has | a click on it in page view, or the caret on it (M40 T40.2); ^Z goes to the next one |
 | Draw Pattern ^D (fill pattern, line width) | has | Edit > Draw Pattern... (M40 T40.3): line thickness and five greys; Atari Works also has hatched patterns |
-| Hide/Show Picture | missing | |
+| Hide/Show Picture | has | Edit > Arrange > Hide Picture... / Show Picture (M40 T40.9), with a name, as AW; the box is grey on the screen, the picture prints |
 | Import Picture (GEM .GEM, IMG) | has | TOOLS_INSERTIMAGE ^G: GEM/WMF metafiles plus IMG/IFF/PCX/BMP/MacPaint (bitmapfile.h). ST: key only, no menu row |
 | Correct Aspect Ratio | has (implicit) | ST Medium is drawn half height so shapes stay square (help: "keeps them square") |
 | Begin Merge (pick DB, pick field) | partial | Tools > Insert Field... picks a field from a text data file, not an AW database |
@@ -366,7 +366,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 10. **Copy/Paste Format keys ^K/^Y** on Define Style/Style, and **Delete Format**. *Done: ^K/^Y under the Atari Works keys, Format > Delete Style....*
 11. **Date/time insert, Shift^D/Shift^T**: needs a clock in retroplat's seam. *Done: plat_clock_now in retroplat, Edit > Insert Date/Time.*
 12. **Multiple open documents (Activate Document)**, with ^W as Close, not Quit. *Done: File > Documents... and Close, up to eight, each with its own recovery file.*
-13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked. *Done but for hiding: dragged and resized in page view, Edit > Arrange > Size... from the keyboard.*
+13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked. *Done: dragged and resized in page view, to another page too, Edit > Arrange > Size... from the keyboard; hidden and shown from Arrange.*
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).
 16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**. *The merge is done (M40 T40.7); Show Field Names/Data is not.*

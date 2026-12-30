@@ -1611,7 +1611,10 @@ static void draw_content(WindowPtr w)
                 if (para->kind == (u8)WP_PARA_IMAGE) {
                     const wp_image_desc *img = wp_document_image_get(&g_mac_doc, para->image);
 
-                    if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
+                    if (wp_paint_hidden((plat_gc *)&gc, &g_mac_doc, img, x_px, text_y,
+                                        mac_twips_to_px(line->width_twips), text_h_px)) {
+                        /* its grey box is all there is to see */
+                    } else if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
                         /* A drawing, at this screen's own resolution. */
                         (void)wp_paint_drawing((plat_gc *)&gc, &g_mac_doc, img, x_px, text_y,
                                                mac_twips_to_px(line->width_twips), text_h_px);

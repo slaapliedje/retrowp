@@ -205,7 +205,7 @@ wp_bool wp_draw_choose(wp_app_ctx *ctx)
    paragraph that follows some of that page's text -- never inside a
    table, or between a paragraph and its notes. After the section's last
    paragraph, or before the document's first, where there is no such. */
-static wp_bool shape_anchor(wp_app_ctx *ctx, u32 page, u32 *si_out, u32 *pi_out)
+wp_bool wp_draw_anchor(wp_app_ctx *ctx, u32 page, u32 *si_out, u32 *pi_out)
 {
     u32 si = ctx->canvas.pages[page].section, s, i, now = 0;
     const wp_section *sec;
@@ -252,7 +252,7 @@ wp_bool wp_draw_place(wp_app_ctx *ctx, u32 page, i32 x0, i32 y0, i32 x1, i32 y1)
 
     g_armed = WP_FALSE;
     if (page >= c->page_count) return WP_FALSE;
-    if (!shape_anchor(ctx, page, &si, &pi)) {
+    if (!wp_draw_anchor(ctx, page, &si, &pi)) {
         wp_action_tell(ctx, "One paragraph fills this page: break it to draw here");
         return WP_FALSE;
     }
@@ -342,7 +342,13 @@ wp_bool wp_draw_set_pattern(wp_app_ctx *ctx, i32 pen, i32 grey)
     s.filled = (u8)(grey >= 0);
     s.fill_rgb[0] = s.fill_rgb[1] = s.fill_rgb[2] = (u8)(grey < 0 ? 255 : grey);
     st = wp_shape_desc(ctx->doc, &s, &desc);
-    if (st == WP_OK) st = wp_edit_set_image(ctx->doc, ctx->journal, cur->section, cur->paragraph, &desc);
+    if (st == WP_OK) {
+        const wp_image_desc *old = wp_document_image_get(ctx->doc,
+            ctx->doc->sections[cur->section].paras[cur->paragraph].image);
+        desc.hidden = old->hidden;
+        desc.source_name = old->source_name;
+        st = wp_edit_set_image(ctx->doc, ctx->journal, cur->section, cur->paragraph, &desc);
+    }
     if (st != WP_OK) wp_action_tell(ctx, "Not enough memory to change that");
     return (wp_bool)(st == WP_OK);
 }

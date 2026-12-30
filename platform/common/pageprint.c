@@ -575,7 +575,11 @@ static void draw_one(wp_document *doc, const page_frame *fr, wp_section *sec, u3
 
         /* A drawing at the printer's own resolution; a bitmap
            dithered to it; an outline where neither can be. */
-        if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
+        if (fr->dev->screen && img != NULL && img->hidden) {
+            (void)wp_paint_hidden(fr->dev->gc, doc, img, at_x(fr, px), at_y(fr, py),
+                                  at_x(fr, px + line->width_twips) - at_x(fr, px),
+                                  at_y(fr, py + line->text_height_twips) - at_y(fr, py));
+        } else if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
             (void)wp_paint_drawing(fr->dev->gc, doc, img, at_x(fr, px), at_y(fr, py),
                                    at_x(fr, px + line->width_twips) - at_x(fr, px),
                                    at_y(fr, py + line->text_height_twips) - at_y(fr, py));

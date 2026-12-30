@@ -348,6 +348,13 @@ wp_status wp_edit_set_frame(wp_document *doc, wp_undo_journal *journal,
 wp_status wp_edit_set_image_size(wp_document *doc, wp_undo_journal *journal,
                                  u32 section, u32 paragraph, i32 w, i32 h);
 
+/* A picture hidden from the screen or shown again (docmodel.h's
+   `hidden`), and named when len is not 0. Journaled, one
+   WP_OP_SET_IMAGE. */
+wp_status wp_edit_set_image_hidden(wp_document *doc, wp_undo_journal *journal,
+                                   u32 section, u32 paragraph, wp_bool hidden,
+                                   const u8 *name, u32 len);
+
 /* The picture at `paragraph` becomes the one `desc` describes: one the
    document already has is used again, else added. One WP_OP_SET_IMAGE. */
 wp_status wp_edit_set_image(wp_document *doc, wp_undo_journal *journal,

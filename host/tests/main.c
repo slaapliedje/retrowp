@@ -105,6 +105,8 @@ void test_stacking_prints_in_stack_order(void);
 void test_stacking_set_frame_undo_redo(void);
 void test_stacking_arrange_action(void);
 void test_picture_size_undo_redo(void);
+void test_picture_drag_to_page(void);
+void test_picture_hide(void);
 void test_picture_select_next(void);
 void test_picture_arrange_size(void);
 void test_picture_drag_handles(void);
@@ -1208,6 +1210,8 @@ static const test_case g_cases[] = {
     { "stacking_set_frame_undo_redo", test_stacking_set_frame_undo_redo },
     { "stacking_arrange_action", test_stacking_arrange_action },
     { "picture_size_undo_redo", test_picture_size_undo_redo },
+    { "picture_drag_to_page", test_picture_drag_to_page },
+    { "picture_hide", test_picture_hide },
     { "picture_select_next", test_picture_select_next },
     { "picture_arrange_size", test_picture_arrange_size },
     { "picture_drag_handles", test_picture_drag_handles },

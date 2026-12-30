@@ -360,12 +360,14 @@ static wp_status stw_emit_object(stw_ctx *c, u32 k, i32 dy, u8 yref)
     }
     wp_drawing_builder_free(&b);
     if (st != WP_OK) return st;
+    if ((o[2] & 0x80u) != 0) c->doc->images[image].hidden = 1;   /* its Hide Picture */
     memset(&fd, 0, sizeof(fd));
     fd.x = sunits_twips(x);
     fd.y = sunits_twips(dy);
     fd.w = units_twips((u32)(w > 0 ? w : 1));
     fd.xref = (u8)WP_FRAME_X_MARGIN;
     fd.yref = yref;
+    fd.behind = 1;   /* the words over a picture are read in Atari Works */
     st = wp_document_frame_find_or_add(c->doc, &fd, &frame);
     if (st == WP_OK) st = wp_section_paragraph_add(c->sec, &idx);
     if (st != WP_OK) return st;

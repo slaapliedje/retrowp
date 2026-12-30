@@ -173,7 +173,12 @@ typedef struct {
                                       already have */
     i32    display_height_twips;
     u8     palette_count;         /* 1..16 */
-    u8     _pad[3];
+    u8     hidden;                /* M40 T40.9: 1 = the screen shows a grey
+                                      box with source_name in it, as Atari
+                                      Works' Hide Picture does: quicker to
+                                      type past. It prints and exports as
+                                      ever. */
+    u8     _pad[2];
     u8     palette[16][3];        /* RGB; palette[N] is the color for a
                                       pixel whose packed nibble value
                                       equals N */

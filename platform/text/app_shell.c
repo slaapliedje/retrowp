@@ -339,6 +339,7 @@ static u32 tx_format_image_marker(u8 *buf, u32 cap, const wp_document *doc,
 {
     u32 len = 0;
 
+    if (img->hidden) len = tx_append_bytes(buf, len, cap, (const u8 *)"[hidden] ", 9);
     if (WP_IMAGE_IS_DRAWING(img)) {   /* its extent is not a size in pixels */
         len = tx_append_bytes(buf, len, cap, (const u8 *)"[drawing", 8);
         if (img->source_name.length > 0) {

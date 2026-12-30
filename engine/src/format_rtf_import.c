@@ -31,6 +31,7 @@ typedef enum {
     RTF_DEST_FOOTNOTE,   /* \footnote: a note's text, kept for the paragraph after its reference's */
     RTF_DEST_GENERATOR,  /* \*\generator: which program wrote the file */
     RTF_DEST_XE,         /* \xe: an index entry's text (docindex.h) */
+    RTF_DEST_PICNAME,    /* \*\rwphide: the next picture is hidden, and this is its name */
     RTF_DEST_XEFLD,      /* a field's instruction in the body: an index entry if it is XE */
     RTF_DEST_ANN,        /* \annotation: a comment's text, a margin note (annot.h) */
     RTF_DEST_ATRF        /* \atrfstart, \atrfend, \atnref: a comment's id */
@@ -178,6 +179,10 @@ typedef struct {
        kept as 0x01; and how many bytes before it RetroWP marked
        (\*\rwpxelen), -1 when the file does not say. */
     rtf_buf xe_buf;
+    /* \*\rwphide: the next picture's (docmodel.h's `hidden`). */
+    wp_bool pic_hidden;
+    u8      pic_name_len;
+    u8      pic_name[64];
     i32 xe_len;
     /* Comments (margin notes, annot.h): where each \atrfstart/\atrfend
        stood, by id; the id being read (atr_kind 1 start, 2 end, 3 the
@@ -719,6 +724,11 @@ static void rtf_emit_bytes(rtf_parser *p, const u8 *bytes, u32 n)
         return;
     }
 
+    if (st->dest == RTF_DEST_PICNAME) {
+        for (i = 0; i < n && p->pic_name_len < sizeof(p->pic_name); i++) p->pic_name[p->pic_name_len++] = bytes[i];
+        return;
+    }
+
     if (st->dest == RTF_DEST_STYLESHEET) {
         for (i = 0; i < n; i++) {
             if (bytes[i] == ';') { rtf_stylesheet_commit(p); continue; }
@@ -881,6 +891,17 @@ static void rtf_finish_drawing(rtf_parser *p)
     rtf_place_image(p, handle);
 }
 
+/* The picture just added, hidden and named when its \rwphide said so. */
+static void rtf_hide_image(rtf_parser *p, wp_image handle)
+{
+    wp_image_desc *d = &p->doc->images[handle];
+
+    if (!p->pic_hidden) return;
+    d->hidden = 1;
+    if (p->pic_name_len > 0 &&
+        wp_strpool_append(&p->doc->strings, p->pic_name, p->pic_name_len, &d->source_name) != WP_OK) p->error = WP_NOMEM;
+}
+
 static void rtf_finish_pict(rtf_parser *p)
 {
     const u8 *dib = p->pict_buf.bytes;
@@ -967,6 +988,7 @@ static void rtf_place_image(rtf_parser *p, wp_image handle)
     u32 new_idx;
     wp_paragraph *para;
 
+    rtf_hide_image(p, handle);
     rtf_flush_run(p);
     if (p->error != WP_OK) return;
     rtf_ensure_paragraph(p);
@@ -1258,6 +1280,7 @@ static void rtf_pop(rtf_parser *p)
     if (p->stack[p->depth].dest == RTF_DEST_PICT &&
         (p->depth == 0 || p->stack[p->depth - 1].dest != RTF_DEST_PICT)) {
         rtf_finish_pict(p);
+        p->pic_hidden = WP_FALSE;   /* it said so of this one only */
     }
     /* Leaving a field instruction: was it the page number? */
     if (p->stack[p->depth].dest == RTF_DEST_FLDINST && p->depth > 0 &&
@@ -1429,6 +1452,12 @@ static void rtf_dispatch_control_word(rtf_parser *p, const char *name, wp_bool h
                 p->stack[p->depth - 1].frame.behind = (u8)(param >> 8);
                 p->stack[p->depth - 1].frame.z = (u8)(param & 255);
             }
+            return;
+        }
+        if (strcmp(name, "rwphide") == 0) {
+            st->dest = RTF_DEST_PICNAME;
+            p->pic_hidden = WP_TRUE;
+            p->pic_name_len = 0;
             return;
         }
         /* RetroWP's own: how much text its \xe marks. */

@@ -259,6 +259,10 @@ reports `4x2 4bpp mode=P`, index 0 decodes to the palette's first RGB
 triple -- proving the BGRA order -- and the row stored last comes back as
 the top row, proving the flip.
 
+A picture hidden on the screen (M40 T40.9) has `{\*\rwphide NAME}` before
+its `\pict`: RetroWP's own, which any other reader skips and so shows the
+picture.
+
 **Import reads `\pict` back**, through `wp_image_sink` — the mirror of
 the source, and needed for the same reason: the engine decodes the
 picture but may not create the file its `blob_path` has to name. The

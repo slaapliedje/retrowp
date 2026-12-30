@@ -497,6 +497,10 @@ wp_bool wp_action_choose(struct wp_app_ctx *ctx, const char *title, const char *
    the paper, with everything else in its frame; _size shows it w by h
    twips, h 0 for in proportion. WP_TRUE when the document changed. */
 wp_bool wp_action_picture_place(struct wp_app_ctx *ctx, u32 section, u32 paragraph, i32 x, i32 y);
+/* The same onto another page of the page view: the picture goes to where
+   that page's text is. A picture with more in its frame stays, and the
+   user is told. */
+wp_bool wp_action_picture_to_page(struct wp_app_ctx *ctx, u32 section, u32 paragraph, u32 page, i32 x, i32 y);
 wp_bool wp_action_picture_size(struct wp_app_ctx *ctx, u32 section, u32 paragraph, i32 w, i32 h);
 
 /* Sets or clears a left tab stop at x_twips (from the column's left

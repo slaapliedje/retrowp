@@ -105,6 +105,7 @@ typedef struct {
     i32     box_x, box_y;     /* its frame's corner (its own, in the text), twips
                                  from the paper's */
     wp_bool movable;          /* not in a table or a note */
+    u32     page;             /* the canvas's page it is on */
 } wp_pagecanvas_picture;
 
 /* WP_FALSE when the paragraph is not a picture on a page. */

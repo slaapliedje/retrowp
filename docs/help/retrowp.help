@@ -348,6 +348,15 @@ keys goes to the next one), then Edit > Arrange > Size... takes a
 width, and a height if you want one. Delete takes the picture
 away and leaves the text beside it alone.
 
+Let go of a picture over another page and it moves to that page;
+both have to be in the window, so zoom out if they are not.
+
+A picture that is slow to draw can be hidden while you type:
+move the caret to it, choose Edit > Arrange > Hide Picture... and
+give it a name. A grey box with the name in it stands in its
+place. It is only the screen that hides it: it prints as always.
+Arrange > Show Picture brings it back.
+
 To draw on the page, choose Edit > Draw... and then a line, a
 box, a rounded box or an oval, and drag from corner to corner on
 the page. (A click alone draws one of a middling size.) It goes

@@ -3526,6 +3526,68 @@ wp_bool wp_action_picture_place(wp_app_ctx *ctx, u32 si, u32 pi, i32 x, i32 y)
     return (wp_bool)(st == WP_OK);
 }
 
+#ifndef WP_NO_PAGE_CANVAS
+wp_bool wp_action_picture_to_page(wp_app_ctx *ctx, u32 si, u32 pi, u32 page, i32 x, i32 y)
+{
+    wp_section *sec = wp_document_section_get(ctx->doc, si);
+    const wp_image_desc *img;
+    wp_image_desc desc;
+    wp_frame f;
+    u32 asi = 0, api = 0;
+    wp_pos at;
+    wp_status st = WP_OK;
+
+    if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE ||
+        page >= ctx->canvas.page_count) return WP_FALSE;
+    img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
+    if (img == NULL) return WP_FALSE;
+    f = sec->paras[pi].frame;
+    if (f != 0 && ((pi > 0 && sec->paras[pi - 1].frame == f) ||
+                   (pi + 1 < sec->para_count && sec->paras[pi + 1].frame == f))) {
+        wp_action_tell(ctx, "That has text in its frame: it stays on its page");
+        return WP_FALSE;
+    }
+    if (!wp_draw_anchor(ctx, page, &asi, &api)) {
+        wp_action_tell(ctx, "One paragraph fills that page: break it to put a picture there");
+        return WP_FALSE;
+    }
+    wp_undo_group_begin(ctx->journal);
+    if (f == 0) {
+        /* Out of the text first, and the pages counted again without it:
+           what was on that page may have moved up. */
+        if (!wp_action_picture_place(ctx, si, pi, 0, 0)) {   /* it has said why */
+            wp_undo_group_end(ctx->journal);
+            return WP_FALSE;
+        }
+        (void)wp_pageview_relayout(ctx->doc, 0);
+        if (!wp_draw_anchor(ctx, page, &asi, &api)) st = WP_RANGE;
+        sec = wp_document_section_get(ctx->doc, si);
+        f = sec->paras[pi].frame;
+    }
+    if (st == WP_OK) {
+        desc = *wp_document_image_get(ctx->doc, sec->paras[pi].image);   /* a copy: the table may move */
+        st = wp_edit_add_image(ctx->doc, ctx->journal, asi, api, &desc, f);
+    }
+    if (st == WP_OK) {
+        if (asi == si && api <= pi) pi++;
+        st = wp_edit_remove_image(ctx->doc, ctx->journal, si, pi);
+        if (asi == si && api > pi) api--;
+    }
+    if (st == WP_OK && !wp_action_picture_place(ctx, asi, api, x, y)) st = WP_NOMEM;
+    wp_undo_group_end(ctx->journal);
+    if (st != WP_OK) {
+        (void)wp_edit_undo(ctx->doc, ctx->journal);
+        wp_action_tell(ctx, st == WP_NOMEM ? "Not enough memory to move that" : "It cannot go on that page");
+        return WP_FALSE;
+    }
+    memset(&at, 0, sizeof(at));
+    at.section = asi;
+    at.paragraph = api;
+    wp_keymap_click(ctx, at, WP_FALSE);   /* still the selected one */
+    return WP_TRUE;
+}
+#endif
+
 #define PICTURE_LEAST 144   /* a tenth of an inch: still big enough to pick up */
 
 wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
@@ -3558,9 +3620,13 @@ wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
 #ifndef WP_NO_PAGE_CANVAS
     /* A shape is drawn again at its size, its line as thick as it was. */
     if (wp_shape_read(ctx->doc, img, &shape)) {
+        u8 hidden = img->hidden;
+        wp_span name = img->source_name;
         shape.w = w;
         shape.h = h;
         st = wp_shape_desc(ctx->doc, &shape, &desc);
+        desc.hidden = hidden;
+        desc.source_name = name;
         if (st == WP_OK) st = wp_edit_set_image(ctx->doc, ctx->journal, si, pi, &desc);
     } else
 #endif
@@ -3700,6 +3766,18 @@ static void arrange_position_done(wp_app_ctx *ctx, const u8 *text, u32 len)
     wp_action_tell(ctx, st == WP_OK ? "Placed on the page" : "Not enough memory to place that");
 }
 
+/* Arrange > Hide Picture...: Atari Works' own, name and all. */
+static void arrange_hide_done(wp_app_ctx *ctx, const u8 *text, u32 len)
+{
+    const wp_pos *cur = wp_keymap_cursor(ctx);
+
+    if (wp_edit_set_image_hidden(ctx->doc, ctx->journal, cur->section, cur->paragraph, WP_TRUE, text, len) != WP_OK) {
+        wp_action_tell(ctx, "Not enough memory to hide that");
+        return;
+    }
+    wp_action_tell(ctx, "Hidden on the screen; it still prints");
+}
+
 /* Edit > Arrange: placing a paragraph or a picture on the page, and
    how the placed ones stack -- Atari Works' stacked pictures, the first
    placed behind. */
@@ -3707,9 +3785,14 @@ static wp_status act_edit_arrange(wp_app_ctx *ctx)
 {
     static const char *const in_frame[] = {
         "Position...", "Bring to Front", "Send to Back", "Behind Text", "In Front of Text", "Back in the Text",
-        "Size..."   /* a picture's only */
+        "Size...", "Hide Picture..."   /* a picture's only */
     };
-    static const char *const in_text[] = { "Position...", "Size..." };
+    static const char *const in_frame_hidden[] = {
+        "Position...", "Bring to Front", "Send to Back", "Behind Text", "In Front of Text", "Back in the Text",
+        "Size...", "Show Picture"
+    };
+    static const char *const in_text[] = { "Position...", "Size...", "Hide Picture..." };
+    static const char *const in_text_hidden[] = { "Position...", "Size...", "Show Picture" };
     static const char *const told[] = {
         "", "Brought to the front", "Sent to the back", "Behind the text", "In front of the text",
         "Back in the text"
@@ -3728,10 +3811,28 @@ static wp_status act_edit_arrange(wp_app_ctx *ctx)
         ? wp_document_image_get(ctx->doc, sec->paras[wp_keymap_cursor(ctx)->paragraph].image) : NULL;
     /* In the text, placing it is all there is to do -- or a picture's size. */
     if (fr != NULL) {
-        if (!wp_action_choose(ctx, "Arrange", in_frame, img != NULL ? 7 : 6, 0, &chosen)) return WP_OK;
+        if (!wp_action_choose(ctx, "Arrange", img != NULL && img->hidden ? in_frame_hidden : in_frame,
+                              img != NULL ? 8 : 6, 0, &chosen)) return WP_OK;
     } else if (img != NULL) {
-        if (!wp_action_choose(ctx, "Arrange", in_text, 2, 0, &chosen)) return WP_OK;
-        if (chosen == 1) chosen = 6;
+        if (!wp_action_choose(ctx, "Arrange", img->hidden ? in_text_hidden : in_text, 3, 0, &chosen)) return WP_OK;
+        if (chosen > 0) chosen += 5;
+    }
+    if (chosen == 7) {
+        const wp_pos *cur = wp_keymap_cursor(ctx);
+        static char name[64];
+        u32 n = img->source_name.length;
+        if (img->hidden) {
+            if (wp_edit_set_image_hidden(ctx->doc, ctx->journal, cur->section, cur->paragraph,
+                                         WP_FALSE, NULL, 0) != WP_OK)
+                wp_action_tell(ctx, "Not enough memory to show that");
+            return WP_OK;
+        }
+        if (n >= sizeof(name)) n = (u32)sizeof(name) - 1;
+        while (n > 0 && n < img->source_name.length &&   /* whole characters */
+               (wp_strpool_get(&ctx->doc->strings, img->source_name)[n] & 0xC0u) == 0x80u) n--;
+        if (n > 0) memcpy(name, wp_strpool_get(&ctx->doc->strings, img->source_name), n);
+        wp_prompt_begin(ctx, "Name for the picture:", (const u8 *)name, n, arrange_hide_done);
+        return WP_OK;
     }
     if (chosen == 6) {
         static char size[24];

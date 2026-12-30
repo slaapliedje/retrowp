@@ -489,6 +489,16 @@ void format_rtf_put_wmf_hex(void *user, const u8 *bytes, u32 n)
     rtf_write_hex((rtf_writer *)user, bytes, n);
 }
 
+/* RetroWP's own, before a picture hidden on the screen: that, and its
+   name. Another reader skips it and shows the picture. */
+static void rtf_emit_hidden(rtf_writer *w, const wp_document *doc, const wp_image_desc *desc)
+{
+    if (!desc->hidden) return;
+    rtf_write_str(w, "{\\*\\rwphide ");
+    rtf_write_text(w, wp_strpool_get(&doc->strings, desc->source_name), desc->source_name.length);
+    rtf_write_str(w, "}");
+}
+
 /* A drawing: a Windows metafile picture, which Word and the rest read
    (docs/document-model.md, "Drawings"). \picw/\pich are a metafile's
    size in hundredths of a millimetre; the goal is the display box. */
@@ -501,6 +511,7 @@ static void rtf_emit_drawing(rtf_writer *w, const wp_document *doc, const wp_ima
         rtf_emit_image_placeholder(w, doc, desc);
         return;
     }
+    rtf_emit_hidden(w, doc, desc);
     rtf_write_str(w, "{\\pict\\wmetafile8");
     rtf_write_str(w, "\\picw");     rtf_write_i32(w, (desc->display_width_twips * 2540L) / 1440L);
     rtf_write_str(w, "\\pich");     rtf_write_i32(w, (desc->display_height_twips * 2540L) / 1440L);
@@ -540,6 +551,7 @@ static void rtf_emit_image(rtf_writer *w, const wp_document *doc,
         return;
     }
 
+    rtf_emit_hidden(w, doc, desc);
     rtf_write_str(w, "{\\pict\\dibitmap0");
     rtf_write_str(w, "\\picw");     rtf_write_i32(w, desc->width_px);
     rtf_write_str(w, "\\pich");     rtf_write_i32(w, desc->height_px);

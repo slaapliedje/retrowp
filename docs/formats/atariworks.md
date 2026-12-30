@@ -93,11 +93,15 @@ export writes `LABELS.STD:Company` there.
 
 **Objects** are 176-byte headers: a word, a kind byte, a sequence
 byte, position and size, a 32-byte name (`BOX_LOGO.GEM`) and the
-original path (`D:\GEM\FUJ_LOGO\BOX_LOGO.GEM`). Kind 5 (0x85 with a
-flag set) is a GEM metafile and kind 6 a GEM IMG; both are followed by a
+original path (`D:\GEM\FUJ_LOGO\BOX_LOGO.GEM`). Kind 5 is a GEM metafile and kind 6 a GEM IMG; both are followed by a
 32-bit length and that many bytes -- the whole metafile, but only the
 IMG's 16-byte header, its pixels left in the external file. Other kinds
 (1, 3: frames, boxes, rules) are the header alone.
+
+The kind's 0x80 is Hide Picture: Atari Works shows a grey box with the
+name in it instead (seen by hiding one in 1.207 and comparing the files).
+Eleven of the corpus's 40 named pictures are hidden. They are read as
+hidden pictures, which print.
 
 **Where an object goes.** Its header's words 2..6 are x (signed, from
 the left margin), y (32 bits, signed), width and height, all in the

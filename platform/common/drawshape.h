@@ -47,6 +47,10 @@ wp_bool   wp_draw_armed(void);
 wp_shape_kind wp_draw_tool(void);
 void      wp_draw_arm(wp_shape_kind kind);
 
+/* Where in the document a frame on canvas page `page` goes, by the
+   layout there is now. WP_FALSE when one paragraph fills the page. */
+wp_bool   wp_draw_anchor(wp_app_ctx *ctx, u32 page, u32 *section, u32 *paragraph);
+
 /* The armed shape on canvas page `page`, between two points in twips
    from the paper's corner; the tool is then put away. It is selected,
    behind the text, and one undo step. */

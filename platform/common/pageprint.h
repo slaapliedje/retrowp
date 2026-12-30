@@ -48,6 +48,8 @@ typedef struct {
        line wholly inside is: a toolkit with no clip of its own (MUI)
        would have it over the status line. */
     wp_bool clips;
+    /* A screen: a picture hidden there is its grey box (drawpaint.h). */
+    wp_bool screen;
     /* How a band of a picture's black-and-white pixels is drawn:
        plat_draw_mono when NULL. A printer whose driver ignores raster
        copies -- SpeedoGDOS's do -- gives plat_mono_by_runs, which draws

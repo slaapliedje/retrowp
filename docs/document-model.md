@@ -395,6 +395,13 @@ descriptor of the same pixels, journaled as one `WP_OP_SET_IMAGE`; a size
 the picture has had before is found again rather than added. Pictures in a
 table or a note can be sized but not moved.
 
+Onto another page (`wp_action_picture_to_page`), the picture's paragraph
+goes to where that page's text is, since a frame is on the page of the text
+it follows; one that was in the text is framed and the pages counted again
+first. A hidden picture (`wp_image_desc.hidden`, `wp_edit_set_image_hidden`)
+is a grey box with its name on a screen (`wp_paint_hidden`) and itself
+everywhere else.
+
 A picture paragraph goes in and out whole (`wp_edit_add_image`,
 `wp_edit_remove_image`; `WP_OP_ADD_IMAGE`, `WP_OP_REMOVE_IMAGE`), so
 Delete or Backspace on one touches nothing beside it. Joining a placed

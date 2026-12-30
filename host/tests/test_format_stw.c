@@ -93,8 +93,8 @@ static void build_v11(void)
     put32(6);
     put16(0xFFFF); put16(0x1800); put16(0xFFFF);
     /* a rule (kind 1, 2 units tall): x 10, y 24 -- 5 units below the
-       first paragraph's line -- 100 wide; the header alone */
-    put16(0); put8(1); put8(1); put16(10); put16(0); put16(24); put16(100); put16(2);
+       first paragraph's line -- 100 wide, and hidden (0x80); the header alone */
+    put16(0); put8(0x81); put8(1); put16(10); put16(0); put16(24); put16(100); put16(2);
     putz(176 - 14);
     /* the body */
     puts_("Caf"); put8(0x82); puts_("\tna"); put8(0x8B); puts_("ve x"); put8(0x0A);
@@ -198,6 +198,7 @@ void test_format_stw_reads_text_styles_and_page(void)
         const wp_frame_desc *fr = wp_document_frame_get(&doc, pic->frame);
         const wp_image_desc *img = wp_document_image_get(&doc, pic->image);
         ASSERT_EQ_U32(pic->kind, WP_PARA_IMAGE);
+        ASSERT_EQ_U32(wp_document_image_get(&doc, pic->image)->hidden, 1);
         ASSERT_TRUE(fr != NULL && img != NULL);
         if (fr != NULL) {
             ASSERT_EQ_U32(fr->yref, WP_FRAME_Y_PARA);

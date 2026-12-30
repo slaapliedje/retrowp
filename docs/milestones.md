@@ -4844,7 +4844,7 @@ From docs/gap-analysis.md, items 12 to 14.
   ^Z goes to the next picture under Atari Works' keys. Driven by a mouse on
   TOS 1.04 with 1 MB, the Mac, Motif and EFL (the EFL gate does it). On the
   Amiga it is compiled and reviewed only: amiberry takes no injected click,
-  so it wants a person. Not done: Hide Picture; dragging to another page.
+  so it wants a person. Hide Picture and dragging to another page are T40.9.
 - [x] **T40.3 Drawing tools.** Edit > Draw...: a line, a box, a rounded box
   or an oval, dragged out on the page; Edit > Draw Pattern... (^D under
   Atari Works' keys): line thickness and fill, for the selected shape or the
@@ -4900,6 +4900,17 @@ From docs/gap-analysis.md, items 12 to 14.
   number was shown at the default size whatever its own, and an ODT's
   underlined header drew its line across the tabs.
   A format changing inside a part is read as the part's first.
+- [x] **T40.9 Hide Picture, and dragging to another page.** Edit > Arrange >
+  Hide Picture... asks a name and shows a grey box with it in the
+  picture's place, on the screen only; Show Picture brings it back. Done
+  as Atari Works 1.207 does it, watched in Hatari; its files' hidden
+  pictures (the 0x80 on an object's kind) come in hidden, and its
+  pictures now lie behind the text, whose words read through them there.
+  RTF keeps it as `{\*\rwphide NAME}`. In page view a picture let go over
+  another page moves there, one undo step, the text it leaves closing up.
+  Dragged by a mouse in the Motif version. Not done: scrolling while
+  dragging, so both pages must be in the window; a picture with text in
+  its frame stays on its page; ODT and DOCX show a hidden picture.
 - Tried on a real PC, an AMD K6-III+ running GEM (gem4x86), 2026-12-27:
   the Atari shell built natively for it and the ST's own program both run
   there. It showed two faults in the Atari's Page View, both fixed: the

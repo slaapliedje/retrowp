@@ -174,6 +174,22 @@ wp_bool wp_picdrag_end(wp_app_ctx *ctx, wp_picdrag *d, wp_pagecanvas_rect_fn inv
            is counted from the margins. */
         i32 x = d->pic.box_x + wp_pagecanvas_tx(c, d->nx - d->x);
         i32 y = d->pic.box_y + wp_pagecanvas_ty(c, d->ny - d->y);
+        i32 mx = d->nx + d->nw / 2, my = d->ny + d->nh / 2;
+        i32 px = 0, py = 0, pw = 0, ph = 0, qx = 0, qy = 0;
+        u32 p;
+        /* Its middle over another page's paper: it goes there. */
+        for (p = 0; p < c->page_count; p++) {
+            if (p == d->pic.page || !wp_pagecanvas_page_rect(c, p, &px, &py, &pw, &ph) ||
+                mx < px || mx >= px + pw || my < py || my >= py + ph) continue;
+            (void)wp_pagecanvas_page_rect(c, d->pic.page, &qx, &qy, &pw, &ph);
+            sec = &ctx->doc->sections[c->pages[p].section];
+            /* From that paper's corner, as it lay from its own. */
+            x = d->pic.box_x + wp_pagecanvas_tx(c, (d->nx - px) - (d->x - qx));
+            y = d->pic.box_y + wp_pagecanvas_ty(c, (d->ny - py) - (d->y - qy));
+            x = sec->margin_left + wp_pagecanvas_snap(c, x - sec->margin_left);
+            y = sec->margin_top + wp_pagecanvas_snap(c, y - sec->margin_top);
+            return wp_action_picture_to_page(ctx, d->section, d->paragraph, p, x, y);
+        }
         x = sec->margin_left + wp_pagecanvas_snap(c, x - sec->margin_left);
         y = sec->margin_top + wp_pagecanvas_snap(c, y - sec->margin_top);
         return wp_action_picture_place(ctx, d->section, d->paragraph, x, y);

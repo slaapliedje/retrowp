@@ -543,7 +543,10 @@ static void draw_content(void)
                 }
                 if (para->kind == (u8)WP_PARA_IMAGE) {
                     const wp_image_desc *img = wp_document_image_get(&g_doc, para->image);
-                    if (img != NULL && WP_IMAGE_IS_DRAWING(img))
+                    if (wp_paint_hidden((plat_gc *)&g_pgc, &g_doc, img, x_px, text_y,
+                                        x11_twips_to_px(line->width_twips), text_h)) {
+                        /* its grey box is all there is to see */
+                    } else if (img != NULL && WP_IMAGE_IS_DRAWING(img))
                         (void)wp_paint_drawing((plat_gc *)&g_pgc, &g_doc, img, x_px, text_y,
                                                x11_twips_to_px(line->width_twips), text_h);
                     else if (img != NULL && img->palette_count > 0)

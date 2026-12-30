@@ -255,6 +255,7 @@ void wp_pagecanvas_paint(const wp_pagecanvas *c, wp_document *doc, plat_gc *gc,
     dev.x_px = c->x_px;
     dev.y_px = c->y_px;
     dev.clips = c->gc_clips;
+    dev.screen = WP_TRUE;
     for (p = 0; p < c->page_count; p++) {
         const wp_section *sec = &doc->sections[c->pages[p].section];
         i32 px = 0, py = 0, pw = 0, ph = 0, ml, mt, mr, mb, m = 6;
@@ -492,6 +493,7 @@ wp_bool wp_pagecanvas_picture_rect(const wp_pagecanvas *c, wp_document *doc, u32
         out->box_x = x;
         out->box_y = top + line->text_top_twips;
     }
+    out->page = line->page;
     out->movable = (wp_bool)(para->trow == 0 && !(line->flags & WP_LINE_NOTE));
     return WP_TRUE;
 }
@@ -523,9 +525,12 @@ wp_bool wp_pagecanvas_picture_at(const wp_pagecanvas *c, wp_document *doc, i32 c
             if (x < left || x >= left + line->width_twips || y < ty || y >= ty + line->text_height_twips) continue;
             /* A shape with no fill is only its line: what shows inside it
                is still there to click. */
-            if (sec->paras[pi].kind == (u8)WP_PARA_IMAGE &&
-                !wp_shape_hit(doc, wp_document_image_get(doc, sec->paras[pi].image), x - left, y - ty,
-                              wp_pagecanvas_tx(c, 4))) continue;
+            if (sec->paras[pi].kind == (u8)WP_PARA_IMAGE) {
+                const wp_image_desc *img = wp_document_image_get(doc, sec->paras[pi].image);
+                /* Hidden, it is a box all over. */
+                if (img != NULL && !img->hidden &&
+                    !wp_shape_hit(doc, img, x - left, y - ty, wp_pagecanvas_tx(c, 4))) continue;
+            }
             found = (wp_bool)(sec->paras[pi].kind == (u8)WP_PARA_IMAGE);
             *section = si;
             *paragraph = pi;

@@ -1600,7 +1600,10 @@ void amiga_core_paint(const amiga_area *area)
                 if (para->kind == (u8)WP_PARA_IMAGE) {
                     const wp_image_desc *img = wp_document_image_get(&g_amiga_doc, para->image);
 
-                    if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
+                    if (wp_paint_hidden((plat_gc *)&gc, &g_amiga_doc, img, x_px, text_y,
+                                        amiga_twips_to_px_x(line->width_twips), text_h_px)) {
+                        /* its grey box is all there is to see */
+                    } else if (img != NULL && WP_IMAGE_IS_DRAWING(img)) {
                         /* A drawing, at this screen's own resolution. */
                         (void)wp_paint_drawing((plat_gc *)&gc, &g_amiga_doc, img, x_px, text_y,
                                                amiga_twips_to_px_x(line->width_twips), text_h_px);
