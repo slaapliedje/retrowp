@@ -42,6 +42,7 @@
 #include "appname.h"
 #include "recovery.h"
 #include "autosave.h"
+#include "mergeview.h"
 #include "settings.h"
 #include "cisummary.h"
 #include "imgcache.h"
@@ -829,6 +830,7 @@ static void invoke_action(wp_action_id id)
 
     /* A menu pick acts at the caret, so the view goes back to it. */
     g_ctx.view.manual = WP_FALSE;
+    wp_merge_view_before(&g_ctx, (u32)act->id);
 
     if (act->handler != NULL) {
         act->handler(&g_ctx);

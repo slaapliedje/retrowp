@@ -4888,8 +4888,8 @@ From docs/gap-analysis.md, items 12 to 14.
   .STD as its list (`engine/src/format_std.c`): the format was read from
   files made in Atari Works 1.207 itself, every kind of field, each value
   written as its field shows it. An old letter's fields are already read as
-  «Name», so it and its database merge as they are. Its .DBF export, and
-  showing data in place of the names, are not done.
+  «Name», so it and its database merge as they are. Its .DBF export is
+  not done; showing data in place of the names is T40.10.
 - [x] **T40.8 A format for each part, and the date.** Header style and
   Footer style ask, where a line has parts, whether for the whole line or
   its left, centre or right; the parts share a baseline and the tallest
@@ -4911,6 +4911,16 @@ From docs/gap-analysis.md, items 12 to 14.
   Dragged by a mouse in the Motif version. Not done: scrolling while
   dragging, so both pages must be in the window; a picture with text in
   its frame stays on its page; ODT and DOCX show a hidden picture.
+- [x] **T40.10 Show the data.** File > Mail Merge has a fourth choice,
+  Atari Works' Show Data: a record of the list in place of the field
+  names, in the document itself (`platform/common/mergeview.c`). Tab and
+  Shift+Tab step, Esc brings the names back, and the status line says
+  which record of how many. Typing, a command that changes the text, a
+  drag, a save, a switch of document: each puts the names back first, and
+  the recovery copy is written from the names, so a record cannot end up
+  in the letter. Print prints the record shown. The list is remembered
+  while the document is open. Mail Merge now asks about unsaved changes
+  only for the choices that replace the document.
 - Tried on a real PC, an AMD K6-III+ running GEM (gem4x86), 2026-12-27:
   the Atari shell built natively for it and the ST's own program both run
   there. It showed two faults in the Atari's Page View, both fixed: the

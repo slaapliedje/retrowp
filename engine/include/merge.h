@@ -82,4 +82,11 @@ typedef struct {
 wp_status wp_merge_apply(wp_document *doc, const wp_merge_data *d, u32 record, wp_merge_mark *mark);
 void      wp_merge_restore(wp_document *doc, wp_merge_mark *mark);
 
+/* A place in the text while a record is filled in (between apply and
+   restore): with to_data from where it is among the names to where it is
+   among the data, else back. A place inside a field goes to the field's
+   start, one just after it to its end. */
+wp_pos wp_merge_map(wp_document *doc, const wp_merge_data *d, u32 record,
+                    const wp_merge_mark *mark, wp_pos pos, wp_bool to_data);
+
 #endif /* WP_MERGE_H */

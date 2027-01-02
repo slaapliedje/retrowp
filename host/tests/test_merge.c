@@ -2,6 +2,7 @@
 #include <string.h>
 #include "test.h"
 #include "merge.h"
+#include "editing.h"
 #include "labels.h"
 #include "format_txt.h"
 #include "format_rtf.h"
@@ -336,4 +337,49 @@ void test_label_sheets_fit(void)
         /* label k's left edge, inset by the gap, is where its text starts */
         ASSERT_EQ_U32((u32)(sec.margin_left + gap), (u32)(t->left + WP_LABEL_INSET));
     }
+}
+
+/* Every place among the names goes to the data and back to itself, or to
+   the start of the field it was in. */
+void test_merge_map(void)
+{
+    static const char text[] = "a\xc2\xabN\xc2\xbb\xc2\xabT\xc2\xbb" "b\xc2\xabX\xc2\xbb" "c";
+    static const char list[] = "N,T\nLonger,\n";
+    static const u32 to[] = { 0, 1, 1, 1, 1, 1, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 13, 14 };
+    static const u32 back[] = { 0, 1, 1, 1, 1, 1, 1, 6, 12, 12, 12, 12, 12, 17, 18 };
+    wp_document doc;
+    wp_merge_data d;
+    wp_merge_mark mark;
+    wp_pos pos;
+    u32 si, pi, i;
+    wp_run *run;
+
+    ASSERT_TRUE(wp_document_init(&doc) == WP_OK);
+    ASSERT_TRUE(wp_document_section_add(&doc, &si) == WP_OK);
+    ASSERT_TRUE(wp_section_paragraph_add(wp_document_section_get(&doc, 0), &pi) == WP_OK);
+    memset(&pos, 0, sizeof(pos));
+    {
+        wp_undo_journal j;
+        wp_pos after;
+        wp_undo_journal_init(&j);
+        ASSERT_TRUE(wp_edit_insert_text(&doc, &j, pos, (const u8 *)text, (u32)strlen(text), &after) == WP_OK);
+        wp_undo_journal_free(&j);
+    }
+    ASSERT_TRUE(wp_merge_data_read((const u8 *)list, (u32)strlen(list), &d) == WP_OK);
+    ASSERT_TRUE(wp_merge_apply(&doc, &d, 0, &mark) == WP_OK);
+    run = wp_paragraph_run_get(&wp_document_section_get(&doc, 0)->paras[0], 0);
+    ASSERT_EQ_U32(run->text.length, 14);          /* aLongerb«X»c */
+    for (i = 0; i < sizeof(to) / sizeof(to[0]); i++) {
+        pos.offset = i;
+        ASSERT_EQ_U32(wp_merge_map(&doc, &d, 0, &mark, pos, WP_TRUE).offset, to[i]);
+    }
+    for (i = 0; i < sizeof(back) / sizeof(back[0]); i++) {
+        pos.offset = i;
+        ASSERT_EQ_U32(wp_merge_map(&doc, &d, 0, &mark, pos, WP_FALSE).offset, back[i]);
+    }
+    pos.paragraph = 9;                            /* nowhere: left alone */
+    ASSERT_EQ_U32(wp_merge_map(&doc, &d, 0, &mark, pos, WP_FALSE).paragraph, 9);
+    wp_merge_restore(&doc, &mark);
+    wp_merge_data_free(&d);
+    wp_document_free(&doc);
 }

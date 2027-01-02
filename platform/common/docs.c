@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <string.h>
 #include "docs.h"
+#include "mergeview.h"
 #include "app_ctx.h"
 #include "actions.h"
 #include "recovery.h"
@@ -54,6 +55,7 @@ static void exchange(wp_app_ctx *ctx, wp_parked_doc *p)
     wp_keymap_register mine, theirs;
     wp_autosave_state keep;
 
+    wp_merge_view_names(ctx);
     wp_keymap_drop_reading(ctx);
     ctx->prompt.active = WP_FALSE;      /* a question about the other one */
     wp_keymap_take_register((wp_keymap_id)ctx->keymap_id, &ctx->km, &mine);
@@ -368,6 +370,7 @@ void wp_docs_each(wp_app_ctx *ctx, void (*fn)(wp_app_ctx *ctx, void *user), void
 
 void wp_docs_free(wp_app_ctx *ctx)
 {
+    wp_merge_view_names(ctx);
     while (ctx->parked_count > 0) free_parked(ctx->parked[--ctx->parked_count]);
     drop_table(ctx);
 }

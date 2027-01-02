@@ -4,6 +4,7 @@
 #include "pageprint.h"
 #include "format_stw.h"
 #include "merge.h"
+#include "mergeview.h"
 #include "styles.h"
 #include "typemacro.h"
 #include "notes.h"
@@ -221,6 +222,7 @@ void wp_action_replace_document(wp_app_ctx *ctx, wp_document *fresh)
     /* The old document is going, so its recovery copy goes with it:
        every caller has either asked (wp_action_confirm_discard) or is
        replacing a document with nothing unsaved in it. */
+    wp_merge_view_names(ctx);
     wp_recovery_settled(ctx);
     if (ctx->doc_loaded) {
         wp_undo_journal_free(ctx->journal);
@@ -691,6 +693,7 @@ static wp_status change_paragraphs(wp_app_ctx *ctx, para_change_fn change, i32 a
     wp_bool changed = WP_FALSE;
 
     if (!ctx->doc_loaded) return WP_OK;
+    wp_merge_view_names(ctx);
     from = to = *wp_keymap_cursor(ctx);
     if (wp_keymap_selection(ctx, &sel)) {
         if (wp_pos_compare(sel.anchor, sel.caret) <= 0) { from = sel.anchor; to = sel.caret; }
@@ -3497,6 +3500,7 @@ wp_bool wp_action_picture_place(wp_app_ctx *ctx, u32 si, u32 pi, i32 x, i32 y)
     u32 p0 = pi, p1 = pi;
     wp_status st;
 
+    wp_merge_view_names(ctx);
     if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE) return WP_FALSE;
     img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
     if (img == NULL) return WP_FALSE;
@@ -3537,6 +3541,7 @@ wp_bool wp_action_picture_to_page(wp_app_ctx *ctx, u32 si, u32 pi, u32 page, i32
     wp_pos at;
     wp_status st = WP_OK;
 
+    wp_merge_view_names(ctx);
     if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE ||
         page >= ctx->canvas.page_count) return WP_FALSE;
     img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
@@ -3602,6 +3607,7 @@ wp_bool wp_action_picture_size(wp_app_ctx *ctx, u32 si, u32 pi, i32 w, i32 h)
     wp_image_desc desc;
 #endif
 
+    wp_merge_view_names(ctx);
     if (sec == NULL || pi >= sec->para_count || sec->paras[pi].kind != (u8)WP_PARA_IMAGE) return WP_FALSE;
     img = wp_document_image_get(ctx->doc, sec->paras[pi].image);
     if (img == NULL) return WP_FALSE;
@@ -4178,16 +4184,20 @@ static wp_bool has_field(wp_document *doc)
     return WP_FALSE;
 }
 
-/* A data file chosen and read into *data; WP_FALSE (told why) for none. */
-static wp_bool read_merge_data(wp_app_ctx *ctx, wp_merge_data *data)
+/* The list last shown in the letter (Show the data), and of which
+   document: shown again without asking for it. */
+static char g_list_path[WP_APP_PATH_MAX];
+static u16  g_list_generation;
+static u32  g_list_record;
+
+/* The data file at `path` read into *data; WP_FALSE (told why) for none. */
+static wp_bool read_merge_file(wp_app_ctx *ctx, const char *path, wp_merge_data *data)
 {
-    char path[WP_APP_PATH_MAX];
     plat_file *f;
     u32 size = 0, got = 0;
     u8 *buf;
     wp_status st;
 
-    if (ctx->pick_path == NULL || !ctx->pick_path(ctx, WP_FALSE, path, (u32)sizeof(path))) return WP_FALSE;
     if (plat_file_open(path, PLAT_FILE_READ, &f) != WP_OK) {
         wp_action_tell(ctx, "Couldn't open that file");
         return WP_FALSE;
@@ -4212,6 +4222,46 @@ static wp_bool read_merge_data(wp_app_ctx *ctx, wp_merge_data *data)
         return WP_FALSE;
     }
     return WP_TRUE;
+}
+
+/* A data file chosen and read. */
+static wp_bool read_merge_data(wp_app_ctx *ctx, wp_merge_data *data)
+{
+    char path[WP_APP_PATH_MAX];
+
+    if (ctx->pick_path == NULL || !ctx->pick_path(ctx, WP_FALSE, path, (u32)sizeof(path))) return WP_FALSE;
+    return read_merge_file(ctx, path, data);
+}
+
+/* Show the data (Atari Works' name for it): a record in place of the
+   field names, on the screen (mergeview.h). */
+static wp_status show_merge_data(wp_app_ctx *ctx, wp_bool another)
+{
+    wp_merge_data data;
+    wp_bool again = (wp_bool)(!another && g_list_path[0] != '\0' && g_list_generation == ctx->doc_generation);
+    wp_status st;
+
+    if (!again) {
+        if (ctx->pick_path == NULL ||
+            !ctx->pick_path(ctx, WP_FALSE, g_list_path, (u32)sizeof(g_list_path))) {
+            g_list_path[0] = '\0';
+            return WP_OK;
+        }
+        g_list_generation = ctx->doc_generation;
+        g_list_record = 0;
+    }
+    if (!read_merge_file(ctx, g_list_path, &data)) {
+        g_list_path[0] = '\0';
+        return WP_OK;
+    }
+    st = wp_merge_view_show(ctx, &data, g_list_record);
+    if (st != WP_OK) {
+        g_list_path[0] = '\0';
+        wp_action_tell(ctx, st == WP_RANGE ? "That list has none of these fields"
+                                           : "Not enough memory to show the data");
+        return WP_OK;
+    }
+    return st;
 }
 
 /* Label Setup's marks (WP_LABELS_GRID, _NUMBERS), kept for the next. */
@@ -4396,16 +4446,28 @@ static wp_status choose_label_sheet(wp_app_ctx *ctx)
 static wp_status act_file_merge(wp_app_ctx *ctx)
 {
     static const char *const kinds[] = { "Letters (one to a page)", "Labels (several to a page)",
-                                         "Letters, printed one at a time" };
+                                         "Letters, printed one at a time", "Show the data" };
+    static const char *const shown[] = { "Next record", "Previous record", "Show the field names",
+                                         "Another list...", "Merge..." };
     static const char *const sheet_only[] = { "A sheet of labels", "Cancel" };
-    const u8 *ptrs[3];
-    u32 lens[3], picked = 0;
-    wp_bool cancelled = WP_TRUE;
+    u32 picked = 0;
 
     if (!ctx->doc_loaded) return WP_OK;
-    if (!wp_action_confirm_discard(ctx)) return WP_OK;
+    if (wp_merge_view_on()) {
+        if (!wp_action_choose(ctx, "Mail Merge", shown, 5, 0, &picked)) return WP_OK;
+        if (picked < 2) {
+            wp_merge_view_step(ctx, picked == 0 ? 1 : -1);
+            return WP_OK;
+        }
+        g_list_record = wp_merge_view_record(NULL);
+        wp_merge_view_names(ctx);
+        if (picked == 2) return WP_OK;
+        if (picked == 3) return show_merge_data(ctx, WP_TRUE);
+        picked = 0;
+    }
     g_label_copies = WP_FALSE;
     if (!has_field(ctx->doc)) {
+        if (!wp_action_confirm_discard(ctx)) return WP_OK;
         /* Tools > Insert Field adds one; without, the text is the label. */
         if (!wp_action_choose(ctx, "No fields: copies of this text?", sheet_only, 2, 0, &picked) || picked != 0) {
             return WP_OK;
@@ -4413,15 +4475,12 @@ static wp_status act_file_merge(wp_app_ctx *ctx)
         g_label_copies = WP_TRUE;
         return choose_label_sheet(ctx);
     }
-    ptrs[0] = (const u8 *)kinds[0]; lens[0] = (u32)strlen(kinds[0]);
-    ptrs[1] = (const u8 *)kinds[1]; lens[1] = (u32)strlen(kinds[1]);
-    ptrs[2] = (const u8 *)kinds[2]; lens[2] = (u32)strlen(kinds[2]);
-    if (plat_dialog_choice(ctx->window, (const u8 *)"Mail Merge", 10, ptrs, lens, 3, 0,
-                           &cancelled, &picked) != WP_OK || cancelled) {
-        return WP_OK;
-    }
-    if (picked == 0) return merge_letters(ctx);
+    if (!wp_action_choose(ctx, "Mail Merge", kinds, 4, 0, &picked)) return WP_OK;
+    if (picked == 3) return show_merge_data(ctx, WP_FALSE);
     if (picked == 2) return merge_print_now(ctx);
+    /* These two put a new document in this one's place. */
+    if (!wp_action_confirm_discard(ctx)) return WP_OK;
+    if (picked == 0) return merge_letters(ctx);
     return choose_label_sheet(ctx);
 }
 
@@ -5733,6 +5792,7 @@ wp_status wp_action_save_file(wp_app_ctx *ctx, const char *native_path, wp_image
 {
     wp_bool to_pi = ctx->to_pi;
 
+    wp_merge_view_names(ctx);
     ctx->to_pi = WP_FALSE;
     return save_file(ctx, native_path, img_src, to_pi);
 }

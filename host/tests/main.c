@@ -439,6 +439,8 @@ void test_actions_mail_merge_label_sheet(void);
 void test_actions_label_sheet_of_copies(void);
 void test_label_sheets_fit(void);
 void test_actions_mail_merge_printed(void);
+void test_actions_show_merge_data(void);
+void test_actions_show_merge_data_never_kept(void);
 void test_actions_format_style_and_define(void);
 void test_actions_odt_and_pdf_go_through_the_gateway(void);
 void test_actions_word_files_open_through_the_gateway(void);
@@ -783,6 +785,7 @@ void test_merge_labels(void);
 void test_merge_labels_grid_and_numbers(void);
 void test_merge_row_height_in_rtf(void);
 void test_merge_apply_and_restore(void);
+void test_merge_map(void);
 void test_format_stw_reads_version_10_page(void);
 void test_format_stw_refuses_what_is_not(void);
 void test_format_stw_long_wide_field_names_fit(void);
@@ -1541,6 +1544,8 @@ static const test_case g_cases[] = {
     { "actions_label_sheet_of_copies", test_actions_label_sheet_of_copies },
     { "label_sheets_fit", test_label_sheets_fit },
     { "actions_mail_merge_printed", test_actions_mail_merge_printed },
+    { "actions_show_merge_data", test_actions_show_merge_data },
+    { "actions_show_merge_data_never_kept", test_actions_show_merge_data_never_kept },
     { "actions_format_style_and_define", test_actions_format_style_and_define },
     { "actions_odt_and_pdf_go_through_the_gateway", test_actions_odt_and_pdf_go_through_the_gateway },
     { "actions_word_files_open_through_the_gateway", test_actions_word_files_open_through_the_gateway },
@@ -1832,6 +1837,7 @@ static const test_case g_cases[] = {
     { "merge_labels_grid_and_numbers", test_merge_labels_grid_and_numbers },
     { "merge_row_height_in_rtf", test_merge_row_height_in_rtf },
     { "merge_apply_and_restore", test_merge_apply_and_restore },
+    { "merge_map", test_merge_map },
     { "format_stw_reads_version_10_page", test_format_stw_reads_version_10_page },
     { "format_stw_refuses_what_is_not", test_format_stw_refuses_what_is_not },
     { "format_stw_long_wide_field_names_fit", test_format_stw_long_wide_field_names_fit },

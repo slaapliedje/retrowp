@@ -3,6 +3,7 @@
 #include "keymap.h"
 #include "typemacro.h"
 #include "table.h"
+#include "mergeview.h"
 #include "app_ctx.h"
 #include "actions.h"
 #include "pageview.h"
@@ -816,6 +817,12 @@ wp_keymap_outcome wp_keymap_feed_key(wp_app_ctx *ctx, wp_key_event ev, u8 raw_sh
     wp_keymap_outcome outcome;
     u32 n, i;
 
+    /* A mail merge's data on show: its own keys, or the names back. */
+    if (wp_merge_view_key(ctx, ev)) {
+        memset(&outcome, 0, sizeof(outcome));
+        outcome.kind = (u8)WP_KEYMAP_RESULT_NONE;
+        return outcome;
+    }
     if (!ctx->kbd.on || !layout_types_here(ctx)) {
         wp_kbdlayout_drop(&ctx->kbd);
         return feed_one(ctx, ev, raw_shortcut_byte);

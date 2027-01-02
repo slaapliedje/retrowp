@@ -7,6 +7,8 @@
 #include "format_prn.h"
 #include "drawing.h"
 #include "actions.h"
+#include "mergeview.h"
+#include "recovery.h"
 #include "prompt.h"
 #include "imgcache.h"
 #include "rulerbar.h"
@@ -2952,4 +2954,175 @@ void test_actions_prompt_initial_ignores_the_byte_past_it(void)
     ASSERT_TRUE(memcmp(ctx.prompt.text, "Title|#", 7) == 0);
     ctx.prompt.active = WP_FALSE;
     ctx_teardown(&doc, &journal, &ctx);
+}
+
+/* Mail Merge > Show the data: a record in place of the field names, its
+   keys, and the names back before anything touches the document. */
+static void show_data_setup(wp_document *doc, wp_undo_journal *journal, wp_app_ctx *ctx)
+{
+    FILE *f = fopen("build/test_actions_merge.csv", "wb");
+
+    if (f != NULL) {
+        fputs("Name,Town\nAnn,Bath\nMaximilian,\nCy,Leeds\n", f);
+        fclose(f);
+    }
+    ctx_setup_imported(doc, journal, ctx, "To \xc2\xabName\xc2\xbb of \xc2\xabTown\xc2\xbb.\nYours\n");
+    ctx->pick_path = pick_merge_data;
+    window_host_next_choice(3);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(ctx) == WP_OK);
+}
+
+static void feed(wp_app_ctx *ctx, u16 special, u8 mods, u32 cp)
+{
+    wp_key_event ev;
+
+    memset(&ev, 0, sizeof(ev));
+    ev.special = special;
+    ev.mods = mods;
+    ev.codepoint = cp;
+    (void)wp_keymap_feed_key(ctx, ev, 0);
+}
+
+static const char k_names_text[] = "To \xc2\xabName\xc2\xbb of \xc2\xabTown\xc2\xbb.\nYours\n";
+
+void test_actions_show_merge_data(void)
+{
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_vi_status_view v;
+    char text[256], line[80];
+    u32 pool, n = 0;
+
+    show_data_setup(&doc, &journal, &ctx);
+    ASSERT_TRUE(wp_merge_view_on());
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "To Ann of Bath.\nYours\n");
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+    wp_keymap_get_status_view(&ctx, line, sizeof(line), &v);
+    ASSERT_EQ_STR(line, "Record 1 of 3 Tab:next Esc:names");
+    feed(&ctx, WP_KEY_TAB, 0, 0);
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "To Maximilian of .\nYours\n");
+    feed(&ctx, WP_KEY_TAB, WP_MOD_SHIFT, 0);
+    feed(&ctx, WP_KEY_TAB, WP_MOD_SHIFT, 0);      /* round to the last */
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "To Cy of Leeds.\nYours\n");
+    ASSERT_EQ_U32(wp_merge_view_record(&n), 2);
+    ASSERT_EQ_U32(n, 3);
+    feed(&ctx, WP_KEY_RIGHT, 0, 0);
+    ASSERT_TRUE(wp_merge_view_on());
+    feed(&ctx, WP_KEY_ESCAPE, 0, 0);
+    ASSERT_TRUE(!wp_merge_view_on());
+    ASSERT_TRUE(ctx.busy == NULL);
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, k_names_text);
+    ASSERT_TRUE(!wp_document_is_modified(&doc));
+
+    /* Again: the same list, unasked; then the menu's own choices. */
+    ctx.pick_path = NULL;
+    pool = doc.strings.length;
+    window_host_next_choice(3);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    ASSERT_TRUE(wp_merge_view_on());
+    window_host_next_choice(0);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "To Maximilian of .\nYours\n");
+    window_host_next_choice(2);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, k_names_text);
+    ASSERT_EQ_U32(doc.strings.length, pool);
+    ctx_teardown(&doc, &journal, &ctx);
+
+    /* A list with none of the letter's fields shows nothing. */
+    ctx_setup_imported(&doc, &journal, &ctx, "\xc2\xab" "Colour\xc2\xbb\n");
+    ctx.pick_path = pick_merge_data;
+    window_host_next_choice(3);
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    ASSERT_TRUE(!wp_merge_view_on());
+    ASSERT_EQ_STR(window_host_last_title(), "That list has none of these fields");
+    ctx_teardown(&doc, &journal, &ctx);
+    (void)remove("build/test_actions_merge.csv");
+}
+
+/* Typing, a save, a recovery copy, another document: each has the names. */
+void test_actions_show_merge_data_never_kept(void)
+{
+    static const char out[] = "build/test_actions_shown.txt";
+    wp_document doc;
+    wp_undo_journal journal;
+    wp_app_ctx ctx;
+    wp_pos *cur;
+    char text[1024];
+    FILE *f;
+    size_t got;
+    u32 id;
+
+    /* Typed after "Maximilian": it goes after «Name». */
+    show_data_setup(&doc, &journal, &ctx);
+    feed(&ctx, WP_KEY_TAB, 0, 0);
+    cur = wp_keymap_cursor(&ctx);
+    cur->section = cur->paragraph = cur->run = 0;
+    cur->offset = 3u + 10u + 3u;                     /* "To Maximilian of| " */
+    wp_merge_view_names(&ctx);
+    ASSERT_EQ_U32(wp_keymap_cursor(&ctx)->offset, 3u + 8u + 3u);
+    ctx_teardown(&doc, &journal, &ctx);
+
+    show_data_setup(&doc, &journal, &ctx);
+    ASSERT_TRUE(wp_action_save_file(&ctx, out, NULL) == WP_OK);
+    ASSERT_TRUE(!wp_merge_view_on());
+    f = fopen(out, "rb");
+    got = f != NULL ? fread(text, 1, sizeof(text) - 1, f) : 0;
+    if (f != NULL) fclose(f);
+    text[got] = '\0';
+    ASSERT_TRUE(strstr(text, "Name") != NULL);
+    ASSERT_TRUE(strstr(text, "Ann") == NULL);
+    (void)remove(out);
+    ctx_teardown(&doc, &journal, &ctx);
+
+    /* The recovery copy has the names; the screen goes on showing the data. */
+    show_data_setup(&doc, &journal, &ctx);
+    ctx.recovery_path = out;
+    wp_keymap_cursor(&ctx)->offset = 5;
+    ASSERT_TRUE(wp_recovery_write(&ctx, NULL) == WP_OK);
+    ASSERT_TRUE(wp_merge_view_on());
+    ASSERT_EQ_U32(wp_keymap_cursor(&ctx)->offset, 5);
+    f = fopen(out, "rb");
+    got = f != NULL ? fread(text, 1, sizeof(text) - 1, f) : 0;
+    if (f != NULL) fclose(f);
+    text[got] = '\0';
+    ASSERT_TRUE(strstr(text, "MERGEFIELD") != NULL);
+    ASSERT_TRUE(strstr(text, "Ann") == NULL);
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "To Ann of Bath.\nYours\n");
+    ctx.recovery_owned = WP_FALSE;
+    (void)remove(out);
+    ctx_teardown(&doc, &journal, &ctx);
+
+    /* Every command but the ones that only look puts the names back. */
+    show_data_setup(&doc, &journal, &ctx);
+    for (id = 0; id < (u32)WP_ACT_COUNT; id++) {
+        u8 group = wp_action_find((wp_action_id)id)->group;
+        wp_bool looks = (wp_bool)(group == WP_MENU_VIEW || group == WP_MENU_HELP ||
+                                  id == (u32)WP_ACT_FILE_PRINT || id == (u32)WP_ACT_FILE_MERGE);
+        if (!wp_merge_view_on()) {
+            window_host_next_choice(3);
+            ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+        }
+        wp_merge_view_before(&ctx, id);
+        ASSERT_TRUE(wp_merge_view_on() == looks);
+    }
+    /* A new document: the letter goes with its names, not its data. */
+    if (!wp_merge_view_on()) {
+        window_host_next_choice(3);
+        ASSERT_TRUE(wp_action_find(WP_ACT_FILE_MERGE)->handler(&ctx) == WP_OK);
+    }
+    ASSERT_TRUE(wp_action_find(WP_ACT_FILE_NEW)->handler(&ctx) == WP_OK);
+    ASSERT_TRUE(!wp_merge_view_on());
+    doc_text(&doc, text, sizeof(text));
+    ASSERT_EQ_STR(text, "\n");
+    ctx_teardown(&doc, &journal, &ctx);
+    (void)remove("build/test_actions_merge.csv");
 }

@@ -298,7 +298,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Import Picture (GEM .GEM, IMG) | has | TOOLS_INSERTIMAGE ^G: GEM/WMF metafiles plus IMG/IFF/PCX/BMP/MacPaint (bitmapfile.h). ST: key only, no menu row |
 | Correct Aspect Ratio | has (implicit) | ST Medium is drawn half height so shapes stay square (help: "keeps them square") |
 | Begin Merge (pick DB, pick field) | partial | Tools > Insert Field... picks a field from a text data file, not an AW database |
-| Show Field Names / Show Data | missing | fields always show as «Name». No preview of the data in place |
+| Show Field Names / Show Data | done | Mail Merge > Show the data: one record in place of the names, Tab for the next (M40 T40.10) |
 
 ### Window
 | Item | RetroWP | Where / what differs |
@@ -369,7 +369,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 13. **Select Picture ^Z, then move/resize/hide pictures**: frames can't be clicked. *Done: dragged and resized in page view, to another page too, Edit > Arrange > Size... from the keyboard; hidden and shown from Arrange.*
 14. **Drawing tools (Show Tools, Draw Pattern ^D)**: lines, boxes, fills drawn on the page. ^D is Dictate today.
 15. **Spelling preferences and user dictionary** (ignore digits / one-letter words / hyphen parts).
-16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**. *The merge is done (M40 T40.7); Show Field Names/Data is not.*
+16. **Merge from an Atari Works database** (.STD) and **Show Field Names/Data**. *Done (M40 T40.7 and T40.10).*
 17. **Label Setup's free rows×cols, grid and label numbers**. *Done (M40 T40.5).*
 18. **Preferences**: default font and size, metric display, export line-end choice. *Done: File > Settings > Preferences (M40 T40.6).*
 19. **Show/Hide Ruler**.

@@ -19,6 +19,7 @@
 #include "appname.h"
 #include "recovery.h"
 #include "autosave.h"
+#include "mergeview.h"
 #include "settings.h"
 #include "cisummary.h"
 #include "imgcache.h"
@@ -1453,6 +1454,7 @@ static void invoke_action(wp_action_id id)
        us as a plain u8 out of wp_keymap_outcome -- so a stale or garbage
        action_id from any scheme would crash here rather than no-op. */
     if (act == NULL) return;
+    wp_merge_view_before(&g_ctx, (u32)act->id);
 
     if (act->handler != NULL) {
         act->handler(&g_ctx);
@@ -1967,6 +1969,7 @@ static wp_bool tx_dispatch_key(void)
                                               scan == 0x31 ? WP_ACT_TOOLS_INSERTFOOTNOTE :
                                               scan == 0x26 ? WP_ACT_FORMAT_COLUMNS : WP_ACT_TOOLS_INSERTCLIPART);
         if (g_ctx.doc_loaded && act != NULL && act->handler != NULL) {
+            wp_merge_view_before(&g_ctx, (u32)act->id);
             (void)act->handler(&g_ctx);
             redraw_screen();
         }

@@ -6,6 +6,7 @@
 #include "docmodel.h"
 #include "format_rtf.h"
 #include "autosave.h"
+#include "mergeview.h"
 
 /* The header's three lines after the magic; the body follows the empty
    line. Read back by parse_header, which is all that knows the layout. */
@@ -41,7 +42,7 @@ const char *wp_recovery_file(const wp_app_ctx *ctx)
     return name;
 }
 
-wp_status wp_recovery_write(wp_app_ctx *ctx, wp_image_source *img_src)
+static wp_status write_copy(wp_app_ctx *ctx, wp_image_source *img_src)
 {
     const char *rtf_line;
     u32 needed = 0, head, magic, plen, rlen;
@@ -86,6 +87,17 @@ wp_status wp_recovery_write(wp_app_ctx *ctx, wp_image_source *img_src)
         ctx->recovery_owned = WP_TRUE;
         wp_autosave_caught_up(ctx);
     }
+    return st;
+}
+
+wp_status wp_recovery_write(wp_app_ctx *ctx, wp_image_source *img_src)
+{
+    wp_status st;
+
+    /* The letter, not the record it may be showing. */
+    wp_merge_view_suspend(ctx);
+    st = write_copy(ctx, img_src);
+    wp_merge_view_resume(ctx);
     return st;
 }
 

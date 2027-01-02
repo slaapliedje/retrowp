@@ -991,6 +991,14 @@ own file picker (`wp_app_ctx.pick_path`) and hands the result over as a
 new, unsaved document with no file -- Save asks, and the template on
 disk is never written over. Tools > Insert Field types «Name».
 
+Show the data (`platform/common/mergeview.c`, M40 T40.10) fills one
+record into the document on the screen with `wp_merge_apply` and takes it
+out with `wp_merge_restore`; `wp_merge_map` keeps the caret and the
+selection with their text. While a record is in, nothing may change, save
+or keep the document: every way in puts the names back first, and
+`mergeview.h` lists them. The recovery copy is written from the names and
+the record shown again. Nothing is marked changed by looking.
+
 Labels (`wp_merge_labels`): the first section's paragraphs are one
 label; the section becomes a table, `across` labels a row, every label
 the column's width over `across` and every row exactly the text

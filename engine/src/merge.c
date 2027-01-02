@@ -481,3 +481,43 @@ void wp_merge_restore(wp_document *doc, wp_merge_mark *mark)
     mark->saved = NULL;
     mark->count = 0;
 }
+
+wp_pos wp_merge_map(wp_document *doc, const wp_merge_data *d, u32 record,
+                    const wp_merge_mark *mark, wp_pos pos, wp_bool to_data)
+{
+    u32 si, pi, k = 0, from = 0, start, end, na, nl, names = 0, data = 0;
+    wp_section *sec = wp_document_section_get(doc, pos.section);
+    const u8 *t;
+
+    if (record >= d->records || sec == NULL || pos.paragraph >= sec->para_count ||
+        pos.run >= sec->paras[pos.paragraph].run_count) return pos;
+    for (si = 0; si <= pos.section; si++) {
+        sec = wp_document_section_get(doc, si);
+        for (pi = 0; pi < sec->para_count && !(si == pos.section && pi == pos.paragraph); pi++) {
+            k += sec->paras[pi].run_count;
+        }
+    }
+    k += pos.run;
+    if (k >= mark->count) return pos;
+    t = wp_strpool_get(&doc->strings, mark->saved[k]);
+    if (t == NULL) return pos;
+    /* names, data: where the walk stands in the one and in the other. */
+    while (wp_merge_next_field(t, mark->saved[k].length, from, &start, &end, &na, &nl)) {
+        i32 col = wp_merge_data_column(d, t + na, nl);
+        u32 shown = col >= 0 ? d->cell_len[(record + 1u) * d->fields + (u32)col] : end - start;
+        u32 at = data + (start - names);      /* the field, among the data */
+
+        if (to_data) {
+            if (pos.offset <= start) break;
+            if (pos.offset < end) { pos.offset = at; return pos; }
+        } else {
+            if (pos.offset <= at) break;
+            if (pos.offset < at + shown) { pos.offset = start; return pos; }
+        }
+        names = end;
+        data = at + shown;
+        from = end;
+    }
+    pos.offset = to_data ? pos.offset - names + data : pos.offset - data + names;
+    return pos;
+}

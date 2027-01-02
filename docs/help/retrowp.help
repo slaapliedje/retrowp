@@ -486,6 +486,12 @@ printed one at a time" to print a long list without making the
 whole merged document: Print's usual choices, then a letter a
 record, the document on screen unchanged. A field the list has
 no column for stays as it is.
+Choose "Show the data" to see the letter filled in first: a
+record takes the fields' places on the screen. Tab shows the
+next record, Shift+Tab the one before, Esc the field names
+again. Typing or any command that changes the letter brings the
+names back first, and so does saving; Print prints the record
+you see.
 Atari Works documents keep their fields; RTF saves them as Word
 merge fields.
 

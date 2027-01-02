@@ -58,6 +58,7 @@
 #include "chatlog.h"
 #include "recovery.h"
 #include "autosave.h"
+#include "mergeview.h"
 #include "settings.h"
 #include "help_doc.h"
 #include "help_view.h"
@@ -2194,6 +2195,7 @@ static void change_font_size(int delta_steps)
     unsigned int i;
 
     if (!g_ctx.doc_loaded) return;
+    wp_merge_view_names(&g_ctx);
 
     for (i = 0; i < WP_FONT_SIZE_COUNT; i++) {
         if (g_font_sizes_twips[i] == g_ctx.current_size_twips) {
@@ -2231,6 +2233,7 @@ static void apply_alignment(u8 align)
     wp_pstyle handle;
 
     if (!g_ctx.doc_loaded) return;
+    wp_merge_view_names(&g_ctx);
 
     sec = wp_document_section_get(&g_doc, (*wp_keymap_cursor(&g_ctx)).section);
     para = wp_section_paragraph_get(sec, (*wp_keymap_cursor(&g_ctx)).paragraph);
@@ -5982,6 +5985,7 @@ static void invoke_action(short window_handle, VdiHdl vdi, wp_action_id id)
     /* A menu pick acts at the caret, so the view goes back to it, as it
        does after a keystroke. */
     g_ctx.view.manual = WP_FALSE;
+    wp_merge_view_before(&g_ctx, (u32)act->id);
 
     if (act->handler != NULL) {
         act->handler(&g_ctx);
