@@ -16,7 +16,7 @@
 static wp_bool g_armed = WP_FALSE;
 static u8  g_tool = (u8)WP_SHAPE_BOX;
 static i32 g_pen = 20;        /* a point */
-static i32 g_grey = -1;       /* no fill */
+static i32 g_fill = -1;       /* none; wp_draw_set_pattern's */
 
 /* ---- Reading and making one ------------------------------------------ */
 
@@ -57,7 +57,7 @@ wp_bool wp_shape_read(const wp_document *doc, const wp_image_desc *desc, wp_shap
             memcpy(out->pen_rgb, v + 3, 3);
             pos += 6u;
         } else if (op == WP_DRAW_BRUSH && left >= 4u) {
-            out->filled = (u8)(v[0] != 0);
+            out->filled = (u8)(v[0] > WP_DRAW_HATCH_LAST ? WP_DRAW_SOLID : v[0]);
             memcpy(out->fill_rgb, v + 1, 3);
             pos += 4u;
         } else if (op == WP_DRAW_LINE && left == 10u && rd16(v) == 2) {
@@ -101,7 +101,7 @@ wp_status wp_shape_desc(wp_document *doc, const wp_shape *s, wp_image_desc *out)
 
     wp_drawing_builder_init(&b);
     wp_drawing_pen(&b, (u8)(s->pen > 0), (u16)s->pen, s->pen_rgb[0], s->pen_rgb[1], s->pen_rgb[2]);
-    wp_drawing_brush(&b, (u8)(s->filled && s->kind != (u8)WP_SHAPE_LINE),
+    wp_drawing_brush(&b, (u8)(s->kind == (u8)WP_SHAPE_LINE ? 0 : s->filled),
                      s->fill_rgb[0], s->fill_rgb[1], s->fill_rgb[2]);
     if (s->kind == (u8)WP_SHAPE_LINE) {
         if (s->up) { v[1] = (i16)(h - in); v[3] = (i16)in; }
@@ -133,6 +133,19 @@ wp_status wp_shape_desc(wp_document *doc, const wp_shape *s, wp_image_desc *out)
         st = wp_strpool_append(&doc->strings, b.bytes, b.length, &out->drawing);
     wp_drawing_builder_free(&b);
     return st;
+}
+
+/* A shape's fill as wp_draw_set_pattern says it, and back. */
+static i32 fill_of(const wp_shape *s)
+{
+    return s->filled == 0 ? -1 : s->filled >= WP_DRAW_HATCH ? WP_FILL_HATCH(s->filled) : s->fill_rgb[1];
+}
+
+static void set_fill(wp_shape *s, i32 fill)
+{
+    wp_bool hatched = (wp_bool)(fill >= WP_FILL_HATCH(0));
+    s->filled = (u8)(fill < 0 ? 0 : hatched ? fill - WP_FILL_HATCH(0) : WP_DRAW_SOLID);
+    s->fill_rgb[0] = s->fill_rgb[1] = s->fill_rgb[2] = (u8)(fill < 0 ? 255 : hatched ? 0 : fill);
 }
 
 /* ---- Under the mouse ------------------------------------------------- */
@@ -265,8 +278,7 @@ wp_bool wp_draw_place(wp_app_ctx *ctx, u32 page, i32 x0, i32 y0, i32 x1, i32 y1)
     memset(&s, 0, sizeof(s));
     s.kind = g_tool;
     s.pen = g_pen;
-    s.filled = (u8)(g_grey >= 0);
-    s.fill_rgb[0] = s.fill_rgb[1] = s.fill_rgb[2] = (u8)(g_grey < 0 ? 255 : g_grey);
+    set_fill(&s, g_fill);
     s.up = (u8)((x0 < x1) == (y0 > y1));
     x = x0 < x1 ? x0 : x1;
     y = y0 < y1 ? y0 : y1;
@@ -327,20 +339,19 @@ static wp_bool chosen_shape(wp_app_ctx *ctx, wp_shape *s)
     return wp_shape_read(ctx->doc, wp_document_image_get(ctx->doc, sec->paras[cur->paragraph].image), s);
 }
 
-wp_bool wp_draw_set_pattern(wp_app_ctx *ctx, i32 pen, i32 grey)
+wp_bool wp_draw_set_pattern(wp_app_ctx *ctx, i32 pen, i32 fill)
 {
     const wp_pos *cur = wp_keymap_cursor(ctx);
     wp_shape s;
     wp_image_desc desc;
     wp_status st;
 
-    if (pen <= 0 && grey < 0) pen = PEN_HAIR;   /* neither would be nothing at all */
+    if (pen <= 0 && fill < 0) pen = PEN_HAIR;   /* neither would be nothing at all */
     g_pen = pen;
-    g_grey = grey;
+    g_fill = fill;
     if (!chosen_shape(ctx, &s)) return WP_FALSE;
     s.pen = pen > 0 ? pen : s.kind == (u8)WP_SHAPE_LINE ? PEN_HAIR : 0;
-    s.filled = (u8)(grey >= 0);
-    s.fill_rgb[0] = s.fill_rgb[1] = s.fill_rgb[2] = (u8)(grey < 0 ? 255 : grey);
+    set_fill(&s, fill);
     st = wp_shape_desc(ctx->doc, &s, &desc);
     if (st == WP_OK) {
         const wp_image_desc *old = wp_document_image_get(ctx->doc,
@@ -357,23 +368,32 @@ void wp_draw_pattern(wp_app_ctx *ctx)
 {
     static const char *const lines[] = { "No line", "Hairline", "1 point", "2 points", "4 points", "8 points" };
     static const i32 pens[] = { 0, PEN_HAIR, 20, 40, 80, 160 };
-    static const char *const fills[] = { "No fill", "White", "Light grey", "Grey", "Dark grey", "Black" };
+    static const char *const fills[] = { "No fill", "White", "Light grey", "Grey", "Dark grey", "Black",
+                                         "Hatched..." };
     static const i32 greys[] = { -1, 255, 192, 128, 64, 0 };
-    i32 pen = g_pen, grey = g_grey;
-    u32 line = 0, fill = 0, i;
+    static const char *const hatches[] = { "Lines across", "Lines down", "Falling lines \\\\\\",
+                                           "Rising lines ///", "Squares", "Diamonds" };
+    i32 pen = g_pen, now = g_fill;
+    u32 line = 0, fill = 0, hatch = 0, i;
     wp_shape s;
     wp_bool one = chosen_shape(ctx, &s);
 
     if (one) {
         pen = s.pen;
-        grey = s.filled ? s.fill_rgb[1] : -1;
+        now = fill_of(&s);
     }
     for (i = 0; i < 6; i++) {
         if (pen >= pens[i]) line = i;
-        if (grey >= 0 && i > 0 && grey <= greys[i]) fill = i;
+        if (now >= 0 && i > 0 && now <= greys[i]) fill = i;
+    }
+    if (now >= WP_FILL_HATCH(WP_DRAW_HATCH)) {
+        fill = 6;
+        hatch = (u32)(now - WP_FILL_HATCH(WP_DRAW_HATCH));
     }
     if (!wp_action_choose(ctx, one ? "The shape's line" : "Line", lines, 6, line, &line)) return;
-    if ((!one || s.kind != (u8)WP_SHAPE_LINE) &&
-        !wp_action_choose(ctx, one ? "The shape's fill" : "Fill", fills, 6, fill, &fill)) return;
-    (void)wp_draw_set_pattern(ctx, pens[line], greys[fill]);
+    if (!one || s.kind != (u8)WP_SHAPE_LINE) {
+        if (!wp_action_choose(ctx, one ? "The shape's fill" : "Fill", fills, 7, fill, &fill)) return;
+        if (fill == 6 && !wp_action_choose(ctx, "Hatched with", hatches, 6, hatch, &hatch)) return;
+    }
+    (void)wp_draw_set_pattern(ctx, pens[line], fill == 6 ? WP_FILL_HATCH(WP_DRAW_HATCH + (i32)hatch) : greys[fill]);
 }

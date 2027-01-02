@@ -19,6 +19,14 @@ static void paint_fill(void *user, const i32 *xy, u16 n, const u8 *rgb)
     (void)wp_dev_fill_polygon(((paint_ctx *)user)->gc, xy, n, rgb[0], rgb[1], rgb[2]);
 }
 
+#define HATCH_TWIPS 120   /* a hatch's lines, a twelfth of an inch apart */
+
+static i32 hatch_px(i32 px, i32 twips)
+{
+    while (px > 16000) { px /= 2; twips /= 2; }
+    return twips > 0 ? (px * HATCH_TWIPS + twips / 2) / twips : 0;
+}
+
 /* Text at its height in pixels, as a font size in twips: the picture's
    own scale, its display height over the pixels it is drawn in. */
 static void paint_text(void *user, i32 x, i32 y, i32 height, u16 angle, u8 align, u8 style,
@@ -43,6 +51,8 @@ wp_bool wp_paint_drawing(plat_gc *gc, const wp_document *doc, const wp_image_des
     sink.line = paint_line;
     sink.fill = paint_fill;
     sink.text = paint_text;
+    sink.hatch_x = hatch_px(w, desc->display_width_twips);
+    sink.hatch_y = hatch_px(h, desc->display_height_twips);
     (void)wp_drawing_render_image(doc, desc, x, y, w, h, &sink);
     return WP_TRUE;
 }

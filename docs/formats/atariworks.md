@@ -91,12 +91,18 @@ The format word's high byte: low nibble the alignment (1 left, 2 right,
 field goes, in the order the descriptors appear; Atari Works' own text
 export writes `LABELS.STD:Company` there.
 
-**Objects** are 176-byte headers: a word, a kind byte, a sequence
-byte, position and size, a 32-byte name (`BOX_LOGO.GEM`) and the
+**Objects** are 176-byte headers: a word, a kind byte, byte 3
+(below), position and size, a 32-byte name (`BOX_LOGO.GEM`) and the
 original path (`D:\GEM\FUJ_LOGO\BOX_LOGO.GEM`). Kind 5 is a GEM metafile and kind 6 a GEM IMG; both are followed by a
 32-bit length and that many bytes -- the whole metafile, but only the
-IMG's 16-byte header, its pixels left in the external file. Other kinds
-(1, 3: frames, boxes, rules) are the header alone.
+IMG's 16-byte header, its pixels left in the external file. Kinds 1 to 4
+are the shapes Atari Works draws itself, the header alone: 1 a line, 2 an
+oval, 3 a box, 4 a rounded box. Byte 3 is then the line's width in pixels,
+1, 3, 5 or 7 -- the four there are; there is no fill. A width or height of
+n spans n - 1 units, and a line that rises to the right has a negative
+height, its y the lower end. (Sampled by drawing each in 1.207,
+2027-01-01. Until then kind 3 was read as an ellipse, kinds 2 and 4 as
+boxes, and every line a pixel wide.)
 
 The kind's 0x80 is Hide Picture: Atari Works shows a grey box with the
 name in it instead (seen by hiding one in 1.207 and comparing the files).
@@ -115,8 +121,7 @@ RetroWP places an object after the last paragraph to end above it, in
 a frame that far below it (`WP_FRAME_Y_PARA`), so it stays by its text
 whatever the machine's fonts do to the lines; where that paragraph
 began on an earlier page, from its own page's top margin instead.
-Kind 1 with a height of 4 or less is a rule; drawn shapes have seq 0,
-imported files seq 1 and a name. Many "pictures" in the corpus are
+An imported file has a name and 0 or 1 in byte 3. Many "pictures" in the corpus are
 lettering -- GEM text (`v_ftext`, `v_justified`, rotated by
 `vst_rotation`) -- read since T17.4 as drawing text (docs/document-
 model.md, "Drawings"): AFFIDAVT's letterhead reads "DEVELOPMENT

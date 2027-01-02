@@ -24,7 +24,7 @@ typedef struct {
     u8  kind;              /* wp_shape_kind */
     u8  up;                /* a line from the bottom left, not the top left */
     u8  way;               /* 0, WP_SHAPE_FLAT or WP_SHAPE_UPRIGHT */
-    u8  filled;
+    u8  filled;            /* BRUSH's style (drawing.h): 0, solid or a hatch */
     u8  pen_rgb[3], fill_rgb[3];
     i32 pen;               /* its line's thickness, twips; 0 none */
     i32 corner;            /* a rounded box's corners, twips across */
@@ -59,8 +59,10 @@ wp_bool   wp_draw_place(wp_app_ctx *ctx, u32 page, i32 x0, i32 y0, i32 x1, i32 y
 /* Edit > Draw Pattern...: a line and a fill, for the selected shape, or
    for the ones drawn from now on. */
 void      wp_draw_pattern(wp_app_ctx *ctx);
-/* The same without the dialogs: thickness in twips (0 none), grey 0
-   black to 255 white (-1 no fill). */
-wp_bool   wp_draw_set_pattern(wp_app_ctx *ctx, i32 pen, i32 grey);
+/* The same without the dialogs: thickness in twips (0 none); the fill a
+   grey, 0 black to 255 white, or -1 none, or a hatch in black,
+   WP_FILL_HATCH(WP_DRAW_HATCH ..). */
+#define WP_FILL_HATCH(style) (256L + (style))
+wp_bool   wp_draw_set_pattern(wp_app_ctx *ctx, i32 pen, i32 fill);
 
 #endif /* WP_DRAWSHAPE_H */

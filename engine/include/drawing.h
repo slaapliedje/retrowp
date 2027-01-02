@@ -14,7 +14,7 @@
    an op byte and its fields:
 
      PEN     1  style u8 (0 none, 1 solid), width u16, r g b
-     BRUSH   2  style u8 (0 none, 1 solid), r g b
+     BRUSH   2  style u8 (0 none, 1 solid, 2.. a hatch), r g b
      LINE    3  n u16, n x (x i16, y i16)    an open polyline
      POLYGON 4  n u16, n x (x i16, y i16)    closed
      RECT    5  left top right bottom (i16)
@@ -33,6 +33,10 @@
                 bytes of UTF-8 -- in its own colour, taking neither pen
                 nor brush.
 
+   A hatched brush (WP_DRAW_HATCH) is lines of its colour on white, a
+   fixed distance apart on paper whatever the shape's size. Anything
+   that knows only 0 and 1 draws it solid.
+
    Shapes are filled with the brush, then outlined with the pen; a line
    and an arc take only the pen. Until a PEN or BRUSH says otherwise the
    pen is solid black and one pixel wide and the brush solid white -- a
@@ -42,6 +46,17 @@ enum {
     WP_DRAW_PEN = 1, WP_DRAW_BRUSH, WP_DRAW_LINE, WP_DRAW_POLYGON,
     WP_DRAW_RECT, WP_DRAW_RRECT, WP_DRAW_ELLIPSE, WP_DRAW_ARC, WP_DRAW_TEXT
 };
+
+/* BRUSH's styles: WP_DRAW_HATCH and the six after it are a Windows
+   brush's hatches, in its order. */
+#define WP_DRAW_SOLID        1
+#define WP_DRAW_HATCH        2   /* lines across */
+#define WP_DRAW_HATCH_DOWN   3   /* lines down */
+#define WP_DRAW_HATCH_FALL   4   /* \ : falling to the right */
+#define WP_DRAW_HATCH_RISE   5   /* / : rising to the right */
+#define WP_DRAW_HATCH_GRID   6   /* across and down */
+#define WP_DRAW_HATCH_CROSS  7   /* both diagonals */
+#define WP_DRAW_HATCH_LAST   7
 
 /* TEXT's align bits. */
 #define WP_DRAW_TEXT_CENTER  0x01
@@ -86,6 +101,9 @@ wp_status wp_document_drawing_add(wp_document *doc, const u8 *ops, u32 len,
    and down as the box's two scales make it, so that a line is as thick
    one way as the other on a screen whose pixels are not square. `fill`
    gets a closed polygon and its colour. (`width` is always 1, for now.)
+   A hatched fill comes as a white `fill`, then its lines, hatch_x and
+   hatch_y pixels apart -- the sink's caller knows how big a pixel is on
+   paper -- or 8 where they are 0.
    `text`, where there is one, gets a TEXT record with its point and
    height in device pixels (the height scaled as y is); NULL leaves text
    out. */
@@ -95,6 +113,7 @@ typedef struct {
     void (*fill)(void *user, const i32 *xy, u16 n, const u8 *rgb);
     void (*text)(void *user, i32 x, i32 y, i32 height, u16 angle, u8 align, u8 style,
                  u8 family, const u8 *rgb, const u8 *utf8, u16 len);
+    i32 hatch_x, hatch_y;
 } wp_drawing_sink;
 
 /* The list scaled from its extent to the box at x, y, w by h pixels.

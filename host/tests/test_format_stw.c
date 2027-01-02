@@ -92,9 +92,10 @@ static void build_v11(void)
     put16(0); put8(5); put8(0); putz(176 - 4);
     put32(6);
     put16(0xFFFF); put16(0x1800); put16(0xFFFF);
-    /* a rule (kind 1, 2 units tall): x 10, y 24 -- 5 units below the
-       first paragraph's line -- 100 wide, and hidden (0x80); the header alone */
-    put16(0); put8(0x81); put8(1); put16(10); put16(0); put16(24); put16(100); put16(2);
+    /* a line (kind 1) 3 units thick, rising: from x 10, y 43 to y 24 -- 5
+       units below the first paragraph's line -- and 100 across, and hidden
+       (0x80); the header alone */
+    put16(0); put8(0x81); put8(3); put16(10); put16(0); put16(43); put16(101); put16((u16)-20);
     putz(176 - 14);
     /* the body */
     puts_("Caf"); put8(0x82); puts_("\tna"); put8(0x8B); puts_("ve x"); put8(0x0A);
@@ -191,8 +192,9 @@ void test_format_stw_reads_text_styles_and_page(void)
     ASSERT_EQ_U32(ps->align, WP_ALIGN_JUSTIFY);
     ASSERT_EQ_U32(ps->tab_count, 0);
 
-    /* The rule: a drawing in a frame after the first paragraph, 5 units
-       (79 twips) below it, 10 (158) from the margin, 100 (1575) wide. */
+    /* The line: a drawing in a frame after the first paragraph, its
+       middle 5 units (79 twips) below it, 10 (158) from the margin and 100
+       (1575) across, half its 47 twips' thickness outside that. */
     {
         const wp_paragraph *pic = para_at(&doc, 1);
         const wp_frame_desc *fr = wp_document_frame_get(&doc, pic->frame);
@@ -202,13 +204,19 @@ void test_format_stw_reads_text_styles_and_page(void)
         ASSERT_TRUE(fr != NULL && img != NULL);
         if (fr != NULL) {
             ASSERT_EQ_U32(fr->yref, WP_FRAME_Y_PARA);
-            ASSERT_EQ_U32((u32)fr->y, 79);
-            ASSERT_EQ_U32((u32)fr->x, 158);
-            ASSERT_EQ_U32((u32)fr->w, 1575);
+            ASSERT_EQ_U32((u32)fr->y, 79 - 23);
+            ASSERT_EQ_U32((u32)fr->x, 158 - 23);
+            ASSERT_EQ_U32((u32)fr->w, 1575 + 47);
         }
         if (img != NULL) {
             ASSERT_TRUE(WP_IMAGE_IS_DRAWING(img));
-            ASSERT_EQ_U32((u32)img->display_width_twips, 1575);
+            ASSERT_EQ_U32((u32)img->display_width_twips, 1575 + 47);
+            ASSERT_EQ_U32((u32)img->display_height_twips, 299 + 47);
+            if (WP_IMAGE_IS_DRAWING(img)) {   /* pen, brush, a line from bottom left to top right */
+                const u8 *ops = wp_strpool_get(&doc.strings, img->drawing);
+                ASSERT_TRUE(img->drawing.length == 7 + 5 + 11 && ops[0] == WP_DRAW_PEN && ops[3] == 47);
+                ASSERT_TRUE(ops[12] == WP_DRAW_LINE && ops[18] == (u8)((299 + 23) & 0xFF) && ops[22] == 23);
+            }
         }
     }
 

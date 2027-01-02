@@ -301,23 +301,53 @@ static wp_status stw_record_pstyle(stw_ctx *c, const u8 *tabs, u32 nt, const u8 
 
 /* ---- placed objects -------------------------------------------- */
 
-/* A box, rule or shape Atari Works drew itself, as a drawing w by h
-   units: kind 1 a rectangle (a filled bar when 4 units or less either
-   way -- a rule), kind 3 an ellipse; outlined in black. */
-static void stw_shape(wp_drawing_builder *b, u8 kind, i16 w, i16 h)
-{
-    i16 v[4];
+/* A shape Atari Works drew itself (docs/formats/atariworks.md): kind 1 a
+   line, 2 an oval, 3 a box, 4 a rounded box, byte 3 the line's width. A
+   width and height of n cross n - 1 units; a rising line's height is
+   negative, its y the lower end. */
+#define STW_SHAPE(kind) ((kind) >= 1 && (kind) <= 4)
+#define STW_MOST        2000     /* units across or down: 22 inches */
+#define STW_CORNER      252      /* a rounded box's corners, twips across */
 
-    v[0] = 0; v[1] = 0; v[2] = w; v[3] = h;
-    if (kind == 1 && (w <= 4 || h <= 4)) {
-        wp_drawing_pen(b, 0, 1, 0, 0, 0);
-        wp_drawing_brush(b, 1, 0, 0, 0);
-        wp_drawing_shape(b, WP_DRAW_RECT, v);
-        return;
-    }
-    wp_drawing_pen(b, 1, 1, 0, 0, 0);
+static i32 stw_reach(const u8 *p)
+{
+    i32 v = (i32)(i16)rd16(p);
+    if (v < 0) v = -v;
+    return v < 1 ? 0 : v > STW_MOST ? STW_MOST : v - 1;
+}
+
+/* An object's top: y, but for a rising line. */
+static i32 stw_top(const u8 *o)
+{
+    i32 y = (i32)rd32(o + 6);
+    return (o[2] & 0x7Fu) == 1 && ((i16)rd16(o + 12)) < 0 ? y - stw_reach(o + 12) : y;
+}
+
+/* The shape as a drawing of twips, its line inside the box: *w by *h. */
+static void stw_shape(wp_drawing_builder *b, const u8 *o, i32 *w, i32 *h, i32 *pen)
+{
+    u8 kind = (u8)(o[2] & 0x7Fu);
+    i32 in;
+    i16 v[6];
+
+    *pen = units_twips(o[3] >= 1 && o[3] <= 32 ? o[3] : 1);
+    in = *pen / 2;
+    *w = units_twips((u32)stw_reach(o + 10));
+    *h = units_twips((u32)stw_reach(o + 12));
+    v[0] = v[1] = (i16)in;
+    v[2] = (i16)(in + *w);
+    v[3] = (i16)(in + *h);
+    v[4] = v[5] = STW_CORNER;
+    *w += *pen;
+    *h += *pen;
+    wp_drawing_pen(b, 1, (u16)*pen, 0, 0, 0);
     wp_drawing_brush(b, 0, 255, 255, 255);
-    wp_drawing_shape(b, kind == 3 ? WP_DRAW_ELLIPSE : WP_DRAW_RECT, v);
+    if (kind == 1) {
+        if ((i16)rd16(o + 12) < 0) { i16 t = v[1]; v[1] = v[3]; v[3] = t; }
+        wp_drawing_poly(b, WP_DRAW_LINE, v, 2);
+    } else {
+        wp_drawing_shape(b, kind == 2 ? WP_DRAW_ELLIPSE : kind == 4 ? WP_DRAW_RRECT : WP_DRAW_RECT, v);
+    }
 }
 
 /* Object `k` as a picture paragraph in a frame, x from the left margin
@@ -329,7 +359,7 @@ static wp_status stw_emit_object(stw_ctx *c, u32 k, i32 dy, u8 yref)
     const u8 *o = c->m->b + c->m->object_at[k];
     u8 kind = (u8)(o[2] & 0x7Fu);
     i32 x = (i32)(i16)rd16(o + 4);
-    i32 w = (i32)rd16(o + 10), h = (i32)rd16(o + 12);
+    i32 w = (i32)rd16(o + 10), h = (i32)rd16(o + 12), tw, th, pen = 0;   /* tw, th in twips */
     wp_drawing_builder b;
     wp_drawfile_info info;
     wp_frame_desc fd;
@@ -340,7 +370,9 @@ static wp_status stw_emit_object(stw_ctx *c, u32 k, i32 dy, u8 yref)
     i32 ext_w = w > 0 ? w : 1, ext_h = h > 0 ? h : 1;
     wp_status st;
 
-    if (kind == 6) return WP_OK;
+    if (kind != 5 && !STW_SHAPE(kind)) return WP_OK;
+    tw = units_twips((u32)(w > 0 ? w : 1));
+    th = units_twips((u32)(h > 0 ? h : 1));
     wp_drawing_builder_init(&b);
     if (kind == 5) {
         if (drawfile_read(o + STW_OBJECT + 4, rd32(o + STW_OBJECT), &b, &info) != WP_OK) {
@@ -350,21 +382,23 @@ static wp_status stw_emit_object(stw_ctx *c, u32 k, i32 dy, u8 yref)
         ext_w = info.ext_w;
         ext_h = info.ext_h;
     } else {
-        stw_shape(&b, kind, (i16)ext_w, (i16)ext_h);
+        stw_shape(&b, o, &tw, &th, &pen);
+        ext_w = tw;
+        ext_h = th;
     }
     st = b.error;
     if (st == WP_OK) {
         st = wp_document_drawing_add(c->doc, b.bytes, b.length, ext_w, ext_h,
-                                     units_twips((u32)(w > 0 ? w : 1)), units_twips((u32)(h > 0 ? h : 1)),
-                                     (const char *)(o[16] != 0 ? o + 16 : NULL), &image);
+                                     tw, th, (const char *)(o[16] != 0 ? o + 16 : NULL), &image);
     }
     wp_drawing_builder_free(&b);
     if (st != WP_OK) return st;
     if ((o[2] & 0x80u) != 0) c->doc->images[image].hidden = 1;   /* its Hide Picture */
     memset(&fd, 0, sizeof(fd));
-    fd.x = sunits_twips(x);
+    fd.x = sunits_twips(x) - pen / 2;
     fd.y = sunits_twips(dy);
-    fd.w = units_twips((u32)(w > 0 ? w : 1));
+    fd.y = fd.y > pen / 2 ? fd.y - pen / 2 : fd.y > 0 ? 0 : fd.y;
+    fd.w = tw;
     fd.xref = (u8)WP_FRAME_X_MARGIN;
     fd.yref = yref;
     fd.behind = 1;   /* the words over a picture are read in Atari Works */
@@ -417,7 +451,7 @@ static wp_status stw_anchor_objects(const stw_map *m, stw_anchor *out)
     }
     first[m->records] = (u16)m->lines;
     for (i = 0; i < m->objects_seen; i++) {
-        i32 y = (i32)rd32(m->b + m->object_at[i] + 6);
+        i32 y = stw_top(m->b + m->object_at[i]);
         u32 page_line = 0, last = 0xFFFFFFFFuL;
         for (k = 0; k < m->lines; k++) {   /* its page's first line */
             if ((rd16(m->b + STW_LINES + 16u * k + 2) & 1u) != 0) {

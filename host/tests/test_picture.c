@@ -382,6 +382,12 @@ void test_shape_drawn_by_hand(void)
     ASSERT_TRUE(shape_at(&r, 1, &s) && s.pen == 80 && s.filled && s.fill_rgb[0] == 128);
     ASSERT_TRUE(wp_pagecanvas_picture_at(&r.ctx.canvas, &r.doc, p.cx + 50, p.cy + 30, &si, &pi) && pi == 1);
 
+    /* Hatched, and grey again. */
+    ASSERT_TRUE(wp_draw_set_pattern(&r.ctx, 80, WP_FILL_HATCH(WP_DRAW_HATCH_GRID)));
+    ASSERT_TRUE(shape_at(&r, 1, &s) && s.filled == WP_DRAW_HATCH_GRID && s.fill_rgb[0] == 0);
+    ASSERT_TRUE(wp_edit_undo(&r.doc, &r.j) == WP_OK);
+    ASSERT_TRUE(shape_at(&r, 1, &s) && s.filled == WP_DRAW_SOLID && s.fill_rgb[0] == 128);
+
     /* Sized, its line stays as thick; moved like any picture. */
     ASSERT_TRUE(drag(&r, p.cx + 99, p.cy + 30, 100, 0));
     ASSERT_TRUE(shape_at(&r, 1, &s) && s.w == 3000 && s.h == 900 && s.pen == 80);

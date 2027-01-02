@@ -36,7 +36,8 @@ typedef struct {
     wp_bool pen_known, pen_on;
     u16 pen_w;
     u8  pen_rgb[3];
-    wp_bool brush_known, brush_on;
+    wp_bool brush_known;
+    u8 brush_on;              /* BRUSH's style */
     u8  brush_rgb[3];
     /* Text: its height in the drawing's units, turn (tenths of a degree),
        GEM effects, colour, alignment (wp_drawing.h's TEXT bits); and a
@@ -95,25 +96,29 @@ static void line_pen(gem_reader *g, wp_drawing_builder *b)
 }
 
 /* A filled shape's brush -- a pattern as a lighter shade of its colour,
-   which is how it reads on paper -- and its perimeter, a hairline in the
+   which is how it reads on paper, a hatch as the nearest of ours -- and its perimeter, a hairline in the
    fill colour, as the VDI draws it. */
 static void fill_attrs(gem_reader *g, wp_drawing_builder *b)
 {
     static const u8 off[3] = { 0, 0, 0 };
+    /* The VDI's hatches 1-6, and 7-12 the same
+       wider apart. */
+    static const u8 hatches[6] = { WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_CROSS,
+                                   WP_DRAW_HATCH_DOWN, WP_DRAW_HATCH, WP_DRAW_HATCH_GRID };
     i32 dens = 1000;
     u8 rgb[3];
-    wp_bool on = (wp_bool)(g->interior != 0);
+    u8 on = (u8)(g->interior != 0);
     u32 k;
 
     if (g->interior == 2) dens = g->style >= 8 ? 1000 : g->style <= 0 ? 125 : g->style * 125;
-    else if (g->interior == 3) dens = 250;
+    else if (g->interior == 3) on = hatches[g->style >= 1 && g->style <= 12 ? (g->style - 1) % 6 : 0];
     else if (g->interior == 4) dens = 500;
     for (k = 0; k < 3; k++) rgb[k] = (u8)(255 - ((255 - (i32)g->fill_rgb[k]) * dens) / 1000);
     if (!g->brush_known || g->brush_on != on || (on && memcmp(g->brush_rgb, rgb, 3) != 0)) {
         g->brush_known = WP_TRUE;
         g->brush_on = on;
         memcpy(g->brush_rgb, rgb, 3);
-        wp_drawing_brush(b, (u8)(on ? 1 : 0), rgb[0], rgb[1], rgb[2]);
+        wp_drawing_brush(b, on, rgb[0], rgb[1], rgb[2]);
     }
     if (g->perimeter) pen(g, b, WP_TRUE, 0, g->fill_rgb);
     else pen(g, b, WP_FALSE, 0, off);
@@ -256,7 +261,7 @@ static void gem_gdp(gem_reader *g, wp_drawing_builder *b, u16 sub, u32 pts, u32 
         if (sub == 8) {
             static const u8 none[3] = { 0, 0, 0 };
             if (!g->brush_known || g->brush_on) {
-                g->brush_known = WP_TRUE; g->brush_on = WP_FALSE;
+                g->brush_known = WP_TRUE; g->brush_on = 0;
                 wp_drawing_brush(b, 0, none[0], none[1], none[2]);
             }
             line_pen(g, b);

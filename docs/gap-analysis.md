@@ -293,7 +293,7 @@ the ruler bar (`platform/common/rulerbar.c` g_buttons).
 | Delete [Del] | has | Del key. No menu item |
 | Select All ^A | partial | WP_MLOP_SELECT_ALL on ^A. Not in the ST Edit menu |
 | Select Picture ^Z | has | a click on it in page view, or the caret on it (M40 T40.2); ^Z goes to the next one |
-| Draw Pattern ^D (fill pattern, line width) | has | Edit > Draw Pattern... (M40 T40.3): line thickness and five greys; Atari Works also has hatched patterns |
+| Draw Pattern ^D (fill pattern, line width) | has | Edit > Draw Pattern... (M40 T40.3): line thickness, five greys and six hatches (T40.11). Atari Works' is the shape and one of four line widths: it has no fills, whatever this table said before |
 | Hide/Show Picture | has | Edit > Arrange > Hide Picture... / Show Picture (M40 T40.9), with a name, as AW; the box is grey on the screen, the picture prints |
 | Import Picture (GEM .GEM, IMG) | has | TOOLS_INSERTIMAGE ^G: GEM/WMF metafiles plus IMG/IFF/PCX/BMP/MacPaint (bitmapfile.h). ST: key only, no menu row |
 | Correct Aspect Ratio | has (implicit) | ST Medium is drawn half height so shapes stay square (help: "keeps them square") |

@@ -606,6 +606,8 @@ void test_drawing_rect_and_pen(void);
 void test_drawing_ellipse_points(void);
 void test_drawing_arc_quarter(void);
 void test_drawing_truncated(void);
+void test_drawing_hatches(void);
+void test_drawfile_gem_hatches(void);
 void test_drawing_wmf_round_trip(void);
 void test_drawing_wmf_foreign(void);
 void test_drawing_rtf_round_trip(void);
@@ -1670,6 +1672,8 @@ static const test_case g_cases[] = {
     { "drawing_ellipse_points", test_drawing_ellipse_points },
     { "drawing_arc_quarter", test_drawing_arc_quarter },
     { "drawing_truncated", test_drawing_truncated },
+    { "drawing_hatches", test_drawing_hatches },
+    { "drawfile_gem_hatches", test_drawfile_gem_hatches },
     { "drawing_wmf_round_trip", test_drawing_wmf_round_trip },
     { "drawing_wmf_foreign", test_drawing_wmf_foreign },
     { "drawing_rtf_round_trip", test_drawing_rtf_round_trip },

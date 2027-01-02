@@ -15,7 +15,7 @@
 
 /* ---- A sink that records what it was handed ------------------------- */
 
-#define REC_MAX 16
+#define REC_MAX 48
 typedef struct {
     int    kind;           /* 'L' line, 'F' fill */
     u16    n;
@@ -62,7 +62,7 @@ static void rec_text(void *u, i32 x, i32 y, i32 height, u16 angle, u8 align, u8 
     g_text.count++;
 }
 
-static const wp_drawing_sink g_sink = { NULL, rec_line, rec_fill, rec_text };
+static const wp_drawing_sink g_sink = { NULL, rec_line, rec_fill, rec_text, 0, 0 };
 
 static i32 iabs(i32 v) { return v < 0 ? -v : v; }
 
@@ -101,6 +101,54 @@ void test_drawing_rect_and_pen(void)
     ASSERT_EQ_U32(g_calls[1].rgb[0], 255);
     ASSERT_EQ_U32((u32)g_calls[1].xy[1], 25);  ASSERT_EQ_U32((u32)g_calls[1].xy[5], 15);
     ASSERT_EQ_U32(g_calls[5].n, 8);            /* the first octagon */
+    wp_drawing_builder_free(&b);
+}
+
+/* Hatches, a box 100 x 50 pixels, its lines 10 apart across and 5 down
+   (a screen whose pixels are twice as tall as wide), a diagonal's 14 and
+   7: a white fill, then the lines, none on the box's own edge, every end on it. */
+void test_drawing_hatches(void)
+{
+    static const i16 r[4] = { 0, 0, 100, 50 };
+    /* A U, so a line across its arms is in two pieces. */
+    static const i16 u[16] = { 0, 0, 30, 0, 30, 30, 70, 30, 70, 0, 100, 0, 100, 50, 0, 50 };
+    static const u32 lines[6] = { 9, 9, 15, 14, 18, 29 };
+    wp_drawing_sink sink = g_sink;
+    wp_drawing_builder b;
+    u32 k, i;
+
+    sink.hatch_x = 10;
+    sink.hatch_y = 5;
+    for (k = 0; k < 6; k++) {
+        wp_drawing_builder_init(&b);
+        wp_drawing_pen(&b, 0, 0, 0, 0, 0);
+        wp_drawing_brush(&b, (u8)(WP_DRAW_HATCH + k), 9, 8, 7);
+        wp_drawing_shape(&b, (u8)WP_DRAW_RECT, r);
+        g_ncalls = 0;
+        ASSERT_TRUE(wp_drawing_render(b.bytes, b.length, 100, 50, 40, 60, 100, 50, &sink) == WP_OK);
+        ASSERT_TRUE(g_calls[0].kind == 'F' && g_calls[0].rgb[0] == 255);
+        ASSERT_EQ_U32(g_ncalls, 1 + lines[k]);
+        for (i = 1; i < g_ncalls; i++) {
+            const i32 *p = g_calls[i].xy;
+            i32 dx = p[2] - p[0], dy = p[3] - p[1];
+            ASSERT_TRUE(g_calls[i].kind == 'L' && g_calls[i].n == 2 && g_calls[i].rgb[2] == 7);
+            ASSERT_TRUE(p[0] >= 40 && p[2] <= 140 && p[1] >= 60 && p[1] <= 110 && p[3] >= 60 && p[3] <= 110);
+            if (k == 0) ASSERT_TRUE(dy == 0 && dx == 100 && (p[1] - 60) % 5 == 0);
+            if (k == 1) ASSERT_TRUE(dx == 0 && dy == 50 && (p[0] - 40) % 10 == 0);
+            if (k == 2) ASSERT_TRUE(iabs(dx - dy * 2) <= 2);
+            if (k == 3) ASSERT_TRUE(iabs(dx + dy * 2) <= 2);
+        }
+        wp_drawing_builder_free(&b);
+    }
+    wp_drawing_builder_init(&b);
+    wp_drawing_pen(&b, 0, 0, 0, 0, 0);
+    wp_drawing_brush(&b, (u8)WP_DRAW_HATCH, 0, 0, 0);
+    wp_drawing_poly(&b, (u8)WP_DRAW_POLYGON, u, 8);
+    g_ncalls = 0;
+    ASSERT_TRUE(wp_drawing_render(b.bytes, b.length, 100, 50, 0, 0, 100, 50, &sink) == WP_OK);
+    /* y 5 to 25 in two pieces each, 30 to 45 in one. */
+    ASSERT_EQ_U32(g_ncalls, 1 + 5 * 2 + 4);
+    ASSERT_TRUE(g_calls[1].xy[0] == 0 && g_calls[1].xy[2] == 30 && g_calls[2].xy[0] == 70 && g_calls[2].xy[2] == 100);
     wp_drawing_builder_free(&b);
 }
 
@@ -215,6 +263,8 @@ static void build_all(wp_drawing_builder *b)
     wp_drawing_brush(b, 1, 200, 100, 50);
     wp_drawing_poly(b, (u8)WP_DRAW_POLYGON, pts, 3);
     wp_drawing_poly(b, (u8)WP_DRAW_LINE, pts, 3);
+    wp_drawing_shape(b, (u8)WP_DRAW_RECT, rect);
+    wp_drawing_brush(b, (u8)WP_DRAW_HATCH_RISE, 1, 2, 3);
     wp_drawing_shape(b, (u8)WP_DRAW_RECT, rect);
     wp_drawing_brush(b, 0, 0, 0, 0);
     wp_drawing_shape(b, (u8)WP_DRAW_RRECT, rr);
@@ -393,7 +443,7 @@ void test_drawing_pageprint(void)
     draw_host_reset_fills();
     ASSERT_TRUE(wp_pageprint(&doc, &dev, &pages) == WP_OK);
     ASSERT_EQ_U32(pages, 1);
-    ASSERT_EQ_U32(draw_host_polyline_calls(), 0);
+    ASSERT_EQ_U32(draw_host_polyline_calls(), 12);   /* down the hatched box's lines */
     ASSERT_TRUE(draw_host_vector_box(&x0, &y0, &x1, &y1));
     ASSERT_EQ_U32((u32)x0, 1512 - 22);
     ASSERT_EQ_U32((u32)y0, 1483 - 11);
@@ -479,6 +529,33 @@ static u32 make_gem(u8 *out, wp_bool le)
         else { out[i * 2] = (u8)(v >> 8); out[i * 2 + 1] = (u8)(v & 0xFF); }
     }
     return n * 2u;
+}
+
+/* The VDI's hatches, vsf_interior 3: each of the twelve the nearest of
+   ours, in the fill's own colour. */
+void test_drawfile_gem_hatches(void)
+{
+    static const u8 want[12] = {
+        WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_CROSS, WP_DRAW_HATCH_DOWN, WP_DRAW_HATCH,
+        WP_DRAW_HATCH_GRID, WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_RISE, WP_DRAW_HATCH_CROSS, WP_DRAW_HATCH_DOWN,
+        WP_DRAW_HATCH, WP_DRAW_HATCH_GRID
+    };
+    static u8 file[256];
+    wp_drawing_builder b;
+    wp_drawfile_info info;
+    u32 k, len, i;
+
+    for (k = 0; k < 12; k++) {
+        len = make_gem(file, WP_FALSE);
+        for (i = 48; i + 10 <= len; i += 2) {   /* solid, and no perimeter: hatched, style k + 1 */
+            if (file[i + 1] == 23 && file[i + 5] == 1 && file[i + 9] == 1) { file[i + 9] = 3; }
+            if (file[i + 1] == 104 && file[i + 5] == 1) { file[i + 1] = 24; file[i + 9] = (u8)(k + 1); break; }
+        }
+        wp_drawing_builder_init(&b);
+        ASSERT_TRUE(drawfile_read(file, len, &b, &info) == WP_OK);
+        ASSERT_TRUE(b.length > 5 && b.bytes[0] == WP_DRAW_BRUSH && b.bytes[1] == want[k] && b.bytes[2] == 255);
+        wp_drawing_builder_free(&b);
+    }
 }
 
 /* The GEM metafile above, big-endian, for host/tools/fuzz_formats.c:

@@ -535,7 +535,7 @@ and pie, rounded boxes) and Beziers (v_bez, v_bez_fill: flattened, eight
 segments to a cubic, each subpath on its own), with line and fill
 colours from the VDI palette, vs_color (256 entries) and NVDI's RGB call
 (opcode 138: sub-ID 1 the fill, 2 the line); a fill pattern is a lighter
-shade of its colour, a perimeter a hairline. The coordinate system comes
+shade of its colour, a hatch one of ours (below), a perimeter a hairline. The coordinate system comes
 from the header (y measured down from its upper-right corner's y, either
 way round), the extents give the drawing's box. Files are little-endian
 (even an ST's); the header-length word says which. Markers and line
@@ -561,6 +561,16 @@ it properly in Times, Helvetica or Courier. The character-grid printer
 (format_prn) leaves it out. On the one-bit Mac a light colour draws
 white (QuickDraw's srcBic), for white lettering on a dark bar.
 
+Hatches (M40 T40.11): BRUSH's styles 2 to 7 are a Windows brush's six
+hatches, so a metafile keeps them both ways, and a reader that knows only
+"none" and "solid" fills solid. The renderer makes them lines: each set is
+clipped to the flattened outline, even-odd, and handed to the sink as
+ordinary lines over a white fill, so no backend or printer needs a hatch
+of its own. They are a twelfth of an inch apart on paper at any size (the
+caller says how many pixels that is, `hatch_x` and `hatch_y`), counted
+from the drawing's corner, so scrolling does not make them crawl. The
+VDI's twelve hatches map to the nearest of the six.
+
 PostScript printing draws a drawing as paths (docs/formats/prn.md, "PostScript that matches the screen").
 On a device of fewer than 16 colours -- mono, ST Medium, a printer,
 Workbench's four pens, the one-bit Mac -- every mid colour fills as a
@@ -570,7 +580,7 @@ would print black; richer screens pattern only greys.
 RTF carries a drawing as a Windows metafile (docs/formats/rtf.md,
 "Drawings"). engine/src/format_wmf.c reads SetWindowOrg/Ext (the origin
 moved to 0, a negative extent flipping the axis), CreatePenIndirect,
-CreateBrushIndirect (hatched brushes as a half-tone of their colour),
+CreateBrushIndirect (hatched brushes too),
 SelectObject, DeleteObject (and the other object-making records, so the
 numbering stays right), MoveTo/LineTo (a run of LineTos as one line),
 Polyline, Polygon, PolyPolygon (each polygon filled on its own -- holes

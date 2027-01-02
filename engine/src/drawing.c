@@ -170,9 +170,10 @@ static i32 ty(const xform *t, i32 v) { return t->y + (v * t->h) / t->ext_h; }
    pen drawn a pixel count wide in both would draw horizontal strokes
    fatter than vertical ones. */
 typedef struct {
-    u8 pen_on, brush_on;
+    u8 pen_on, brush_on;      /* brush_on: BRUSH's style */
     u8 pen_rgb[3], brush_rgb[3];
     i32 pen_px, pen_py;
+    i32 org_x, org_y;         /* the drawing's corner: its hatches start there */
 } pen_state;
 
 /* Segments for a full ellipse of these radii in pixels: enough that
@@ -252,11 +253,90 @@ static void stroke(const wp_drawing_sink *s, const pen_state *ps, const i32 *xy,
     }
 }
 
+/* ---- Hatching -------------------------------------------------------- */
+
+#define HATCH_ENDS 32   /* where one line may cross an outline; beyond, it is cut short */
+static i32 g_ends[HATCH_ENDS * 2];   /* not on the stack, as g_curve */
+
+/* One set of parallel lines inside xy[0..n), even-odd as a polygon fill
+   is: those where a*x + b*y, from the drawing's corner, is a multiple of
+   `step`. Counted from the corner and not the screen's, so scrolling or
+   moving a shape takes its lines with it. */
+static void hatch_lines(const wp_drawing_sink *s, const pen_state *ps, const i32 *xy, u16 n,
+                        i32 a, i32 b, i32 step)
+{
+    i32 lo = 0, hi = 0, c;
+    u32 along = a != 0 && b == 0 ? 1u : 0u;   /* what orders a line's ends: x, or y down one */
+    u16 i;
+
+    for (i = 0; i < n; i++) {
+        i32 f = a * (xy[i * 2] - ps->org_x) + b * (xy[i * 2 + 1] - ps->org_y);
+        if (i == 0 || f < lo) lo = f;
+        if (i == 0 || f > hi) hi = f;
+    }
+    c = (lo / step) * step;
+    while (c <= lo) c += step;
+    for (; c < hi; c += step) {
+        u32 k = 0, j;
+        for (i = 0; i < n && k < HATCH_ENDS; i++) {
+            const i32 *p = xy + i * 2, *q = xy + (i + 1 < n ? i + 1 : 0) * 2;
+            i32 f0 = a * (p[0] - ps->org_x) + b * (p[1] - ps->org_y);
+            i32 f1 = a * (q[0] - ps->org_x) + b * (q[1] - ps->org_y);
+            i32 num, den, ex, ey;
+            if ((f0 <= c) == (f1 <= c)) continue;
+            num = c - f0;
+            den = f1 - f0;
+            if (den < 0) { num = -num; den = -den; }
+            while (den > 32767) { num /= 2; den /= 2; }
+            ex = p[0] + rdiv((q[0] - p[0]) * num, den);
+            ey = p[1] + rdiv((q[1] - p[1]) * num, den);
+            for (j = k; j > 0 && g_ends[(j - 1) * 2 + along] > (along ? ey : ex); j--) {
+                g_ends[j * 2] = g_ends[j * 2 - 2];
+                g_ends[j * 2 + 1] = g_ends[j * 2 - 1];
+            }
+            g_ends[j * 2] = ex;
+            g_ends[j * 2 + 1] = ey;
+            k++;
+        }
+        for (j = 0; j + 1 < k; j += 2) {
+            const i32 *e = g_ends + j * 2;
+            if (e[0] != e[2] || e[1] != e[3]) stroke(s, ps, e, 2);
+        }
+    }
+}
+
+static i32 hatch_gap(i32 v) { return v <= 0 ? 8 : v < 3 ? 3 : v > 256 ? 256 : v; }
+
+static void hatch(const wp_drawing_sink *s, const pen_state *ps, const i32 *xy, u16 n)
+{
+    static const u8 white[3] = { 255, 255, 255 };
+    pen_state line = *ps;
+    i32 hx = hatch_gap(s->hatch_x), hy = hatch_gap(s->hatch_y);
+    u8 h = ps->brush_on;
+
+    if (s->fill != NULL) s->fill(s->user, xy, n, white);
+    line.pen_on = 1;
+    line.pen_px = hx >= 24 ? 2 : 1;      /* a printer's pixel is too fine alone */
+    line.pen_py = hy >= 24 ? 2 : 1;
+    line.pen_rgb[0] = ps->brush_rgb[0];
+    line.pen_rgb[1] = ps->brush_rgb[1];
+    line.pen_rgb[2] = ps->brush_rgb[2];
+    if (h == WP_DRAW_HATCH || h == WP_DRAW_HATCH_GRID) hatch_lines(s, &line, xy, n, 0, 1, hy);
+    if (h == WP_DRAW_HATCH_DOWN || h == WP_DRAW_HATCH_GRID) hatch_lines(s, &line, xy, n, 1, 0, hx);
+    hx = (hx * 7 + 2) / 5;               /* the diagonals as far apart, measured across them */
+    hy = (hy * 7 + 2) / 5;
+    if (h == WP_DRAW_HATCH_FALL || h == WP_DRAW_HATCH_CROSS) hatch_lines(s, &line, xy, n, hy, -hx, hx * hy);
+    if (h == WP_DRAW_HATCH_RISE || h == WP_DRAW_HATCH_CROSS) hatch_lines(s, &line, xy, n, hy, hx, hx * hy);
+}
+
 /* A closed outline: filled, then stroked round (back to its first point). */
 static void closed(const wp_drawing_sink *s, const pen_state *ps, i32 *xy, u16 n, wp_bool fill)
 {
     if (n < 2) return;
-    if (fill && ps->brush_on && n >= 3 && s->fill != NULL) s->fill(s->user, xy, n, ps->brush_rgb);
+    if (fill && ps->brush_on && n >= 3) {
+        if (ps->brush_on >= WP_DRAW_HATCH && ps->brush_on <= WP_DRAW_HATCH_LAST) hatch(s, ps, xy, n);
+        else if (s->fill != NULL) s->fill(s->user, xy, n, ps->brush_rgb);
+    }
     xy[n * 2] = xy[0];
     xy[n * 2 + 1] = xy[1];
     stroke(s, ps, xy, (u16)(n + 1));
@@ -307,6 +387,7 @@ wp_status wp_drawing_render(const u8 *ops, u32 len, i32 ext_w, i32 ext_h,
 
     if (ext_w <= 0 || ext_h <= 0 || w <= 0 || h <= 0) return WP_OK;
     t.ext_w = ext_w; t.ext_h = ext_h; t.x = x; t.y = y; t.w = w; t.h = h;
+    ps.org_x = x; ps.org_y = y;
     ps.pen_on = 1; ps.brush_on = 1; ps.pen_px = ps.pen_py = 1;
     ps.pen_rgb[0] = ps.pen_rgb[1] = ps.pen_rgb[2] = 0;
     ps.brush_rgb[0] = ps.brush_rgb[1] = ps.brush_rgb[2] = 255;
@@ -328,7 +409,7 @@ wp_status wp_drawing_render(const u8 *ops, u32 len, i32 ext_w, i32 ext_h,
             pos += 6u;
         } else if (op == WP_DRAW_BRUSH) {
             if (pos + 4u > len) return WP_BADFMT;
-            ps.brush_on = p[0] != 0;
+            ps.brush_on = p[0];
             ps.brush_rgb[0] = p[1]; ps.brush_rgb[1] = p[2]; ps.brush_rgb[2] = p[3];
             pos += 4u;
         } else if (op == WP_DRAW_LINE || op == WP_DRAW_POLYGON) {

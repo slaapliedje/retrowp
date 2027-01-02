@@ -365,8 +365,10 @@ brings it in front. Afterwards it is a picture like any other:
 click it to select it, drag it, resize it by its handles. A shape
 with no fill is picked up by its line. Edit > Draw Pattern... (^D
 with the Atari Works keys) sets the thickness of the line and the
-fill, from white through greys to black: for the selected shape,
-or, with none selected, for the ones you draw next.
+fill, from white through greys to black, or Hatched...: lines
+across, down or aslant, squares or diamonds. It is for the
+selected shape, or, with none selected, for the ones you draw
+next.
 
 Insert Image (Ctrl+G; Shift+Ctrl+G with the Atari Works keys)
 puts a picture or a drawing at the caret.

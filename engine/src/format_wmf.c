@@ -199,14 +199,11 @@ wp_status wmf_to_drawing(const u8 *wmf, u32 len, wp_drawing_builder *b,
                 wmf_slot s;
                 u16 style = le16(p);
                 s.kind = SLOT_BRUSH;
-                s.style = (u8)(style == 1u ? 0 : 1);   /* BS_NULL, else filled solid */
+                s.style = (u8)(style == 1u ? 0 : 1);   /* BS_NULL, else filled */
                 s.width = 0;
                 colorref(p + 2, s.rgb);
-                if (style == 2u) {   /* hatched: a half-tone of its colour */
-                    s.rgb[0] = (u8)((s.rgb[0] + 255u) / 2u);
-                    s.rgb[1] = (u8)((s.rgb[1] + 255u) / 2u);
-                    s.rgb[2] = (u8)((s.rgb[2] + 255u) / 2u);
-                }
+                if (style == 2u && le16(p + 6) <= 5u)   /* BS_HATCHED, HS_HORIZONTAL .. HS_DIAGCROSS */
+                    s.style = (u8)(WP_DRAW_HATCH + le16(p + 6));
                 take_slot(&r, &s);
             }
             break;
@@ -429,12 +426,14 @@ static wp_status write_records(wmf_writer *w, const u8 *ops, u32 len, i32 ext_w,
             pos += 6u;
         } else if (op == WP_DRAW_BRUSH) {
             i32 s;
+            wp_bool hatched;
             if (pos + 4u > len) return WP_BADFMT;
             s = free_slot(w);
             begin(w, WMF_CREATEBRUSHINDIRECT, 4u);
-            w16(w, (u16)(p[0] ? 0u : 1u));                  /* BS_SOLID or BS_NULL */
+            hatched = (wp_bool)(p[0] >= WP_DRAW_HATCH && p[0] <= WP_DRAW_HATCH_LAST);
+            w16(w, (u16)(hatched ? 2u : p[0] ? 0u : 1u));   /* BS_HATCHED, BS_SOLID or BS_NULL */
             w16(w, (u16)(p[1] | ((u16)p[2] << 8))); w16(w, p[3]);
-            w16(w, 0);                                      /* hatch */
+            w16(w, (u16)(hatched ? p[0] - WP_DRAW_HATCH : 0));
             swap_in(w, &w->brush_slot, s);
             pos += 4u;
         } else if (op == WP_DRAW_LINE || op == WP_DRAW_POLYGON) {

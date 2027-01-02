@@ -4921,6 +4921,15 @@ From docs/gap-analysis.md, items 12 to 14.
   in the letter. Print prints the record shown. The list is remembered
   while the document is open. Mail Merge now asks about unsaved changes
   only for the choices that replace the document.
+- [x] **T40.11 Hatched fills, and Atari Works' own shapes read right.** Edit
+  > Draw Pattern... has Hatched...: lines across, down or aslant, squares,
+  diamonds (`WP_DRAW_HATCH`, drawing.h; the renderer makes them lines, so
+  every screen and printer has them), read and written in Windows metafiles
+  and read from GEM ones. Atari Works itself turned out to have no fills at
+  all: drawing with it to sample them showed that the reader had its shapes
+  wrong, its boxes as ellipses through the text, every line a pixel wide,
+  and a rising line's negative height as a huge one. Seen right on paper
+  for four real documents (docs/formats/atariworks.md).
 - Tried on a real PC, an AMD K6-III+ running GEM (gem4x86), 2026-12-27:
   the Atari shell built natively for it and the ST's own program both run
   there. It showed two faults in the Atari's Page View, both fixed: the
